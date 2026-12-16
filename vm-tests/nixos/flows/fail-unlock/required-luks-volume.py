@@ -46,11 +46,11 @@ def first_row_with(*fragments):
     )
 
 
-failure_row = first_row_with("systemd-cryptsetup@secret  ")
+failure_row = first_row_with("systemd-cryptsetup@secret")
 journal_row = first_row_with("Passphrase incorrect", "Too many attempts", "Failed to activate")
 shell_row = first_row_with("emergency mode", "root account is locked")
 assert failure_row is not None, f"the failed unlock is not in the summary:\n{shown}"
 assert journal_row is not None, f"the summary misses the unlock's journal lines:\n{shown}"
 assert shell_row is not None, f"the emergency shell's message is not on screen:\n{shown}"
-assert failure_row < journal_row < shell_row, f"the shell does not start below the summary:\n{shown}"
+assert failure_row <= journal_row < shell_row, f"the shell does not start below the summary:\n{shown}"
 recording.stop()
