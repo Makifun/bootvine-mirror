@@ -2,7 +2,7 @@ when:
   repo: wvhulle/bootvine
   event: [push, manual]
   branch: main
-  path: [bootvine*/**, scripted-demos/**, flake-modules/**, nix/**, flake.*, tasks/recordings.nu, .woodpecker/recordings.yaml]
+  path: [bootvine*/**, scripted-demos/**, vm-tests/**, flake-modules/**, nix/**, flake.*, tasks/recordings.nu, .woodpecker/recordings.yaml]
 
 depends_on: [checks]
 
