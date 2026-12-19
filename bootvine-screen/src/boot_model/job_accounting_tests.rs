@@ -107,3 +107,30 @@ fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
     assert_eq!(labels(&forest), ["app"]);
     assert_eq!(labels(forest[0].child_nodes()), ["network"]);
 }
+
+#[test]
+fn a_milestone_reached_out_of_order_does_not_move_the_next_start_back() {
+    let mut state = BootJobs::new(Phase::Host, &test_vocabulary());
+    track_and_queue(
+        &mut state,
+        1,
+        facts("sysinit.target", &[]),
+        JobKind::BringsUp,
+    );
+    track_and_queue(&mut state, 2, facts("basic.target", &[]), JobKind::BringsUp);
+    track_and_queue(
+        &mut state,
+        3,
+        facts("multi-user.target", &[]),
+        JobKind::BringsUp,
+    );
+    state.finish_job(1, JobResult::Done, seconds(10));
+    state.finish_job(2, JobResult::Done, seconds(5));
+    state.finish_job(3, JobResult::Done, seconds(20));
+    let multi_user_row = state
+        .milestones()
+        .into_iter()
+        .find(|row| row.label == "multi-user.target")
+        .expect("multi-user.target was reached");
+    assert_eq!(multi_user_row.started_at, seconds(10));
+}

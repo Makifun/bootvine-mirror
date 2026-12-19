@@ -77,7 +77,7 @@ impl BootJobs {
                         reached_at,
                     };
                     cursor.consumed = cursor.consumed.max(upto);
-                    cursor.previous = reached_at;
+                    cursor.previous = cursor.previous.max(reached_at);
                     row
                 }))
             })
