@@ -1,0 +1,9 @@
+id: visited-set-parameter
+valid:
+  - "fn reached(units: &HashSet<String>, unit: &str) -> bool { units.contains(unit) }"
+  - "fn grow(node: &str, children: &mut Vec<String>) {}"
+  - "fn collect() -> HashSet<String> { HashSet::new() }"
+invalid:
+  - "fn grow(unit: &str, visited: &mut HashSet<String>) {}"
+  - "fn walk(unit: &str, seen: &mut std::collections::BTreeSet<&str>) {}"
+  - "impl Tree { fn grow(&self, unit: &str, visited: &mut HashSet<&str>) {} }"

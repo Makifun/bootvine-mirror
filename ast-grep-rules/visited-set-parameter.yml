@@ -1,0 +1,21 @@
+id: visited-set-parameter
+language: rust
+severity: error
+message: "A mutable set passed into a function is a hand-written graph search."
+note: "Build a petgraph graph and walk it with petgraph::visit or petgraph::algo."
+files:
+  - "*/src/**/*.rs"
+rule:
+  kind: reference_type
+  inside:
+    kind: parameter
+    field: type
+  all:
+    - has:
+        kind: mutable_specifier
+    - has:
+        field: type
+        kind: generic_type
+        has:
+          field: type
+          regex: (^|::)(HashSet|BTreeSet|IndexSet)$
