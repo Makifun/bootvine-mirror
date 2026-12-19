@@ -86,7 +86,7 @@ fn failures_with_own_cause<'a>(state: &'a BootTracker, look: &'a ScreenLook) -> 
             .failed
             .iter()
             .rev()
-            .filter(|failed| failed.kind != FailureKind::DependencyFailed)
+            .filter(|failed| failed.kind != FailureKind::Dependency)
             .collect(),
         colors: &look.screen_colors.failures,
         glyphs: &look.glyph_table,

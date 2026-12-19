@@ -1,5 +1,5 @@
 use bootvine_screen::boot_model::{
-    ActiveState, JobKind, JobResult, UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
+    ActiveState, JobResult, JobType, UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
 };
 
 #[must_use]
@@ -28,10 +28,10 @@ pub(crate) fn job_result_from(text: &str) -> JobResult {
 }
 
 #[must_use]
-pub(crate) fn job_kind_from(text: &str) -> JobKind {
+pub(crate) fn job_type_from(text: &str) -> JobType {
     match text {
-        "stop" => JobKind::TakesDown,
-        _ => JobKind::BringsUp,
+        "stop" => JobType::Stop,
+        _ => JobType::Start,
     }
 }
 

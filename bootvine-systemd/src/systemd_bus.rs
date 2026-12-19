@@ -8,7 +8,7 @@ use std::{
     time::Duration,
 };
 
-use bootvine_screen::boot_model::{Activity, BootProgress, JobKind, JobResult, Scope, UnitFacts};
+use bootvine_screen::boot_model::{Activity, BootProgress, JobResult, JobType, Scope, UnitFacts};
 use futures::{FutureExt, Stream, StreamExt, future::select};
 use serde::{Deserialize, Serialize};
 use tokio::{net::UnixStream, time::timeout};
@@ -23,7 +23,7 @@ use crate::{
     failure_reason::FailureReason,
     link_error::LinkFailure,
     private_socket::SystemdPrivateSocket,
-    systemd_names::{job_kind_from, job_result_from, systemd_unit_kind},
+    systemd_names::{job_result_from, job_type_from, systemd_unit_kind},
     unit_properties::{
         UnitKindProperties, UnitProperties, kind_interface, unit_facts_from, unit_id,
     },
@@ -81,7 +81,7 @@ enum BusMessage {
 pub(crate) struct JobListing {
     pub(crate) id: u32,
     pub(crate) unit: String,
-    pub(crate) kind: JobKind,
+    pub(crate) kind: JobType,
 }
 
 #[derive(Deserialize, Type)]
@@ -99,7 +99,7 @@ impl From<ListedJob> for JobListing {
         Self {
             id: listed_job.id,
             unit: listed_job.unit,
-            kind: job_kind_from(&listed_job.kind),
+            kind: job_type_from(&listed_job.kind),
         }
     }
 }
@@ -329,14 +329,14 @@ impl BusConnection {
         Ok(listed_jobs.into_iter().map(JobListing::from).collect())
     }
 
-    pub(crate) async fn job_kind(&mut self, job: &OwnedObjectPath) -> Result<JobKind, LinkFailure> {
+    pub(crate) async fn job_type(&mut self, job: &OwnedObjectPath) -> Result<JobType, LinkFailure> {
         let kind = match self.property(job.as_str(), JOB_INTERFACE, "JobType").await {
             Err(LinkFailure::UnknownObject) => {
-                return Ok(JobKind::Unknown);
+                return Ok(JobType::Unknown);
             }
             call_answer => call_answer?,
         };
-        Ok(job_kind_from(&String::try_from(kind)?))
+        Ok(job_type_from(&String::try_from(kind)?))
     }
 
     pub(crate) async fn fetch_unit(&mut self, name: &str) -> Result<UnitLookup, LinkFailure> {

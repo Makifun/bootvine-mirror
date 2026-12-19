@@ -6,7 +6,7 @@ use std::{
 };
 
 use bootvine_screen::boot_model::{
-    ActiveState, Activity, BootChange, JobKind, JobResult, Phase, TransitionTime, UnitDescription,
+    ActiveState, Activity, BootChange, JobResult, JobType, Phase, TransitionTime, UnitDescription,
     UnitFacts, UnitKind, UnitTimeouts,
 };
 use bootvine_service_manager::monotonic_clock::monotonic_now;
@@ -182,7 +182,7 @@ impl BootFeed {
         );
         let runlevel_jobs = milestone_runlevels
             .iter()
-            .map(|runlevel| self.queue(runlevel, JobKind::BringsUp, at));
+            .map(|runlevel| self.queue(runlevel, JobType::Start, at));
         [BootChange::SetOrigin(Duration::ZERO)]
             .into_iter()
             .chain(runlevel_units)
@@ -191,7 +191,7 @@ impl BootFeed {
             .collect()
     }
 
-    fn queue(&mut self, unit: &str, kind: JobKind, at: Duration) -> BootChange {
+    fn queue(&mut self, unit: &str, kind: JobType, at: Duration) -> BootChange {
         let id = self.next_job;
         self.next_job += 1;
         self.queued_jobs.insert(unit.to_owned(), id);
@@ -230,10 +230,10 @@ impl BootFeed {
         let tracked_change = self.track(service);
         let job_change = match state {
             ServiceState::Starting if !self.queued_jobs.contains_key(service) => {
-                Some(self.queue(service, JobKind::BringsUp, at))
+                Some(self.queue(service, JobType::Start, at))
             }
             ServiceState::Stopping if !self.queued_jobs.contains_key(service) => {
-                Some(self.queue(service, JobKind::TakesDown, at))
+                Some(self.queue(service, JobType::Stop, at))
             }
             ServiceState::Started | ServiceState::Inactive | ServiceState::Stopped => {
                 self.finish(service, JobResult::Done, at)

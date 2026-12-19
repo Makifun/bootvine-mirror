@@ -119,10 +119,10 @@ impl Activity {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JobKind {
-    TakesDown,
+pub enum JobType {
+    Stop,
     Unknown,
-    BringsUp,
+    Start,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

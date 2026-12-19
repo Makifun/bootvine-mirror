@@ -8,7 +8,7 @@ use std::{
 };
 
 use bootvine_screen::boot_model::{
-    ActiveState, Activity, BootChange, BootProgress, FailureCause, JobKind, JobResult,
+    ActiveState, Activity, BootChange, BootProgress, FailureCause, JobResult, JobType,
     JournalExcerpt, Phase, RootRequest, Scope, UnitDescription, UnitFacts, UnitTimeouts,
 };
 use bootvine_service_manager::monotonic_clock::monotonic_now;
@@ -387,7 +387,7 @@ impl BootTracker {
                 .into_iter()
                 .find(|root| {
                     jobs.iter()
-                        .any(|job| job.unit == *root && job.kind == JobKind::BringsUp)
+                        .any(|job| job.unit == *root && job.kind == JobType::Start)
                 })
                 .unwrap_or(SHUTDOWN_FALLBACK_ROOT)
                 .to_owned());
@@ -430,7 +430,7 @@ impl BootTracker {
             .list_jobs()
             .await?
             .into_iter()
-            .filter(|job| shutting_down || job.kind == JobKind::BringsUp)
+            .filter(|job| shutting_down || job.kind == JobType::Start)
             .collect();
         self.arm_root_switch(jobs.iter().map(|job| job.unit.as_str()))?;
         let requested_root = self.requested_root(connection, &jobs).await?;
@@ -634,8 +634,8 @@ impl BootTracker {
         unit: String,
         at: Duration,
     ) -> Result<Vec<BootChange>, LinkFailure> {
-        let kind = connection.job_kind(job).await?;
-        if kind == JobKind::TakesDown && self.phase != Phase::Shutdown {
+        let kind = connection.job_type(job).await?;
+        if kind == JobType::Stop && self.phase != Phase::Shutdown {
             return Ok(Vec::new());
         }
         let tracked = match self.track(connection, &unit).await? {

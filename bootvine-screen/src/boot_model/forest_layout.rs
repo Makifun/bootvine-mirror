@@ -219,7 +219,7 @@ fn marked_stages(stage_nodes: Vec<BootTreeNode>) -> impl Iterator<Item = BootTre
             && !matches!(
                 node,
                 BootTreeNode::Unit {
-                    unit_status: UnitStatus::Done(_),
+                    unit_status: UnitStatus::Finished { .. } | UnitStatus::NoJob,
                     ..
                 }
             )
@@ -231,7 +231,7 @@ fn marked_stages(stage_nodes: Vec<BootTreeNode>) -> impl Iterator<Item = BootTre
             let stage_progress = match (&node, current_stage) {
                 (
                     BootTreeNode::Unit {
-                        unit_status: UnitStatus::Done(_),
+                        unit_status: UnitStatus::Finished { .. } | UnitStatus::NoJob,
                         ..
                     },
                     _,
@@ -248,7 +248,7 @@ fn marked_stages(stage_nodes: Vec<BootTreeNode>) -> impl Iterator<Item = BootTre
 fn drawn_root(node: BootTreeNode) -> Option<BootTreeNode> {
     match &node {
         BootTreeNode::Unit {
-            unit_status: UnitStatus::Done(_),
+            unit_status: UnitStatus::Finished { .. } | UnitStatus::NoJob,
             child_nodes,
             ..
         } if child_nodes.is_empty() => None,

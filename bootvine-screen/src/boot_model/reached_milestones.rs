@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{ActiveState, BootTracker, Completion, TransitionTime, UnitStatus};
+use super::{ActiveState, BootTracker, JobResult, TransitionTime, UnitStatus};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MilestoneRow {
@@ -19,21 +19,22 @@ impl BootTracker {
     fn milestone_reached_at(&self, target: &str) -> Option<Duration> {
         let record = self.units.get(target)?;
         match UnitStatus::from(record) {
-            UnitStatus::Done(Completion::Succeeded { at }) => Some(at),
-            UnitStatus::Done(Completion::Untouched) => {
-                match (record.activity.state, record.activity.active_enter) {
-                    (ActiveState::Active, TransitionTime::At(entered_at))
-                        if entered_at >= self.origin =>
-                    {
-                        Some(entered_at)
-                    }
-                    _ => None,
+            UnitStatus::Finished {
+                result: JobResult::Done,
+                at,
+            } => Some(at),
+            UnitStatus::NoJob => match (record.activity.state, record.activity.active_enter) {
+                (ActiveState::Active, TransitionTime::At(entered_at))
+                    if entered_at >= self.origin =>
+                {
+                    Some(entered_at)
                 }
-            }
+                _ => None,
+            },
             UnitStatus::Waiting
             | UnitStatus::Running { .. }
             | UnitStatus::Failed(_)
-            | UnitStatus::Done(Completion::Abandoned) => None,
+            | UnitStatus::Finished { .. } => None,
         }
     }
 
@@ -43,11 +44,15 @@ impl BootTracker {
             .units
             .values()
             .filter_map(|record| match UnitStatus::from(record) {
-                UnitStatus::Done(Completion::Succeeded { at }) => Some(at),
+                UnitStatus::Finished {
+                    result: JobResult::Done,
+                    at,
+                } => Some(at),
                 UnitStatus::Waiting
                 | UnitStatus::Running { .. }
                 | UnitStatus::Failed(_)
-                | UnitStatus::Done(Completion::Abandoned | Completion::Untouched) => None,
+                | UnitStatus::Finished { .. }
+                | UnitStatus::NoJob => None,
             })
             .collect();
         succeeded.sort_unstable();

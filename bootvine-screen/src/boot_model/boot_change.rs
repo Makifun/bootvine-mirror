@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{
-    Activity, BootTracker, DisplayHandoff, FailureCause, JobKind, JobResult, RunEnding, UnitFacts,
+    Activity, BootTracker, DisplayHandoff, FailureCause, JobResult, JobType, RunEnding, UnitFacts,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,7 +17,7 @@ pub enum BootChange {
     QueueJob {
         id: u32,
         unit: String,
-        kind: JobKind,
+        kind: JobType,
         at: Duration,
     },
     FinishJob {

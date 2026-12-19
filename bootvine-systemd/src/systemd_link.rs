@@ -6,7 +6,7 @@ use std::{
 
 use bootvine_screen::{
     boot_model::{
-        ActiveState, BootChange, BootProgress, ConsolePrompt, JobKind, ManagerVocabulary, Phase,
+        ActiveState, BootChange, BootProgress, ConsolePrompt, JobType, ManagerVocabulary, Phase,
         RootRequest, RunRequest, Scope,
     },
     screen_components::{
@@ -48,7 +48,7 @@ async fn queried_shell_start() -> Result<ShellStart, LinkFailure> {
         .await?;
     let starting = jobs
         .iter()
-        .any(|job| job.kind == JobKind::BringsUp && SHELL_UNITS.contains(&job.unit.as_str()));
+        .any(|job| job.kind == JobType::Start && SHELL_UNITS.contains(&job.unit.as_str()));
     Ok(if starting {
         ShellStart::Starting
     } else {

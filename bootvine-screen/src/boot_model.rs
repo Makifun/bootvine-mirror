@@ -21,10 +21,10 @@ pub use self::{
     forest_layout::{BootTreeNode, StageProgress, UnitSummary},
     reached_milestones::MilestoneRow,
     unit_facts::{
-        ActiveState, Activity, JobKind, JobResult, RunDeadline, TimeLimit, TransitionTime,
+        ActiveState, Activity, JobResult, JobType, RunDeadline, TimeLimit, TransitionTime,
         UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
     },
-    unit_status::{Completion, UnitStatus},
+    unit_status::UnitStatus,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,14 +105,14 @@ impl FromStr for Phase {
 struct PendingJob {
     id: u32,
     queued_at: Duration,
-    kind: JobKind,
+    job_type: JobType,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureKind {
-    Broke,
-    TimedOut,
-    DependencyFailed,
+    Failed,
+    Timeout,
+    Dependency,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -156,17 +156,14 @@ pub struct FailedUnit {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum JobOutcome {
-    Succeeded { at: Duration },
-    Failed(FailureKind),
-    Abandoned,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum JobProgress {
-    Untouched,
+    NoJob,
     Pending(PendingJob),
-    Finished { kind: JobKind, outcome: JobOutcome },
+    Removed {
+        job_type: JobType,
+        result: JobResult,
+        at: Duration,
+    },
 }
 
 #[derive(Clone, Debug)]

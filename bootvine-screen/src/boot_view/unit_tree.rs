@@ -274,14 +274,14 @@ impl UnitTree<'_> {
 
     fn unit_label_style(&self, unit: &UnitSummary, unit_status: UnitStatus) -> Style {
         match unit_status {
-            UnitStatus::Failed(kind) if kind != FailureKind::DependencyFailed => {
+            UnitStatus::Failed(kind) if kind != FailureKind::Dependency => {
                 Style::from(self.colors.failed_unit).bold()
             }
             UnitStatus::Failed(_) => Style::from(self.colors.failed_unit).dim(),
             _ if unit.unit_kind == UnitKind::Target => self.colors.target.into(),
             UnitStatus::Running { .. } => self.colors.running_unit.into(),
             UnitStatus::Waiting => self.colors.waiting_unit.into(),
-            UnitStatus::Done(_) => self.colors.finished_unit.into(),
+            UnitStatus::Finished { .. } | UnitStatus::NoJob => self.colors.finished_unit.into(),
         }
     }
 
@@ -322,7 +322,9 @@ impl UnitTree<'_> {
                 }
                 UnitMarkers::Bracketed => "[ ] ".fg(self.colors.waiting_marker),
             },
-            UnitStatus::Done(_) => framed(self.glyphs.done).fg(self.colors.finished_marker),
+            UnitStatus::Finished { .. } | UnitStatus::NoJob => {
+                framed(self.glyphs.done).fg(self.colors.finished_marker)
+            }
         }
     }
 

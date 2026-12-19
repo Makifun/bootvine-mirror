@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{
-    ActiveState, Activity, BootTracker, BootTreeNode, JobKind, JobResult, Phase, ShellJob,
+    ActiveState, Activity, BootTracker, BootTreeNode, JobResult, JobType, Phase, ShellJob,
     UnitFacts,
 };
 use crate::boot_test_fixtures::{facts, test_vocabulary};
@@ -10,7 +10,7 @@ fn seconds(count: u64) -> Duration {
     Duration::from_secs(count)
 }
 
-fn track_and_queue(state: &mut BootTracker, id: u32, unit_facts: UnitFacts, kind: JobKind) {
+fn track_and_queue(state: &mut BootTracker, id: u32, unit_facts: UnitFacts, kind: JobType) {
     let name = unit_facts.name.clone();
     state.track_unit(unit_facts, Activity::default());
     state.queue_job(id, &name, kind, Duration::ZERO);
@@ -37,9 +37,9 @@ fn a_failed_initrd_unit_is_not_counted_as_done_after_switching_root() {
         &mut state,
         1,
         facts("cryptsetup.service", &[]),
-        JobKind::BringsUp,
+        JobType::Start,
     );
-    track_and_queue(&mut state, 2, facts("udev.service", &[]), JobKind::BringsUp);
+    track_and_queue(&mut state, 2, facts("udev.service", &[]), JobType::Start);
     state.finish_job(1, JobResult::Failed, seconds(1));
     state.finish_job(2, JobResult::Done, seconds(2));
     state.switch_root(seconds(3));
@@ -59,7 +59,7 @@ fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
         &mut state,
         1,
         facts("cryptsetup.service", &[]),
-        JobKind::BringsUp,
+        JobType::Start,
     );
     state.update_activity(
         "cryptsetup.service",
@@ -79,9 +79,9 @@ fn a_replaced_job_neither_fails_the_unit_nor_keeps_the_shell_queued() {
         &mut state,
         1,
         facts("emergency.service", &[]),
-        JobKind::BringsUp,
+        JobType::Start,
     );
-    state.queue_job(2, "emergency.service", JobKind::TakesDown, seconds(1));
+    state.queue_job(2, "emergency.service", JobType::Stop, seconds(1));
     state.finish_job(1, JobResult::Failed, seconds(2));
     assert!(state.failed.is_empty());
     state.finish_job(2, JobResult::Done, seconds(3));
@@ -95,13 +95,13 @@ fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
         &mut state,
         1,
         stopping_facts("app.service", &[], &["network.service"]),
-        JobKind::TakesDown,
+        JobType::Stop,
     );
     track_and_queue(
         &mut state,
         2,
         stopping_facts("network.service", &["app.service"], &[]),
-        JobKind::TakesDown,
+        JobType::Stop,
     );
     state.finish_job(2, JobResult::Done, seconds(1));
     let forest = state.waiting_forest(Duration::ZERO);
@@ -112,18 +112,13 @@ fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
 #[test]
 fn a_milestone_reached_out_of_order_does_not_move_the_next_start_back() {
     let mut state = BootTracker::new(Phase::Host, &test_vocabulary());
-    track_and_queue(
-        &mut state,
-        1,
-        facts("sysinit.target", &[]),
-        JobKind::BringsUp,
-    );
-    track_and_queue(&mut state, 2, facts("basic.target", &[]), JobKind::BringsUp);
+    track_and_queue(&mut state, 1, facts("sysinit.target", &[]), JobType::Start);
+    track_and_queue(&mut state, 2, facts("basic.target", &[]), JobType::Start);
     track_and_queue(
         &mut state,
         3,
         facts("multi-user.target", &[]),
-        JobKind::BringsUp,
+        JobType::Start,
     );
     state.finish_job(1, JobResult::Done, seconds(10));
     state.finish_job(2, JobResult::Done, seconds(5));
@@ -143,15 +138,15 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
         &mut state,
         1,
         facts("default.target", &["app.service", "sync.service"]),
-        JobKind::BringsUp,
+        JobType::Start,
     );
     track_and_queue(
         &mut state,
         2,
         facts("app.service", &["default.target"]),
-        JobKind::BringsUp,
+        JobType::Start,
     );
-    track_and_queue(&mut state, 3, facts("sync.service", &[]), JobKind::BringsUp);
+    track_and_queue(&mut state, 3, facts("sync.service", &[]), JobType::Start);
     state.set_root("default.target".to_owned());
     let forest = state.waiting_forest(Duration::ZERO);
     assert_eq!(labels(&forest), ["default.target"]);
@@ -165,21 +160,21 @@ fn a_sibling_reaching_a_unit_only_through_a_later_milestone_does_not_hide_it() {
         &mut state,
         1,
         facts("basic.target", &["app.service", "sync.service"]),
-        JobKind::BringsUp,
+        JobType::Start,
     );
     track_and_queue(
         &mut state,
         2,
         facts("app.service", &["multi-user.target"]),
-        JobKind::BringsUp,
+        JobType::Start,
     );
     track_and_queue(
         &mut state,
         3,
         facts("multi-user.target", &["sync.service"]),
-        JobKind::BringsUp,
+        JobType::Start,
     );
-    track_and_queue(&mut state, 4, facts("sync.service", &[]), JobKind::BringsUp);
+    track_and_queue(&mut state, 4, facts("sync.service", &[]), JobType::Start);
     let forest = state.waiting_forest(Duration::ZERO);
     assert_eq!(labels(forest[0].child_nodes()), ["app", "sync"]);
 }

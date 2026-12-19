@@ -15,7 +15,7 @@ use bootvine::console_session::{
 };
 use bootvine_screen::{
     boot_model::{
-        ActiveState, Activity, BootChange, BootTracker, FailureCause, JobKind, JobResult,
+        ActiveState, Activity, BootChange, BootTracker, FailureCause, JobResult, JobType,
         JournalExcerpt, JournalLine, LineSeverity, Phase, Scope, TimeLimit, TransitionTime,
         UnitDescription, UnitFacts, UnitTimeouts,
         boot_origin::{BootOrigin, BootedGeneration, GenerationVariant, SystemName},
@@ -91,7 +91,7 @@ pub struct Step {
     after: &'static [&'static str],
     work: Duration,
     ending: StepEnding,
-    direction: JobKind,
+    direction: JobType,
     gate: StepGate,
     timeout: TimeLimit,
 }
@@ -113,7 +113,7 @@ pub const fn step(unit: &'static str, after: &'static [&'static str], work: Dura
         after,
         work,
         ending: StepEnding::Succeeds,
-        direction: JobKind::BringsUp,
+        direction: JobType::Start,
         gate: StepGate::Immediate,
         timeout: TimeLimit::Unlimited,
     }
@@ -135,7 +135,7 @@ pub const fn failing(
 #[must_use]
 pub const fn stopping(unit: &'static str, after: &'static [&'static str], work: Duration) -> Step {
     Step {
-        direction: JobKind::TakesDown,
+        direction: JobType::Stop,
         ..step(unit, after, work)
     }
 }
@@ -170,7 +170,7 @@ impl ScriptedJob {
         let is_stopping = |unit: &&str| {
             steps
                 .iter()
-                .any(|step| step.unit == *unit && step.direction == JobKind::TakesDown)
+                .any(|step| step.unit == *unit && step.direction == JobType::Stop)
         };
         let (before, after): (Vec<&str>, Vec<&str>) =
             self.step.after.iter().copied().partition(is_stopping);
@@ -217,8 +217,8 @@ impl ScriptedJob {
     fn initial_activity(&self) -> Activity {
         Activity {
             state: match self.step.direction {
-                JobKind::TakesDown => ActiveState::Active,
-                JobKind::BringsUp | JobKind::Unknown => ActiveState::Unknown,
+                JobType::Stop => ActiveState::Active,
+                JobType::Start | JobType::Unknown => ActiveState::Unknown,
             },
             ..Activity::default()
         }
@@ -226,12 +226,12 @@ impl ScriptedJob {
 
     fn started_activity(&self, now: Duration) -> Activity {
         match self.step.direction {
-            JobKind::TakesDown => Activity {
+            JobType::Stop => Activity {
                 state: ActiveState::Deactivating,
                 active_exit: TransitionTime::At(now),
                 ..Activity::default()
             },
-            JobKind::BringsUp | JobKind::Unknown => Activity {
+            JobType::Start | JobType::Unknown => Activity {
                 state: ActiveState::Activating,
                 inactive_exit: TransitionTime::At(now),
                 ..Activity::default()
@@ -243,12 +243,12 @@ impl ScriptedJob {
         Activity {
             state: match (self.step.ending, self.step.direction) {
                 (StepEnding::Fails(_), _) => ActiveState::Failed,
-                (StepEnding::Succeeds, JobKind::TakesDown) => ActiveState::Inactive,
-                (StepEnding::Succeeds, JobKind::BringsUp | JobKind::Unknown) => ActiveState::Active,
+                (StepEnding::Succeeds, JobType::Stop) => ActiveState::Inactive,
+                (StepEnding::Succeeds, JobType::Start | JobType::Unknown) => ActiveState::Active,
             },
             active_enter: match self.step.direction {
-                JobKind::TakesDown => TransitionTime::Unreported,
-                JobKind::BringsUp | JobKind::Unknown => TransitionTime::At(now),
+                JobType::Stop => TransitionTime::Unreported,
+                JobType::Start | JobType::Unknown => TransitionTime::At(now),
             },
             ..Activity::default()
         }

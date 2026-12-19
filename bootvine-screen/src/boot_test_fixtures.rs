@@ -1,14 +1,14 @@
 use std::time::Duration;
 
 use crate::boot_model::{
-    ActiveState, Activity, BootTracker, JobKind, ManagerVocabulary, Phase, TransitionTime,
+    ActiveState, Activity, BootTracker, JobType, ManagerVocabulary, Phase, TransitionTime,
     UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
 };
 
 pub(crate) struct QueuedUnit {
     pub facts: UnitFacts,
     pub activity: Activity,
-    pub kind: JobKind,
+    pub kind: JobType,
 }
 
 fn fixture_unit_kind(name: &str) -> UnitKind {
@@ -55,7 +55,7 @@ pub(crate) fn waiting(name: &str, after: &[&str]) -> QueuedUnit {
     QueuedUnit {
         facts: facts(name, after),
         activity: Activity::default(),
-        kind: JobKind::BringsUp,
+        kind: JobType::Start,
     }
 }
 

@@ -1,11 +1,11 @@
 use std::{collections::HashMap, time::Duration};
 
 use super::{
-    ActiveState, Activity, BootProgress, BootTracker, Completion, DisplayHandoff, FailedUnit,
-    FailureCause, FailureExplanation, FailureKind, FinishedRun, FinishedStage, JobKind, JobOutcome,
-    JobProgress, JobResult, JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding,
-    RunOutcome, ShellJob, ShellReadiness, Tally, TransitionTime, UnitFacts, UnitKind, UnitRecord,
-    UnitStatus, unit_facts::display_label,
+    ActiveState, Activity, BootProgress, BootTracker, DisplayHandoff, FailedUnit, FailureCause,
+    FailureExplanation, FailureKind, FinishedRun, FinishedStage, JobProgress, JobResult, JobType,
+    JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding, RunOutcome, ShellJob,
+    ShellReadiness, Tally, TransitionTime, UnitFacts, UnitKind, UnitRecord, UnitStatus,
+    unit_facts::display_label,
 };
 
 impl BootTracker {
@@ -49,7 +49,7 @@ impl BootTracker {
             .or_insert_with(|| UnitRecord {
                 facts: facts.clone(),
                 activity: Activity::default(),
-                progress: JobProgress::Untouched,
+                progress: JobProgress::NoJob,
             });
         record.facts = facts;
         record.activity = record.activity.merge(activity);
@@ -68,13 +68,13 @@ impl BootTracker {
             .fold(self.latest_report, Duration::max);
         if activity.state == ActiveState::Failed {
             let label = display_label(&record.facts);
-            self.record_failure(unit, label, FailureKind::Broke);
+            self.record_failure(unit, label, FailureKind::Failed);
         }
     }
 
     fn record_failure(&mut self, unit: &str, label: String, kind: FailureKind) {
         match self.failed.iter_mut().find(|failed| failed.unit == unit) {
-            Some(known) if kind != FailureKind::Broke => known.kind = kind,
+            Some(known) if kind != FailureKind::Failed => known.kind = kind,
             Some(_) => {}
             None => self.failed.push(FailedUnit {
                 unit: unit.to_owned(),
@@ -115,7 +115,7 @@ impl BootTracker {
     #[must_use]
     pub fn journal_lines(&self) -> JournalLines {
         if self.failed.iter().any(|failed| {
-            failed.kind != FailureKind::DependencyFailed
+            failed.kind != FailureKind::Dependency
                 && !matches!(failed.explanation, FailureExplanation::Explained(_))
         }) {
             JournalLines::Awaited
@@ -132,7 +132,7 @@ impl BootTracker {
         }
     }
 
-    pub fn queue_job(&mut self, id: u32, unit: &str, kind: JobKind, at: Duration) {
+    pub fn queue_job(&mut self, id: u32, unit: &str, kind: JobType, at: Duration) {
         match self.jobs.get(&id) {
             Some(tracked) if tracked != unit => return,
             Some(_) => {}
@@ -146,13 +146,13 @@ impl BootTracker {
                 record.progress = JobProgress::Pending(PendingJob {
                     id,
                     queued_at: at,
-                    kind,
+                    job_type: kind,
                 });
                 self.latest_report = self.latest_report.max(at);
                 self.jobs.insert(id, unit.to_owned());
             }
         }
-        if kind == JobKind::BringsUp && self.root == Root::Awaiting(unit.to_owned()) {
+        if kind == JobType::Start && self.root == Root::Awaiting(unit.to_owned()) {
             self.root = Root::Queued(unit.to_owned());
         }
     }
@@ -162,45 +162,40 @@ impl BootTracker {
         let Some(unit) = self.jobs.remove(&id) else {
             return;
         };
-        let Some(record) = self.units.get(&unit) else {
+        let Some(record) = self.units.get_mut(&unit) else {
             return;
         };
         let job = match record.progress {
             JobProgress::Pending(job) if job.id == id => job,
             _ => return,
         };
-        let label = display_label(&record.facts);
-        let outcome = match result {
-            JobResult::Done => JobOutcome::Succeeded { at },
-            JobResult::Skipped | JobResult::Canceled | JobResult::Collected => {
-                JobOutcome::Abandoned
-            }
-            JobResult::Failed => JobOutcome::Failed(FailureKind::Broke),
-            JobResult::Timeout => JobOutcome::Failed(FailureKind::TimedOut),
-            JobResult::Dependency => JobOutcome::Failed(FailureKind::DependencyFailed),
+        record.progress = JobProgress::Removed {
+            job_type: job.job_type,
+            result,
+            at,
         };
-        if let JobOutcome::Failed(kind) = outcome {
+        let label = display_label(&record.facts);
+        let unit_status = UnitStatus::from(&*record);
+        let run_started = record.transition_started(job.job_type);
+        let unit_kind = record.facts.kind;
+        if let UnitStatus::Failed(kind) = unit_status {
             self.record_failure(&unit, label.clone(), kind);
         }
-        let Some(record) = self.units.get_mut(&unit) else {
-            return;
-        };
-        record.progress = JobProgress::Finished {
-            kind: job.kind,
-            outcome,
-        };
-        if let TransitionTime::At(started_at) = record.transition_started(job.kind)
-            && job.kind != JobKind::Unknown
+        if let TransitionTime::At(started_at) = run_started
+            && job.job_type != JobType::Unknown
             && (self.origin..=at).contains(&started_at)
-            && record.facts.kind != UnitKind::Target
+            && unit_kind != UnitKind::Target
         {
             self.finished_runs.push(FinishedRun {
                 label,
                 started_at,
                 finished_at: at,
-                outcome: match outcome {
-                    JobOutcome::Failed(_) => RunOutcome::Failed,
-                    JobOutcome::Succeeded { .. } | JobOutcome::Abandoned => RunOutcome::Ended,
+                outcome: match unit_status {
+                    UnitStatus::Failed(_) => RunOutcome::Failed,
+                    UnitStatus::Waiting
+                    | UnitStatus::Running { .. }
+                    | UnitStatus::Finished { .. }
+                    | UnitStatus::NoJob => RunOutcome::Ended,
                 },
             });
         }
@@ -212,12 +207,7 @@ impl BootTracker {
         let finished_here = self
             .units
             .values()
-            .filter(|record| {
-                matches!(
-                    UnitStatus::from(*record),
-                    UnitStatus::Done(Completion::Succeeded { .. } | Completion::Abandoned)
-                )
-            })
+            .filter(|record| matches!(UnitStatus::from(*record), UnitStatus::Finished { .. }))
             .count();
         self.finished_stages.push(FinishedStage {
             label: Phase::Initrd.label(),
@@ -237,7 +227,7 @@ impl BootTracker {
         self.units
             .values_mut()
             .filter(|record| matches!(record.progress, JobProgress::Pending(_)))
-            .for_each(|record| record.progress = JobProgress::Untouched);
+            .for_each(|record| record.progress = JobProgress::NoJob);
     }
 
     #[must_use]
@@ -251,7 +241,7 @@ impl BootTracker {
                 if self
                     .units
                     .get(root)
-                    .is_some_and(|record| matches!(record.progress, JobProgress::Finished { .. }))
+                    .is_some_and(|record| matches!(record.progress, JobProgress::Removed { .. }))
         );
         if self.run_ending == RunEnding::BootFinished || root_finished {
             BootProgress::Finished
@@ -290,10 +280,8 @@ impl BootTracker {
             match UnitStatus::from(record) {
                 UnitStatus::Running { .. } => tally.running += 1,
                 UnitStatus::Waiting => tally.waiting += 1,
-                UnitStatus::Done(Completion::Succeeded { .. } | Completion::Abandoned) => {
-                    tally.done += 1;
-                }
-                UnitStatus::Failed(_) | UnitStatus::Done(Completion::Untouched) => {}
+                UnitStatus::Finished { .. } => tally.done += 1,
+                UnitStatus::Failed(_) | UnitStatus::NoJob => {}
             }
             tally
         })

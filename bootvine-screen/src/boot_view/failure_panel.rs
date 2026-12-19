@@ -238,7 +238,7 @@ mod tests {
         FailedUnit {
             unit: format!("{label}.service"),
             label: label.to_owned(),
-            kind: FailureKind::Broke,
+            kind: FailureKind::Failed,
             explanation: FailureExplanation::Explained(FailureCause {
                 reason: "status 1".to_owned(),
                 journal_excerpt: JournalExcerpt::Lines(lines),
