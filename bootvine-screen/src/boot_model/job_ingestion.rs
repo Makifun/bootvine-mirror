@@ -165,10 +165,12 @@ impl BootTracker {
         let Some(record) = self.units.get_mut(&unit) else {
             return;
         };
-        let job = match record.progress {
-            JobProgress::Pending(job) if job.id == id => job,
-            _ => return,
+        let JobProgress::Pending(job) = record.progress else {
+            return;
         };
+        if job.id != id {
+            return;
+        }
         record.progress = JobProgress::Removed {
             job_type: job.job_type,
             result,

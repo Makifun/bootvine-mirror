@@ -52,6 +52,10 @@ impl From<ConsoleSessionError> for LinkError {
 }
 
 impl From<zbus::Error> for LinkFailure {
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "only zbus method errors carry a refusal name; zbus::Error is non-exhaustive"
+    )]
     fn from(error: zbus::Error) -> Self {
         let refusal = match &error {
             zbus::Error::MethodError(name, ..) => Some(name.as_str().to_owned()),

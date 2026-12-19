@@ -448,9 +448,12 @@ mod tests {
     fn queued_units(changes: &[BootChange]) -> Vec<&str> {
         changes
             .iter()
-            .filter_map(|change| match change {
-                BootChange::QueueJob { unit, .. } => Some(unit.as_str()),
-                _ => None,
+            .filter_map(|change| {
+                if let BootChange::QueueJob { unit, .. } = change {
+                    Some(unit.as_str())
+                } else {
+                    None
+                }
             })
             .collect()
     }

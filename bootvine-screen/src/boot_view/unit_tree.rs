@@ -409,7 +409,7 @@ impl UnitTree<'_> {
                         .expect("the screen clock never runs behind a reported timestamp"),
                 )
             }
-            _ => String::new(),
+            BootTreeNode::Unit { .. } | BootTreeNode::Stage { .. } => String::new(),
         };
         let style = self.label_style(node);
         Row::new(

@@ -36,6 +36,10 @@ impl ConsolePalette {
     }
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "only the bright ratatui colors change; every other color passes through"
+)]
 fn without_brightness(color: Color) -> Color {
     match color {
         Color::DarkGray | Color::White => Color::Gray,

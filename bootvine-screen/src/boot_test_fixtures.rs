@@ -15,7 +15,16 @@ pub(crate) fn facts(name: &str, after: &[&str]) -> UnitFacts {
     let kind = UnitKind::from(name);
     let short_name = match kind {
         UnitKind::Target | UnitKind::Other => name.to_owned(),
-        _ => name
+        UnitKind::Service
+        | UnitKind::Socket
+        | UnitKind::Mount
+        | UnitKind::Automount
+        | UnitKind::Device
+        | UnitKind::Swap
+        | UnitKind::Path
+        | UnitKind::Timer
+        | UnitKind::Slice
+        | UnitKind::Scope => name
             .rsplit_once('.')
             .map_or_else(|| name.to_owned(), |(stem, _)| stem.to_owned()),
     };

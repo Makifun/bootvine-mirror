@@ -49,7 +49,14 @@ pub(crate) fn kind_interface(kind: UnitKind) -> Option<&'static str> {
         UnitKind::Mount => Some(MOUNT_INTERFACE),
         UnitKind::Swap => Some(SWAP_INTERFACE),
         UnitKind::Socket => Some(SOCKET_INTERFACE),
-        _ => None,
+        UnitKind::Target
+        | UnitKind::Automount
+        | UnitKind::Device
+        | UnitKind::Path
+        | UnitKind::Timer
+        | UnitKind::Slice
+        | UnitKind::Scope
+        | UnitKind::Other => None,
     }
 }
 

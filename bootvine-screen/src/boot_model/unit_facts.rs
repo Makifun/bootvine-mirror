@@ -109,7 +109,12 @@ impl Activity {
         Self {
             state: match newer.state {
                 ActiveState::Unknown => self.state,
-                known_state => known_state,
+                known_state @ (ActiveState::Activating
+                | ActiveState::Active
+                | ActiveState::Deactivating
+                | ActiveState::Reloading
+                | ActiveState::Failed
+                | ActiveState::Inactive) => known_state,
             },
             inactive_exit: newer.inactive_exit.or(self.inactive_exit),
             active_enter: newer.active_enter.or(self.active_enter),

@@ -115,9 +115,12 @@ impl TrackedUnit {
 }
 
 fn queued_units(signals: &[Signal]) -> impl Iterator<Item = &str> {
-    signals.iter().filter_map(|signal| match signal {
-        Signal::JobNew { unit, .. } => Some(unit.as_str()),
-        _ => None,
+    signals.iter().filter_map(|signal| {
+        if let Signal::JobNew { unit, .. } = signal {
+            Some(unit.as_str())
+        } else {
+            None
+        }
     })
 }
 
@@ -440,7 +443,9 @@ impl BootTracker {
         let tracked_handoff = self.track(connection, HANDOFF_UNIT).await?;
         let handoff = match &tracked_handoff {
             TrackedUnit::NotLoaded(_) => None,
-            loaded => Some(BootChange::SetHandoff(loaded.name().to_owned())),
+            loaded @ (TrackedUnit::Known(_) | TrackedUnit::New { .. }) => {
+                Some(BootChange::SetHandoff(loaded.name().to_owned()))
+            }
         };
         let watched_units = jobs
             .iter()
@@ -523,7 +528,11 @@ impl BootTracker {
                     JobResult::Timeout => {
                         self.explain_failure(connection, unit, "timed out").await?
                     }
-                    _ => None,
+                    JobResult::Done
+                    | JobResult::Skipped
+                    | JobResult::Canceled
+                    | JobResult::Collected
+                    | JobResult::Dependency => None,
                 };
                 once(BootChange::FinishJob { id, result, at })
                     .chain(explanation)
@@ -640,7 +649,7 @@ impl BootTracker {
         }
         let tracked = match self.track(connection, &unit).await? {
             TrackedUnit::NotLoaded(unloaded) => self.reload(connection, &unloaded).await?,
-            tracked => tracked,
+            tracked @ (TrackedUnit::Known(_) | TrackedUnit::New { .. }) => tracked,
         };
         let unit = tracked.name().to_owned();
         Ok(tracked

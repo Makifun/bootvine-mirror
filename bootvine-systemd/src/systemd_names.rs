@@ -4,7 +4,16 @@ use bootvine_screen::boot_model::{UnitDescription, UnitFacts, UnitKind, UnitTime
 pub(crate) fn short_unit_name(name: &str) -> String {
     match UnitKind::from(name) {
         UnitKind::Target | UnitKind::Other => name.to_owned(),
-        _ => name
+        UnitKind::Service
+        | UnitKind::Socket
+        | UnitKind::Mount
+        | UnitKind::Automount
+        | UnitKind::Device
+        | UnitKind::Swap
+        | UnitKind::Path
+        | UnitKind::Timer
+        | UnitKind::Slice
+        | UnitKind::Scope => name
             .rsplit_once('.')
             .map_or_else(|| name.to_owned(), |(stem, _)| stem.to_owned()),
     }

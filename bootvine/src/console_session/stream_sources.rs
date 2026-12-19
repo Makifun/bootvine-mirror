@@ -189,6 +189,10 @@ fn drain_terminal_events() -> io::Result<Vec<Event>> {
     .collect()
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "the prompt reads a few crossterm keys and ignores the rest"
+)]
 fn pressed_key(event: &Event) -> Option<KeyPress> {
     let Event::Key(KeyEvent {
         code,

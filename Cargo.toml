@@ -16,6 +16,7 @@ missing_errors_doc = "allow"
 missing_panics_doc = "allow"
 needless_for_each = "allow"
 pedantic = { priority = -1, level = "warn" }
+wildcard_enum_match_arm = "warn"
 
 [profile.release]
 codegen-units = 1
