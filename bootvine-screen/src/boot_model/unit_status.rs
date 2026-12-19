@@ -21,6 +21,16 @@ pub enum UnitStatus {
     NoJob,
 }
 
+impl JobProgress {
+    pub(super) fn job_type(self) -> JobType {
+        match self {
+            Self::Pending(job) => job.job_type,
+            Self::Removed { job_type, .. } => job_type,
+            Self::NoJob => JobType::Unknown,
+        }
+    }
+}
+
 impl UnitRecord {
     pub(super) fn transition_started(&self, kind: JobType) -> TransitionTime {
         match kind {

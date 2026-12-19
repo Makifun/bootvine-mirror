@@ -1,0 +1,18 @@
+id: job-progress-outside-classification
+language: rust
+severity: error
+message: "Reading JobProgress outside the classifier derives a unit's status a second time."
+note: "Match on UnitStatus::from(record); only unit_status.rs classifies and job_ingestion.rs writes job progress. ast-grep does not look inside matches!, so check those by hand."
+files:
+  - "bootvine-screen/src/boot_model/**/*.rs"
+ignores:
+  - "bootvine-screen/src/boot_model/unit_status.rs"
+  - "bootvine-screen/src/boot_model/job_ingestion.rs"
+  - "**/*_tests.rs"
+rule:
+  any:
+    - kind: scoped_identifier
+    - kind: scoped_type_identifier
+  has:
+    field: path
+    regex: (^|::)JobProgress$

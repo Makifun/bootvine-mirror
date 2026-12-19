@@ -1,0 +1,7 @@
+id: job-progress-outside-classification
+valid:
+  - "fn tally(record: &UnitRecord) -> u32 { match UnitStatus::from(record) { UnitStatus::Running { .. } => 1, UnitStatus::Waiting | UnitStatus::Failed(_) | UnitStatus::Finished { .. } | UnitStatus::NoJob => 0 } }"
+invalid:
+  - "fn tally(record: &UnitRecord) -> u32 { match record.progress { JobProgress::Removed { .. } => 1, JobProgress::Pending(_) | JobProgress::NoJob => 0 } }"
+  - "fn finished(record: &UnitRecord) -> u32 { if let JobProgress::Removed { at, .. } = record.progress { 1 } else { 0 } }"
+  - "fn untouched(record: &UnitRecord) -> bool { matches_untouched(record.progress == super::JobProgress::NoJob) }"
