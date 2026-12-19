@@ -3,7 +3,7 @@ use std::{collections::HashSet, iter::from_fn, time::Duration};
 use petgraph::{
     Direction::Incoming,
     graphmap::DiGraphMap,
-    visit::{Dfs, Walker},
+    visit::{Dfs, NodeFiltered, Walker},
 };
 
 use super::{
@@ -276,18 +276,22 @@ impl BootJobs {
         visited: &mut HashSet<&'a str>,
     ) -> BootTreeNode {
         visited.insert(unit);
+        let growable = |dependency: &str| {
+            !visited.contains(dependency)
+                && !self
+                    .milestone_targets
+                    .iter()
+                    .any(|target| target == dependency)
+        };
+        let growable_graph = NodeFiltered::from_fn(graph, growable);
         let siblings: Vec<ReachableSibling> = graph
             .neighbors(unit)
-            .filter(|dependency| {
-                !visited.contains(dependency)
-                    && !self
-                        .milestone_targets
-                        .iter()
-                        .any(|target| target == dependency)
-            })
+            .filter(|dependency| growable(dependency))
             .map(|sibling| ReachableSibling {
                 unit: sibling,
-                reaches: Dfs::new(graph, sibling).iter(graph).collect(),
+                reaches: Dfs::new(&growable_graph, sibling)
+                    .iter(&growable_graph)
+                    .collect(),
             })
             .collect();
         let mut children: Vec<&str> = siblings

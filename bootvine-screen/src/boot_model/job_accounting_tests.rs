@@ -134,3 +134,51 @@ fn a_milestone_reached_out_of_order_does_not_move_the_next_start_back() {
         .expect("multi-user.target was reached");
     assert_eq!(multi_user_row.started_at, seconds(10));
 }
+
+#[test]
+fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
+    let mut state = BootJobs::new(Phase::User, &test_vocabulary());
+    track_and_queue(
+        &mut state,
+        1,
+        facts("default.target", &["app.service", "sync.service"]),
+        JobKind::BringsUp,
+    );
+    track_and_queue(
+        &mut state,
+        2,
+        facts("app.service", &["default.target"]),
+        JobKind::BringsUp,
+    );
+    track_and_queue(&mut state, 3, facts("sync.service", &[]), JobKind::BringsUp);
+    state.set_root("default.target".to_owned());
+    let forest = state.waiting_forest(Duration::ZERO);
+    assert_eq!(labels(&forest), ["default.target"]);
+    assert_eq!(labels(forest[0].child_nodes()), ["app", "sync"]);
+}
+
+#[test]
+fn a_sibling_reaching_a_unit_only_through_a_later_milestone_does_not_hide_it() {
+    let mut state = BootJobs::new(Phase::Host, &test_vocabulary());
+    track_and_queue(
+        &mut state,
+        1,
+        facts("basic.target", &["app.service", "sync.service"]),
+        JobKind::BringsUp,
+    );
+    track_and_queue(
+        &mut state,
+        2,
+        facts("app.service", &["multi-user.target"]),
+        JobKind::BringsUp,
+    );
+    track_and_queue(
+        &mut state,
+        3,
+        facts("multi-user.target", &["sync.service"]),
+        JobKind::BringsUp,
+    );
+    track_and_queue(&mut state, 4, facts("sync.service", &[]), JobKind::BringsUp);
+    let forest = state.waiting_forest(Duration::ZERO);
+    assert_eq!(labels(forest[0].child_nodes()), ["app", "sync"]);
+}
