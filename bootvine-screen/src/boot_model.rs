@@ -1,5 +1,6 @@
 mod boot_change;
 pub mod boot_origin;
+mod forest_layout;
 #[cfg(test)]
 mod job_accounting_tests;
 mod job_ingestion;
@@ -11,19 +12,19 @@ mod unit_facts;
 mod unit_status;
 #[cfg(test)]
 mod waiting_forest_tests;
-mod waiting_tree;
+mod waiting_graph;
 
 use std::{collections::HashMap, error::Error, fmt, str::FromStr, time::Duration};
 
 pub use self::{
     boot_change::BootChange,
+    forest_layout::{BootTreeNode, StageProgress, UnitSummary},
     reached_milestones::MilestoneRow,
     unit_facts::{
         ActiveState, Activity, JobKind, JobResult, RunDeadline, TimeLimit, TransitionTime,
         UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
     },
     unit_status::{Completion, UnitStatus},
-    waiting_tree::{BootTreeNode, StageProgress, UnitSummary},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
