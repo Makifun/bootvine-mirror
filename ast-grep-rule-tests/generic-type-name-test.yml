@@ -1,0 +1,12 @@
+id: generic-type-name
+valid:
+  - "enum JobFailure { Failed, Timeout, Dependency }"
+  - "enum UnitStatus { Waiting, NoJob }"
+  - "enum JobType { Start, Stop }"
+  - "fn classify(status: Status) -> Status { status }"
+invalid:
+  - "enum FailureKind { Failed, Timeout }"
+  - "enum Completion { Succeeded, Abandoned, Untouched }"
+  - "enum Outcome { Done, Skipped }"
+  - "struct Progress { done: u32 }"
+  - "type StatusInfo = Vec<u32>;"

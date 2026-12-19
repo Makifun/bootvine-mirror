@@ -1,0 +1,20 @@
+id: generic-type-name
+language: rust
+severity: error
+message: "A type named only with generic words does not say what it describes."
+note: "Prefix the domain noun it classifies, such as JobFailure or UnitStatus, or use the upstream term."
+files:
+  - "*/src/**/*.rs"
+rule:
+  kind: type_identifier
+  regex: ^(Failure|Kind|Outcome|Status|State|Result|Info|Data|Completion|Progress|Value|Item|Details|Type)+$
+  any:
+    - inside:
+        kind: struct_item
+        field: name
+    - inside:
+        kind: enum_item
+        field: name
+    - inside:
+        kind: type_item
+        field: name
