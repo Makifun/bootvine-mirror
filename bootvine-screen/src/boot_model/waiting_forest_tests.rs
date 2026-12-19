@@ -1,6 +1,6 @@
 use std::{iter::once, time::Duration};
 
-use super::{BootJobs, BootTreeNode, JobResult, Phase, StageProgress};
+use super::{BootTracker, BootTreeNode, JobResult, Phase, StageProgress};
 use crate::boot_test_fixtures::{queued_boot, waiting};
 
 fn outline_lines(nodes: &[BootTreeNode], depth: usize) -> Vec<String> {
@@ -20,7 +20,7 @@ fn outline_lines(nodes: &[BootTreeNode], depth: usize) -> Vec<String> {
         .collect()
 }
 
-fn outline(state: &BootJobs, finished_since: Duration) -> Vec<String> {
+fn outline(state: &BootTracker, finished_since: Duration) -> Vec<String> {
     outline_lines(&state.waiting_forest(finished_since), 0)
 }
 

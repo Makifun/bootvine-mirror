@@ -17,8 +17,8 @@ use petgraph::{
 };
 
 use super::{
-    BootJobs, Phase, UnitDescription, UnitFacts, UnitKind, UnitStatus,
-    unit_facts::{display_label, summary},
+    BootTracker, Phase, UnitDescription, UnitFacts, UnitKind, UnitStatus,
+    unit_facts::{display_label, shown_description},
     waiting_graph::WaitingGraph,
 };
 
@@ -62,7 +62,7 @@ impl From<&UnitFacts> for UnitSummary {
     fn from(facts: &UnitFacts) -> Self {
         Self {
             display_label: display_label(facts),
-            unit_description: summary(facts),
+            unit_description: shown_description(facts),
             unit_kind: facts.kind,
         }
     }
@@ -142,7 +142,7 @@ fn nesting_graph<'units>(acyclic_graph: &WaitingGraph<'units>) -> NestingGraph<'
     nesting
 }
 
-impl BootJobs {
+impl BootTracker {
     #[must_use]
     pub fn waiting_forest(&self, finished_since: Duration) -> Vec<BootTreeNode> {
         let nesting = nesting_graph(&without_cycles(self.waiting_graph(finished_since)));

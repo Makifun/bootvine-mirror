@@ -6,7 +6,9 @@ use std::{
 
 use petgraph::graph::DiGraph;
 
-use super::{BootJobs, Completion, JobKind, Progress, TransitionTime, UnitRecord, UnitStatus};
+use super::{
+    BootTracker, Completion, JobKind, JobProgress, TransitionTime, UnitRecord, UnitStatus,
+};
 
 pub(super) type WaitingGraph<'units> = DiGraph<&'units str, ()>;
 
@@ -34,7 +36,7 @@ impl From<&UnitRecord> for SiblingRank {
     }
 }
 
-impl Progress {
+impl JobProgress {
     fn job_kind(self) -> JobKind {
         match self {
             Self::Pending(job) => job.kind,
@@ -44,7 +46,7 @@ impl Progress {
     }
 }
 
-impl BootJobs {
+impl BootTracker {
     pub(super) fn sibling_order(&self, left: &str, right: &str) -> Ordering {
         SiblingRank::from(&self.units[left])
             .cmp(&SiblingRank::from(&self.units[right]))

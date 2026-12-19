@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use crate::boot_model::{
-    ActiveState, Activity, BootJobs, JobKind, ManagerVocabulary, Phase, TransitionTime,
+    ActiveState, Activity, BootTracker, JobKind, ManagerVocabulary, Phase, TransitionTime,
     UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
 };
 
@@ -93,8 +93,8 @@ pub(crate) fn queued_boot(
     phase: Phase,
     queued_at: Duration,
     units: impl IntoIterator<Item = QueuedUnit>,
-) -> BootJobs {
-    let mut state = BootJobs::new(phase, &test_vocabulary());
+) -> BootTracker {
+    let mut state = BootTracker::new(phase, &test_vocabulary());
     units.into_iter().zip(1..).for_each(|(unit, id)| {
         if id == 1 {
             state.set_root(unit.facts.name.clone());
@@ -104,7 +104,7 @@ pub(crate) fn queued_boot(
     state
 }
 
-pub(crate) fn queue_unit(state: &mut BootJobs, id: u32, unit: QueuedUnit, queued_at: Duration) {
+pub(crate) fn queue_unit(state: &mut BootTracker, id: u32, unit: QueuedUnit, queued_at: Duration) {
     let name = unit.facts.name.clone();
     state.track_unit(unit.facts, unit.activity);
     state.queue_job(id, &name, unit.kind, queued_at);

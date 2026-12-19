@@ -15,7 +15,7 @@ use bootvine::console_session::{
 };
 use bootvine_screen::{
     boot_model::{
-        ActiveState, Activity, BootChange, BootJobs, FailureCause, JobKind, JobResult,
+        ActiveState, Activity, BootChange, BootTracker, FailureCause, JobKind, JobResult,
         JournalExcerpt, JournalLine, LineSeverity, Phase, Scope, TimeLimit, TransitionTime,
         UnitDescription, UnitFacts, UnitTimeouts,
         boot_origin::{BootOrigin, BootedGeneration, GenerationVariant, SystemName},
@@ -623,7 +623,7 @@ async fn play_scenario(
     console: DemoConsole,
 ) -> Result<(), ConsoleSessionError> {
     let script = Script::begin(scenario.steps, 1);
-    let mut boot = BootJobs::new(scenario.phase, &systemd_vocabulary());
+    let mut boot = BootTracker::new(scenario.phase, &systemd_vocabulary());
     script
         .opening_changes(scenario.describe, Duration::ZERO)
         .into_iter()

@@ -43,7 +43,7 @@ pub use self::{
 };
 use crate::{
     boot_model::{
-        BootJobs, BootTreeNode, FailureKind, MilestoneRow, UnitKind, UnitStatus,
+        BootTracker, BootTreeNode, FailureKind, MilestoneRow, UnitKind, UnitStatus,
         boot_origin::BootOrigin,
     },
     screen_glyphs::Glyphs,
@@ -66,7 +66,7 @@ const WHOLE_UNITS: SpanPrinter = SpanPrinter::new()
     .spacing(Spacing::None);
 
 pub struct BootView<'a> {
-    pub boot_jobs: &'a BootJobs,
+    pub boot_tracker: &'a BootTracker,
     pub boot_projection: &'a BootProjection,
     pub screen_timing: &'a Timing,
     pub screen_look: ScreenLook,
@@ -80,7 +80,7 @@ pub struct ScreenLook {
     pub glyph_table: Rc<Glyphs>,
 }
 
-fn failures_with_own_cause<'a>(state: &'a BootJobs, look: &'a ScreenLook) -> FailurePanel<'a> {
+fn failures_with_own_cause<'a>(state: &'a BootTracker, look: &'a ScreenLook) -> FailurePanel<'a> {
     FailurePanel {
         newest_first: state
             .failed
@@ -120,17 +120,17 @@ impl BootView<'_> {
             .collect();
         running.sort_by_key(|run| run.since);
         Timeline {
-            origin: self.boot_jobs.origin,
+            origin: self.boot_tracker.origin,
             now: self.drawn_at,
             root_switches: self
-                .boot_jobs
+                .boot_tracker
                 .finished_stages
                 .iter()
                 .map(|stage| stage.reached_at)
                 .collect(),
             milestones: &self.boot_projection.milestones,
             finished: self
-                .boot_jobs
+                .boot_tracker
                 .finished_runs
                 .iter()
                 .filter(|run| {
@@ -153,12 +153,12 @@ impl Widget for BootView<'_> {
         let pending_count = BootTreeNode::depth_first(forest).count();
         let header = Header {
             origin: self.boot_origin,
-            total: if self.boot_jobs.finished_stages.is_empty() {
+            total: if self.boot_tracker.finished_stages.is_empty() {
                 TotalTime::Hidden
             } else {
                 TotalTime::Shown(
                     self.drawn_at
-                        .checked_sub(self.boot_jobs.origin)
+                        .checked_sub(self.boot_tracker.origin)
                         .expect("the screen clock never runs behind a reported timestamp"),
                 )
             },
@@ -166,15 +166,15 @@ impl Widget for BootView<'_> {
             glyphs: &self.screen_look.glyph_table,
         };
         let stages = Stages {
-            state: self.boot_jobs,
+            state: self.boot_tracker,
             now: self.drawn_at,
             colors: &self.screen_look.screen_colors.stages,
             glyphs: &self.screen_look.glyph_table,
         };
         let timeline = self.timeline();
-        let failure_panel = failures_with_own_cause(self.boot_jobs, &self.screen_look);
+        let failure_panel = failures_with_own_cause(self.boot_tracker, &self.screen_look);
         let footer = Footer {
-            tally: self.boot_jobs.tally(),
+            tally: self.boot_tracker.tally(),
             colors: &self.screen_look.screen_colors.footer,
             glyphs: &self.screen_look.glyph_table,
         };
@@ -274,7 +274,7 @@ pub struct BootProjection {
 }
 
 #[must_use]
-pub fn project_boot(state: &BootJobs, timing: &Timing, now: Duration) -> BootProjection {
+pub fn project_boot(state: &BootTracker, timing: &Timing, now: Duration) -> BootProjection {
     #[expect(
         clippy::disallowed_methods,
         reason = "early in boot, before the keep window has passed, every finished unit is still kept"

@@ -393,7 +393,7 @@ mod tests {
         process,
     };
 
-    use bootvine_screen::boot_model::{BootJobs, BootProgress};
+    use bootvine_screen::boot_model::{BootProgress, BootTracker};
     use tokio::{runtime::Builder, time::timeout};
 
     use super::*;
@@ -423,7 +423,7 @@ mod tests {
         }
     }
 
-    fn opened_feed(state: &mut BootJobs) -> BootFeed {
+    fn opened_feed(state: &mut BootTracker) -> BootFeed {
         let mut feed = BootFeed::new(DependencyTree::default(), Phase::Host);
         feed.opening_changes(|_| Vec::new(), Duration::from_millis(1))
             .into_iter()
@@ -433,7 +433,7 @@ mod tests {
 
     fn advance(
         feed: &mut BootFeed,
-        state: &mut BootJobs,
+        state: &mut BootTracker,
         next: StateSnapshot,
         at: Duration,
     ) -> Vec<BootChange> {
@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn a_failed_service_is_recorded_as_a_failure() {
-        let mut state = BootJobs::new(Phase::Host, &openrc_vocabulary());
+        let mut state = BootTracker::new(Phase::Host, &openrc_vocabulary());
         let mut feed = opened_feed(&mut state);
         advance(
             &mut feed,
@@ -494,7 +494,7 @@ mod tests {
 
     #[test]
     fn the_boot_finishes_once_default_settles_and_reports_it_once() {
-        let mut state = BootJobs::new(Phase::Host, &openrc_vocabulary());
+        let mut state = BootTracker::new(Phase::Host, &openrc_vocabulary());
         let mut feed = opened_feed(&mut state);
         let settled = snapshot(
             "default",
@@ -514,7 +514,7 @@ mod tests {
 
     #[test]
     fn a_service_still_starting_holds_the_boot_open() {
-        let mut state = BootJobs::new(Phase::Host, &openrc_vocabulary());
+        let mut state = BootTracker::new(Phase::Host, &openrc_vocabulary());
         let mut feed = opened_feed(&mut state);
         let changes = advance(
             &mut feed,

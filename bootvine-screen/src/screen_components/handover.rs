@@ -3,7 +3,7 @@ use std::time::Duration;
 use tracing::info;
 
 use crate::{
-    boot_model::{BootJobs, BootProgress},
+    boot_model::{BootProgress, BootTracker},
     screen_components::{
         component::Component,
         screen_application::{Command, Subscription},
@@ -93,7 +93,7 @@ impl Handover {
         }
     }
 
-    pub fn follow_boot(&mut self, boot: &BootJobs, timing: &Timing, now: Duration) {
+    pub fn follow_boot(&mut self, boot: &BootTracker, timing: &Timing, now: Duration) {
         if !matches!(self, Self::Watching) {
             return;
         }

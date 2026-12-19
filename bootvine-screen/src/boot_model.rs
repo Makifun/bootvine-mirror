@@ -156,24 +156,24 @@ pub struct FailedUnit {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Outcome {
+enum JobOutcome {
     Succeeded { at: Duration },
     Failed(FailureKind),
     Abandoned,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Progress {
+enum JobProgress {
     Untouched,
     Pending(PendingJob),
-    Finished { kind: JobKind, outcome: Outcome },
+    Finished { kind: JobKind, outcome: JobOutcome },
 }
 
 #[derive(Clone, Debug)]
 struct UnitRecord {
     facts: UnitFacts,
     activity: Activity,
-    progress: Progress,
+    progress: JobProgress,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -182,13 +182,6 @@ pub struct Tally {
     pub running: usize,
     pub waiting: usize,
     pub failed: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum JobTracking {
-    Tracked,
-    IdTaken,
-    UnknownUnit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,7 +256,7 @@ impl Root {
 }
 
 #[derive(Clone, Debug)]
-pub struct BootJobs {
+pub struct BootTracker {
     pub phase: Phase,
     pub origin: Duration,
     pub root: Root,

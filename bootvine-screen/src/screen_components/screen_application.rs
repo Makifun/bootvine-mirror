@@ -134,7 +134,7 @@ impl Viewed for BootWatch {
     type View<'view> = ScreenView<'view>;
 
     fn view(&self, now: Duration) -> ScreenView<'_> {
-        let now = self.boot_screen.boot_jobs.screen_clock(now);
+        let now = self.boot_screen.boot_tracker.screen_clock(now);
         let look = ScreenLook {
             screen_colors: self.screen_colors,
             glyph_table: Rc::clone(&self.console_claim.console_look.glyph_table),
@@ -142,7 +142,7 @@ impl Viewed for BootWatch {
         match &self.handover_state {
             Handover::Ended(WatchEnding::ShellTookOver) => {
                 ScreenView::ShellSummary(ShellHandoverSummary {
-                    boot_jobs: &self.boot_screen.boot_jobs,
+                    boot_tracker: &self.boot_screen.boot_tracker,
                     screen_look: look,
                     drawn_at: now,
                     boot_origin: &self.boot_origin,
@@ -152,7 +152,7 @@ impl Viewed for BootWatch {
                 if self.console_claim.console_lending != Lending::Lent =>
             {
                 ScreenView::Boot(BootView {
-                    boot_jobs: &self.boot_screen.boot_jobs,
+                    boot_tracker: &self.boot_screen.boot_tracker,
                     boot_projection: self.boot_screen.boot_projection(),
                     screen_look: look,
                     screen_timing: &self.boot_screen.screen_timing,
@@ -176,7 +176,7 @@ impl BootWatch {
             self.handover_state,
             Handover::Watching | Handover::HandingOver { .. }
         ) && self.console_claim.console_lending != Lending::Lent
-            && self.boot_screen.boot_jobs.progress() == BootProgress::InProgress;
+            && self.boot_screen.boot_tracker.progress() == BootProgress::InProgress;
         self.password_prompt
             .subscriptions()
             .chain(animating.then_some(Subscription::FrameTicks))
@@ -197,7 +197,7 @@ impl BootWatch {
             OwnTerminalSwitch::Settled => None,
         };
         self.handover_state.follow_boot(
-            &self.boot_screen.boot_jobs,
+            &self.boot_screen.boot_tracker,
             &self.boot_screen.screen_timing,
             now,
         );
@@ -211,7 +211,7 @@ impl BootWatch {
 
     fn finish_when_settled(&mut self) -> Vec<Command> {
         if matches!(self.handover_state, Handover::SettlingForShell { .. })
-            && self.boot_screen.boot_jobs.shell_readiness() == ShellReadiness::Settled
+            && self.boot_screen.boot_tracker.shell_readiness() == ShellReadiness::Settled
         {
             self.handover_state = Handover::Ended(WatchEnding::ShellTookOver);
             return vec![Command::StayInFront];

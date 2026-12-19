@@ -175,7 +175,7 @@ pub(super) fn display_label(facts: &UnitFacts) -> String {
     description_label(facts).map_or_else(|| facts.short_name.clone(), Clone::clone)
 }
 
-pub(super) fn summary(facts: &UnitFacts) -> UnitDescription {
+pub(super) fn shown_description(facts: &UnitFacts) -> UnitDescription {
     let UnitDescription::Text(description) = &facts.description else {
         return UnitDescription::Missing;
     };

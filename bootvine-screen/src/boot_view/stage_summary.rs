@@ -16,7 +16,7 @@ use super::{
     unit_tree::TreeConnectors,
 };
 use crate::{
-    boot_model::{BootJobs, BootProgress, Root, RunEnding},
+    boot_model::{BootProgress, BootTracker, Root, RunEnding},
     screen_glyphs::Glyphs,
     screen_settings::color_scheme::StageColors,
 };
@@ -24,7 +24,7 @@ use crate::{
 const AWAITING_MANAGER: &str = "waiting for the system manager";
 
 pub(super) struct Stages<'a> {
-    pub state: &'a BootJobs,
+    pub state: &'a BootTracker,
     pub now: Duration,
     pub colors: &'a StageColors,
     pub glyphs: &'a Glyphs,

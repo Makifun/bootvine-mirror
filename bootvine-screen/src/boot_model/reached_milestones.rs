@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{ActiveState, BootJobs, Completion, TransitionTime, UnitStatus};
+use super::{ActiveState, BootTracker, Completion, TransitionTime, UnitStatus};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MilestoneRow {
@@ -15,7 +15,7 @@ struct MilestoneCursor {
     consumed: usize,
 }
 
-impl BootJobs {
+impl BootTracker {
     fn milestone_reached_at(&self, target: &str) -> Option<Duration> {
         let record = self.units.get(target)?;
         match UnitStatus::from(record) {

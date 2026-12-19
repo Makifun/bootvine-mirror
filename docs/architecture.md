@@ -439,7 +439,7 @@ clocks; the time arrives with the message.
   `subscriptions` list the next frame, the next deadline and the abandonment
   of the password request on screen. The loop turns the first two into one
   sleep per iteration.
-- **`BootScreen`** holds the boot's jobs and units (`BootJobs`), the timing
+- **`BootScreen`** holds the boot's jobs and units (`BootTracker`), the timing
   settings and the projection of the tree that the view draws. It re-projects
   when boot changes arrive and on frame ticks, so drawing never recomputes it.
 - **`Prompt`** follows the password requests and the passphrase being typed

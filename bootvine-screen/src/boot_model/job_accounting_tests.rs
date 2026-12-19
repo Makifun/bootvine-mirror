@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use super::{
-    ActiveState, Activity, BootJobs, BootTreeNode, JobKind, JobResult, Phase, ShellJob, UnitFacts,
+    ActiveState, Activity, BootTracker, BootTreeNode, JobKind, JobResult, Phase, ShellJob,
+    UnitFacts,
 };
 use crate::boot_test_fixtures::{facts, test_vocabulary};
 
@@ -9,7 +10,7 @@ fn seconds(count: u64) -> Duration {
     Duration::from_secs(count)
 }
 
-fn track_and_queue(state: &mut BootJobs, id: u32, unit_facts: UnitFacts, kind: JobKind) {
+fn track_and_queue(state: &mut BootTracker, id: u32, unit_facts: UnitFacts, kind: JobKind) {
     let name = unit_facts.name.clone();
     state.track_unit(unit_facts, Activity::default());
     state.queue_job(id, &name, kind, Duration::ZERO);
@@ -31,7 +32,7 @@ fn labels(nodes: &[BootTreeNode]) -> Vec<&str> {
 
 #[test]
 fn a_failed_initrd_unit_is_not_counted_as_done_after_switching_root() {
-    let mut state = BootJobs::new(Phase::Initrd, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::Initrd, &test_vocabulary());
     track_and_queue(
         &mut state,
         1,
@@ -53,7 +54,7 @@ fn a_failed_initrd_unit_is_not_counted_as_done_after_switching_root() {
 
 #[test]
 fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
-    let mut state = BootJobs::new(Phase::Initrd, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::Initrd, &test_vocabulary());
     track_and_queue(
         &mut state,
         1,
@@ -73,7 +74,7 @@ fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
 
 #[test]
 fn a_replaced_job_neither_fails_the_unit_nor_keeps_the_shell_queued() {
-    let mut state = BootJobs::new(Phase::Host, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::Host, &test_vocabulary());
     track_and_queue(
         &mut state,
         1,
@@ -89,7 +90,7 @@ fn a_replaced_job_neither_fails_the_unit_nor_keeps_the_shell_queued() {
 
 #[test]
 fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
-    let mut state = BootJobs::new(Phase::Shutdown, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::Shutdown, &test_vocabulary());
     track_and_queue(
         &mut state,
         1,
@@ -110,7 +111,7 @@ fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
 
 #[test]
 fn a_milestone_reached_out_of_order_does_not_move_the_next_start_back() {
-    let mut state = BootJobs::new(Phase::Host, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::Host, &test_vocabulary());
     track_and_queue(
         &mut state,
         1,
@@ -137,7 +138,7 @@ fn a_milestone_reached_out_of_order_does_not_move_the_next_start_back() {
 
 #[test]
 fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
-    let mut state = BootJobs::new(Phase::User, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::User, &test_vocabulary());
     track_and_queue(
         &mut state,
         1,
@@ -159,7 +160,7 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
 
 #[test]
 fn a_sibling_reaching_a_unit_only_through_a_later_milestone_does_not_hide_it() {
-    let mut state = BootJobs::new(Phase::Host, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::Host, &test_vocabulary());
     track_and_queue(
         &mut state,
         1,

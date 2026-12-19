@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{
-    Activity, BootJobs, DisplayHandoff, FailureCause, JobKind, JobResult, RunEnding, UnitFacts,
+    Activity, BootTracker, DisplayHandoff, FailureCause, JobKind, JobResult, RunEnding, UnitFacts,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,7 +46,7 @@ pub enum BootChange {
     BootFinished,
 }
 
-impl BootJobs {
+impl BootTracker {
     #[must_use]
     pub fn screen_clock(&self, now: Duration) -> Duration {
         now.max(self.latest_report)

@@ -1,7 +1,7 @@
 use std::{future::Future, path::PathBuf, rc::Rc};
 
 use bootvine_screen::{
-    boot_model::{BootJobs, ConsolePrompt, Phase, RootRequest, Scope},
+    boot_model::{BootTracker, ConsolePrompt, Phase, RootRequest, Scope},
     boot_view::console_palette::{ConsoleLook, ConsolePalette},
     screen_components::{
         boot_screen::BootScreen,
@@ -176,7 +176,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
         };
         let model = BootWatch {
             boot_screen: BootScreen::new(
-                BootJobs::new(settings.phase, &service_manager.vocabulary()),
+                BootTracker::new(settings.phase, &service_manager.vocabulary()),
                 settings.timing,
                 monotonic_now(),
             ),

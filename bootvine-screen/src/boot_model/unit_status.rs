@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use super::{
-    ActiveState, FailureKind, JobKind, Outcome, PendingJob, Progress, RunDeadline, TransitionTime,
-    UnitRecord,
+    ActiveState, FailureKind, JobKind, JobOutcome, JobProgress, PendingJob, RunDeadline,
+    TransitionTime, UnitRecord,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,20 +56,20 @@ impl UnitRecord {
 impl From<&UnitRecord> for UnitStatus {
     fn from(record: &UnitRecord) -> Self {
         match (record.progress, record.activity.state) {
-            (Progress::Untouched, _) => Self::Done(Completion::Untouched),
+            (JobProgress::Untouched, _) => Self::Done(Completion::Untouched),
             (
-                Progress::Pending(job),
+                JobProgress::Pending(job),
                 ActiveState::Activating | ActiveState::Deactivating | ActiveState::Reloading,
             ) => record.running_status(job),
-            (Progress::Pending(_), ActiveState::Failed) => Self::Failed(FailureKind::Broke),
+            (JobProgress::Pending(_), ActiveState::Failed) => Self::Failed(FailureKind::Broke),
             (
-                Progress::Pending(_),
+                JobProgress::Pending(_),
                 ActiveState::Unknown | ActiveState::Active | ActiveState::Inactive,
             ) => Self::Waiting,
-            (Progress::Finished { outcome, .. }, _) => match outcome {
-                Outcome::Succeeded { at } => Self::Done(Completion::Succeeded { at }),
-                Outcome::Abandoned => Self::Done(Completion::Abandoned),
-                Outcome::Failed(kind) => Self::Failed(kind),
+            (JobProgress::Finished { outcome, .. }, _) => match outcome {
+                JobOutcome::Succeeded { at } => Self::Done(Completion::Succeeded { at }),
+                JobOutcome::Abandoned => Self::Done(Completion::Abandoned),
+                JobOutcome::Failed(kind) => Self::Failed(kind),
             },
         }
     }

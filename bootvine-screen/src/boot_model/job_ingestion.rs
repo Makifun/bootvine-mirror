@@ -1,14 +1,14 @@
 use std::{collections::HashMap, time::Duration};
 
 use super::{
-    ActiveState, Activity, BootJobs, BootProgress, Completion, DisplayHandoff, FailedUnit,
-    FailureCause, FailureExplanation, FailureKind, FinishedRun, FinishedStage, JobKind, JobResult,
-    JobTracking, JournalLines, ManagerVocabulary, Outcome, PendingJob, Phase, Progress, Root,
-    RunEnding, RunOutcome, ShellJob, ShellReadiness, Tally, TransitionTime, UnitFacts, UnitKind,
-    UnitRecord, UnitStatus, unit_facts::display_label,
+    ActiveState, Activity, BootProgress, BootTracker, Completion, DisplayHandoff, FailedUnit,
+    FailureCause, FailureExplanation, FailureKind, FinishedRun, FinishedStage, JobKind, JobOutcome,
+    JobProgress, JobResult, JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding,
+    RunOutcome, ShellJob, ShellReadiness, Tally, TransitionTime, UnitFacts, UnitKind, UnitRecord,
+    UnitStatus, unit_facts::display_label,
 };
 
-impl BootJobs {
+impl BootTracker {
     #[must_use]
     pub fn new(phase: Phase, vocabulary: &ManagerVocabulary) -> Self {
         let handoff = match phase {
@@ -49,7 +49,7 @@ impl BootJobs {
             .or_insert_with(|| UnitRecord {
                 facts: facts.clone(),
                 activity: Activity::default(),
-                progress: Progress::Untouched,
+                progress: JobProgress::Untouched,
             });
         record.facts = facts;
         record.activity = record.activity.merge(activity);
@@ -133,36 +133,28 @@ impl BootJobs {
     }
 
     pub fn queue_job(&mut self, id: u32, unit: &str, kind: JobKind, at: Duration) {
-        if self.enqueue(id, unit, kind, at) == JobTracking::Tracked
-            && kind == JobKind::BringsUp
-            && self.root == Root::Awaiting(unit.to_owned())
-        {
+        match self.jobs.get(&id) {
+            Some(tracked) if tracked != unit => return,
+            Some(_) => {}
+            None => {
+                let Some(record) = self.units.get_mut(unit) else {
+                    return;
+                };
+                if let JobProgress::Pending(replaced_job) = record.progress {
+                    self.jobs.remove(&replaced_job.id);
+                }
+                record.progress = JobProgress::Pending(PendingJob {
+                    id,
+                    queued_at: at,
+                    kind,
+                });
+                self.latest_report = self.latest_report.max(at);
+                self.jobs.insert(id, unit.to_owned());
+            }
+        }
+        if kind == JobKind::BringsUp && self.root == Root::Awaiting(unit.to_owned()) {
             self.root = Root::Queued(unit.to_owned());
         }
-    }
-
-    fn enqueue(&mut self, id: u32, unit: &str, kind: JobKind, at: Duration) -> JobTracking {
-        if let Some(tracked) = self.jobs.get(&id) {
-            return if tracked == unit {
-                JobTracking::Tracked
-            } else {
-                JobTracking::IdTaken
-            };
-        }
-        let Some(record) = self.units.get_mut(unit) else {
-            return JobTracking::UnknownUnit;
-        };
-        if let Progress::Pending(replaced_job) = record.progress {
-            self.jobs.remove(&replaced_job.id);
-        }
-        record.progress = Progress::Pending(PendingJob {
-            id,
-            queued_at: at,
-            kind,
-        });
-        self.latest_report = self.latest_report.max(at);
-        self.jobs.insert(id, unit.to_owned());
-        JobTracking::Tracked
     }
 
     pub fn finish_job(&mut self, id: u32, result: JobResult, at: Duration) {
@@ -174,24 +166,26 @@ impl BootJobs {
             return;
         };
         let job = match record.progress {
-            Progress::Pending(job) if job.id == id => job,
+            JobProgress::Pending(job) if job.id == id => job,
             _ => return,
         };
         let label = display_label(&record.facts);
         let outcome = match result {
-            JobResult::Done => Outcome::Succeeded { at },
-            JobResult::Skipped | JobResult::Canceled | JobResult::Collected => Outcome::Abandoned,
-            JobResult::Failed => Outcome::Failed(FailureKind::Broke),
-            JobResult::Timeout => Outcome::Failed(FailureKind::TimedOut),
-            JobResult::Dependency => Outcome::Failed(FailureKind::DependencyFailed),
+            JobResult::Done => JobOutcome::Succeeded { at },
+            JobResult::Skipped | JobResult::Canceled | JobResult::Collected => {
+                JobOutcome::Abandoned
+            }
+            JobResult::Failed => JobOutcome::Failed(FailureKind::Broke),
+            JobResult::Timeout => JobOutcome::Failed(FailureKind::TimedOut),
+            JobResult::Dependency => JobOutcome::Failed(FailureKind::DependencyFailed),
         };
-        if let Outcome::Failed(kind) = outcome {
+        if let JobOutcome::Failed(kind) = outcome {
             self.record_failure(&unit, label.clone(), kind);
         }
         let Some(record) = self.units.get_mut(&unit) else {
             return;
         };
-        record.progress = Progress::Finished {
+        record.progress = JobProgress::Finished {
             kind: job.kind,
             outcome,
         };
@@ -205,8 +199,8 @@ impl BootJobs {
                 started_at,
                 finished_at: at,
                 outcome: match outcome {
-                    Outcome::Failed(_) => RunOutcome::Failed,
-                    Outcome::Succeeded { .. } | Outcome::Abandoned => RunOutcome::Ended,
+                    JobOutcome::Failed(_) => RunOutcome::Failed,
+                    JobOutcome::Succeeded { .. } | JobOutcome::Abandoned => RunOutcome::Ended,
                 },
             });
         }
@@ -242,8 +236,8 @@ impl BootJobs {
         self.jobs.clear();
         self.units
             .values_mut()
-            .filter(|record| matches!(record.progress, Progress::Pending(_)))
-            .for_each(|record| record.progress = Progress::Untouched);
+            .filter(|record| matches!(record.progress, JobProgress::Pending(_)))
+            .for_each(|record| record.progress = JobProgress::Untouched);
     }
 
     #[must_use]
@@ -257,7 +251,7 @@ impl BootJobs {
                 if self
                     .units
                     .get(root)
-                    .is_some_and(|record| matches!(record.progress, Progress::Finished { .. }))
+                    .is_some_and(|record| matches!(record.progress, JobProgress::Finished { .. }))
         );
         if self.run_ending == RunEnding::BootFinished || root_finished {
             BootProgress::Finished
