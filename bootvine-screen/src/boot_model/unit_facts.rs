@@ -161,6 +161,61 @@ impl UnitKind {
     }
 }
 
+impl From<&str> for UnitKind {
+    fn from(unit_name: &str) -> Self {
+        match unit_name.rsplit_once('.').map(|(_, suffix)| suffix) {
+            Some("service") => Self::Service,
+            Some("target") => Self::Target,
+            Some("socket") => Self::Socket,
+            Some("mount") => Self::Mount,
+            Some("automount") => Self::Automount,
+            Some("device") => Self::Device,
+            Some("swap") => Self::Swap,
+            Some("path") => Self::Path,
+            Some("timer") => Self::Timer,
+            Some("slice") => Self::Slice,
+            Some("scope") => Self::Scope,
+            _ => Self::Other,
+        }
+    }
+}
+
+impl From<&str> for ActiveState {
+    fn from(state_name: &str) -> Self {
+        match state_name {
+            "activating" => Self::Activating,
+            "active" => Self::Active,
+            "deactivating" => Self::Deactivating,
+            "reloading" => Self::Reloading,
+            "failed" => Self::Failed,
+            _ => Self::Inactive,
+        }
+    }
+}
+
+impl From<&str> for JobResult {
+    fn from(result_name: &str) -> Self {
+        match result_name {
+            "done" => Self::Done,
+            "skipped" => Self::Skipped,
+            "canceled" => Self::Canceled,
+            "collected" => Self::Collected,
+            "timeout" => Self::Timeout,
+            "dependency" => Self::Dependency,
+            _ => Self::Failed,
+        }
+    }
+}
+
+impl From<&str> for JobType {
+    fn from(type_name: &str) -> Self {
+        match type_name {
+            "stop" => Self::Stop,
+            _ => Self::Start,
+        }
+    }
+}
+
 fn description_label(facts: &UnitFacts) -> Option<&String> {
     match (&facts.description, facts.kind) {
         (

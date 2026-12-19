@@ -11,21 +11,8 @@ pub(crate) struct QueuedUnit {
     pub kind: JobType,
 }
 
-fn fixture_unit_kind(name: &str) -> UnitKind {
-    match name.rsplit_once('.').map(|(_, suffix)| suffix) {
-        Some("service") => UnitKind::Service,
-        Some("target") => UnitKind::Target,
-        Some("socket") => UnitKind::Socket,
-        Some("mount") => UnitKind::Mount,
-        Some("device") => UnitKind::Device,
-        Some("swap") => UnitKind::Swap,
-        Some("timer") => UnitKind::Timer,
-        _ => UnitKind::Other,
-    }
-}
-
 pub(crate) fn facts(name: &str, after: &[&str]) -> UnitFacts {
-    let kind = fixture_unit_kind(name);
+    let kind = UnitKind::from(name);
     let short_name = match kind {
         UnitKind::Target | UnitKind::Other => name.to_owned(),
         _ => name

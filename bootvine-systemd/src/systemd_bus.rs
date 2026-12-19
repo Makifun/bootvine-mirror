@@ -8,7 +8,9 @@ use std::{
     time::Duration,
 };
 
-use bootvine_screen::boot_model::{Activity, BootProgress, JobResult, JobType, Scope, UnitFacts};
+use bootvine_screen::boot_model::{
+    Activity, BootProgress, JobResult, JobType, Scope, UnitFacts, UnitKind,
+};
 use futures::{FutureExt, Stream, StreamExt, future::select};
 use serde::{Deserialize, Serialize};
 use tokio::{net::UnixStream, time::timeout};
@@ -23,7 +25,6 @@ use crate::{
     failure_reason::FailureReason,
     link_error::LinkFailure,
     private_socket::SystemdPrivateSocket,
-    systemd_names::{job_result_from, job_type_from, systemd_unit_kind},
     unit_properties::{
         UnitKindProperties, UnitProperties, kind_interface, unit_facts_from, unit_id,
     },
@@ -99,7 +100,7 @@ impl From<ListedJob> for JobListing {
         Self {
             id: listed_job.id,
             unit: listed_job.unit,
-            kind: job_type_from(&listed_job.kind),
+            kind: JobType::from(listed_job.kind.as_str()),
         }
     }
 }
@@ -336,7 +337,7 @@ impl BusConnection {
             }
             call_answer => call_answer?,
         };
-        Ok(job_type_from(&String::try_from(kind)?))
+        Ok(JobType::from(String::try_from(kind)?.as_str()))
     }
 
     pub(crate) async fn fetch_unit(&mut self, name: &str) -> Result<UnitLookup, LinkFailure> {
@@ -375,10 +376,11 @@ impl BusConnection {
         path: OwnedObjectPath,
     ) -> Result<FetchedUnit, LinkFailure> {
         let properties: UnitProperties = self.all_properties(&path, UNIT_INTERFACE).await?;
-        let kind_properties = match kind_interface(systemd_unit_kind(&unit_id(name, &properties))) {
-            Some(interface) => self.all_properties(&path, interface).await?,
-            None => UnitKindProperties::default(),
-        };
+        let kind_properties =
+            match kind_interface(UnitKind::from(unit_id(name, &properties).as_str())) {
+                Some(interface) => self.all_properties(&path, interface).await?,
+                None => UnitKindProperties::default(),
+            };
         Ok(FetchedUnit {
             activity: Activity::from(&properties),
             facts: unit_facts_from(name, properties, &kind_properties),
@@ -390,7 +392,7 @@ impl BusConnection {
         &mut self,
         name: &str,
     ) -> Result<FailureReason, LinkFailure> {
-        let Some(interface) = kind_interface(systemd_unit_kind(name)) else {
+        let Some(interface) = kind_interface(UnitKind::from(name)) else {
             return Ok(FailureReason::Unexplained);
         };
         let path: OwnedObjectPath = match self.manager_call("GetUnit", &(name,)).await {
@@ -500,7 +502,7 @@ fn parse_signal(message: &Message) -> BusMessage {
             BusMessage::Signal(Signal::JobRemoved {
                 id,
                 unit,
-                result: job_result_from(&result),
+                result: JobResult::from(result.as_str()),
             })
         }
         (MANAGER_INTERFACE, "StartupFinished") => BusMessage::Signal(Signal::BootFinished),

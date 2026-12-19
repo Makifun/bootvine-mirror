@@ -1,61 +1,8 @@
-use bootvine_screen::boot_model::{
-    ActiveState, JobResult, JobType, UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
-};
-
-#[must_use]
-pub(crate) fn active_state_from(text: &str) -> ActiveState {
-    match text {
-        "activating" => ActiveState::Activating,
-        "active" => ActiveState::Active,
-        "deactivating" => ActiveState::Deactivating,
-        "reloading" => ActiveState::Reloading,
-        "failed" => ActiveState::Failed,
-        _ => ActiveState::Inactive,
-    }
-}
-
-#[must_use]
-pub(crate) fn job_result_from(text: &str) -> JobResult {
-    match text {
-        "done" => JobResult::Done,
-        "skipped" => JobResult::Skipped,
-        "canceled" => JobResult::Canceled,
-        "collected" => JobResult::Collected,
-        "timeout" => JobResult::Timeout,
-        "dependency" => JobResult::Dependency,
-        _ => JobResult::Failed,
-    }
-}
-
-#[must_use]
-pub(crate) fn job_type_from(text: &str) -> JobType {
-    match text {
-        "stop" => JobType::Stop,
-        _ => JobType::Start,
-    }
-}
-
-#[must_use]
-pub(crate) fn systemd_unit_kind(name: &str) -> UnitKind {
-    match name.rsplit_once('.').map(|(_, suffix)| suffix) {
-        Some("service") => UnitKind::Service,
-        Some("target") => UnitKind::Target,
-        Some("socket") => UnitKind::Socket,
-        Some("mount") => UnitKind::Mount,
-        Some("automount") => UnitKind::Automount,
-        Some("device") => UnitKind::Device,
-        Some("swap") => UnitKind::Swap,
-        Some("path") => UnitKind::Path,
-        Some("timer") => UnitKind::Timer,
-        Some("slice") => UnitKind::Slice,
-        Some("scope") => UnitKind::Scope,
-        _ => UnitKind::Other,
-    }
-}
+use bootvine_screen::boot_model::{UnitDescription, UnitFacts, UnitKind, UnitTimeouts};
 
 #[must_use]
 pub(crate) fn short_unit_name(name: &str) -> String {
-    match systemd_unit_kind(name) {
+    match UnitKind::from(name) {
         UnitKind::Target | UnitKind::Other => name.to_owned(),
         _ => name
             .rsplit_once('.')
@@ -73,7 +20,7 @@ pub fn systemd_unit_facts(
 ) -> UnitFacts {
     UnitFacts {
         short_name: short_unit_name(&name),
-        kind: systemd_unit_kind(&name),
+        kind: UnitKind::from(name.as_str()),
         name,
         description,
         after,
@@ -88,7 +35,7 @@ mod tests {
 
     #[test]
     fn kinds_with_a_tag_drop_their_suffix() {
-        assert_eq!(systemd_unit_kind("docker.socket"), UnitKind::Socket);
+        assert_eq!(UnitKind::from("docker.socket"), UnitKind::Socket);
         assert_eq!(short_unit_name("docker.socket"), "docker");
         assert_eq!(short_unit_name("sshd.service"), "sshd");
         assert_eq!(short_unit_name("basic.target"), "basic.target");
