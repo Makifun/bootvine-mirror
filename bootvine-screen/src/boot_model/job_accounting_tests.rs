@@ -1,0 +1,56 @@
+use std::time::Duration;
+
+use super::{ActiveState, Activity, BootJobs, JobKind, JobResult, Phase, UnitFacts};
+use crate::boot_test_fixtures::{facts, test_vocabulary};
+
+fn seconds(count: u64) -> Duration {
+    Duration::from_secs(count)
+}
+
+fn track_and_queue(state: &mut BootJobs, id: u32, unit_facts: UnitFacts, kind: JobKind) {
+    let name = unit_facts.name.clone();
+    state.track_unit(unit_facts, Activity::default());
+    state.queue_job(id, &name, kind, Duration::ZERO);
+}
+
+#[test]
+fn a_failed_initrd_unit_is_not_counted_as_done_after_switching_root() {
+    let mut state = BootJobs::new(Phase::Initrd, &test_vocabulary());
+    track_and_queue(
+        &mut state,
+        1,
+        facts("cryptsetup.service", &[]),
+        JobKind::BringsUp,
+    );
+    track_and_queue(&mut state, 2, facts("udev.service", &[]), JobKind::BringsUp);
+    state.finish_job(1, JobResult::Failed, seconds(1));
+    state.finish_job(2, JobResult::Done, seconds(2));
+    state.switch_root(seconds(3));
+    let initrd_stage = &state.finished_stages[0];
+    assert_eq!(
+        (initrd_stage.finished_units, initrd_stage.failed_units),
+        (1, 1)
+    );
+    let tally = state.tally();
+    assert_eq!((tally.done, tally.failed), (1, 1));
+}
+
+#[test]
+fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
+    let mut state = BootJobs::new(Phase::Initrd, &test_vocabulary());
+    track_and_queue(
+        &mut state,
+        1,
+        facts("cryptsetup.service", &[]),
+        JobKind::BringsUp,
+    );
+    state.update_activity(
+        "cryptsetup.service",
+        Activity {
+            state: ActiveState::Failed,
+            ..Activity::default()
+        },
+    );
+    state.switch_root(seconds(3));
+    assert_eq!(state.finished_stages[0].failed_units, 1);
+}

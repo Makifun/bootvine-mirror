@@ -1,5 +1,7 @@
 mod boot_change;
 pub mod boot_origin;
+#[cfg(test)]
+mod job_accounting_tests;
 mod job_ingestion;
 mod journal_classification;
 mod reached_milestones;

@@ -251,16 +251,17 @@ impl BootJobs {
         let finished_here = self
             .units
             .values()
-            .filter(|record| matches!(record.progress, Progress::Finished(_)))
+            .filter(|record| {
+                matches!(
+                    record.progress,
+                    Progress::Finished(Outcome::Succeeded { .. } | Outcome::Abandoned)
+                )
+            })
             .count();
         self.finished_stages.push(FinishedStage {
             label: Phase::Initrd.label(),
             finished_units: finished_here,
-            failed_units: self
-                .units
-                .values()
-                .filter(|record| matches!(record.progress, Progress::Finished(Outcome::Failed(_))))
-                .count(),
+            failed_units: self.failed.len(),
             started_at: self.origin,
             reached_at: at,
         });
