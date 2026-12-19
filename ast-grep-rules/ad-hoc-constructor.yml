@@ -1,22 +1,39 @@
 id: ad-hoc-constructor
 language: rust
 severity: error
-message: "A function named with of hides a standard conversion."
-note: "Implement From, TryFrom or FromStr, or name the IO the function performs."
+message: "A function named with of or from that takes one value hides a standard conversion."
+note: "Implement From, TryFrom or FromStr, or name what the function computes or the IO it performs."
 files:
   - "*/src/**/*.rs"
 ignores:
   - "**/*_tests.rs"
 rule:
   kind: identifier
-  regex: (^|_)of(_|$)
+  regex: (^|_)(of|from)(_|$)
+  not:
+    any:
+      - regex: ^(from|try_from|from_str)$
+      - inside:
+          kind: mod_item
+          has:
+            field: name
+            pattern: tests
+          stopBy: end
   inside:
     kind: function_item
     field: name
-  not:
-    inside:
-      kind: mod_item
-      has:
-        field: name
-        pattern: tests
-      stopBy: end
+    has:
+      field: parameters
+      all:
+        - has:
+            kind: parameter
+        - not:
+            has:
+              kind: self_parameter
+        - not:
+            has:
+              kind: parameter
+              nthChild:
+                position: 2
+                ofRule:
+                  kind: parameter

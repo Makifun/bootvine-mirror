@@ -80,7 +80,7 @@ fn version_started_by(run_records: &[RunRecord], watching_process: &str) -> Logg
         .unwrap_or(LoggedVersion::Unlogged)
 }
 
-fn runs_from_records(run_records: &[RunRecord]) -> Vec<BootvineRun> {
+fn watching_runs(run_records: &[RunRecord]) -> Vec<BootvineRun> {
     run_records
         .iter()
         .filter_map(|run_record| match run_record {
@@ -109,5 +109,5 @@ pub fn this_boot_bootvine_runs() -> Result<Vec<BootvineRun>, JournalReadError> {
         .iter()?
         .map(|entry| Ok(RunRecord::try_from(&entry?)?))
         .collect::<Result<Vec<_>, JournalReadError>>()?;
-    Ok(runs_from_records(&run_records))
+    Ok(watching_runs(&run_records))
 }

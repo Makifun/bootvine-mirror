@@ -2,7 +2,7 @@ id: model-in-name
 language: rust
 severity: error
 message: "Model in a type name says nothing; the Component trait already marks a model."
-note: "Name the type after what it holds, such as BootJobs or BootWatch."
+note: "Name the type after what it holds, such as BootTracker or BootWatch."
 files:
   - "*/src/**/*.rs"
 rule:

@@ -2,8 +2,16 @@ id: ad-hoc-constructor
 valid:
   - "fn width(size_of: usize) -> usize { size_of }"
   - "impl From<Reading> for State { fn from(reading: Reading) -> Self { Self } }"
+  - "impl TryFrom<u32> for Phase { type Error = UnknownPhase; fn try_from(code: u32) -> Result<Self, UnknownPhase> { Ok(Self) } }"
   - "fn offset_rows(rows: u16) -> u16 { rows }"
+  - "fn timeouts_from(kind: UnitKind, unit: &Unit, specific: &Specific) -> Timeouts { Timeouts }"
+  - "fn open_library_from_search_path() -> Library { Library }"
+  - "impl Timeout { fn deadline_from(self, started_at: Duration) -> Deadline { Deadline } }"
+  - "mod tests { fn version_comes_from_init(line: &str) {} }"
 invalid:
   - "impl State { fn of(reading: Reading) -> Self { Self } }"
   - "fn width_of(label: &str) -> usize { label.len() }"
   - "impl Tree { fn of_units(units: &[Unit]) -> Self { Self } }"
+  - "fn job_type_from(text: &str) -> JobType { JobType::Start }"
+  - "impl JobType { fn from_text(text: &str) -> Self { Self::Start } }"
+  - "fn runs_from_records(records: &[RunRecord]) -> Vec<Run> { Vec::new() }"
