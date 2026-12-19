@@ -8,6 +8,8 @@ mod reached_milestones;
 #[cfg(test)]
 mod timestamp_order_tests;
 mod unit_facts;
+#[cfg(test)]
+mod waiting_forest_tests;
 mod waiting_tree;
 
 use std::{collections::HashMap, error::Error, fmt, str::FromStr, time::Duration};
