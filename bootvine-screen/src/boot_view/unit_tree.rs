@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{
     boot_model::{
-        BootTreeNode, FailureKind, RunDeadline, StageProgress, UnitDescription, UnitKind,
+        BootTreeNode, JobFailure, RunDeadline, StageProgress, UnitDescription, UnitKind,
         UnitStatus, UnitSummary,
     },
     screen_glyphs::{Glyphs, UnitMarkers},
@@ -274,7 +274,7 @@ impl UnitTree<'_> {
 
     fn unit_label_style(&self, unit: &UnitSummary, unit_status: UnitStatus) -> Style {
         match unit_status {
-            UnitStatus::Failed(kind) if kind != FailureKind::Dependency => {
+            UnitStatus::Failed(failure) if failure != JobFailure::Dependency => {
                 Style::from(self.colors.failed_unit).bold()
             }
             UnitStatus::Failed(_) => Style::from(self.colors.failed_unit).dim(),

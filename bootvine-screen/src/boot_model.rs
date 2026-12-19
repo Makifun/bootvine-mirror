@@ -109,7 +109,7 @@ struct PendingJob {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FailureKind {
+pub enum JobFailure {
     Failed,
     Timeout,
     Dependency,
@@ -151,7 +151,7 @@ pub enum FailureExplanation {
 pub struct FailedUnit {
     pub unit: String,
     pub label: String,
-    pub kind: FailureKind,
+    pub failure: JobFailure,
     pub explanation: FailureExplanation,
 }
 

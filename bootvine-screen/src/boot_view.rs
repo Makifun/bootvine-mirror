@@ -43,7 +43,7 @@ pub use self::{
 };
 use crate::{
     boot_model::{
-        BootTracker, BootTreeNode, FailureKind, MilestoneRow, UnitKind, UnitStatus,
+        BootTracker, BootTreeNode, JobFailure, MilestoneRow, UnitKind, UnitStatus,
         boot_origin::BootOrigin,
     },
     screen_glyphs::Glyphs,
@@ -86,7 +86,7 @@ fn failures_with_own_cause<'a>(state: &'a BootTracker, look: &'a ScreenLook) -> 
             .failed
             .iter()
             .rev()
-            .filter(|failed| failed.kind != FailureKind::Dependency)
+            .filter(|failed| failed.failure != JobFailure::Dependency)
             .collect(),
         colors: &look.screen_colors.failures,
         glyphs: &look.glyph_table,

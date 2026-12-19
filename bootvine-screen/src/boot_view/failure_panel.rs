@@ -225,7 +225,7 @@ impl Widget for FailurePanel<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boot_model::FailureKind;
+    use crate::boot_model::JobFailure;
 
     fn journal_line(severity: LineSeverity, text: &str) -> JournalLine {
         JournalLine {
@@ -238,7 +238,7 @@ mod tests {
         FailedUnit {
             unit: format!("{label}.service"),
             label: label.to_owned(),
-            kind: FailureKind::Failed,
+            failure: JobFailure::Failed,
             explanation: FailureExplanation::Explained(FailureCause {
                 reason: "status 1".to_owned(),
                 journal_excerpt: JournalExcerpt::Lines(lines),

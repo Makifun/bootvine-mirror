@@ -2,7 +2,7 @@ use std::{collections::HashMap, time::Duration};
 
 use super::{
     ActiveState, Activity, BootProgress, BootTracker, DisplayHandoff, FailedUnit, FailureCause,
-    FailureExplanation, FailureKind, FinishedRun, FinishedStage, JobProgress, JobResult, JobType,
+    FailureExplanation, FinishedRun, FinishedStage, JobFailure, JobProgress, JobResult, JobType,
     JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding, RunOutcome, ShellJob,
     ShellReadiness, Tally, TransitionTime, UnitFacts, UnitKind, UnitRecord, UnitStatus,
     unit_facts::display_label,
@@ -68,18 +68,18 @@ impl BootTracker {
             .fold(self.latest_report, Duration::max);
         if activity.state == ActiveState::Failed {
             let label = display_label(&record.facts);
-            self.record_failure(unit, label, FailureKind::Failed);
+            self.record_failure(unit, label, JobFailure::Failed);
         }
     }
 
-    fn record_failure(&mut self, unit: &str, label: String, kind: FailureKind) {
+    fn record_failure(&mut self, unit: &str, label: String, failure: JobFailure) {
         match self.failed.iter_mut().find(|failed| failed.unit == unit) {
-            Some(known) if kind != FailureKind::Failed => known.kind = kind,
+            Some(known) if failure != JobFailure::Failed => known.failure = failure,
             Some(_) => {}
             None => self.failed.push(FailedUnit {
                 unit: unit.to_owned(),
                 label,
-                kind,
+                failure,
                 explanation: FailureExplanation::Unexplained,
             }),
         }
@@ -115,7 +115,7 @@ impl BootTracker {
     #[must_use]
     pub fn journal_lines(&self) -> JournalLines {
         if self.failed.iter().any(|failed| {
-            failed.kind != FailureKind::Dependency
+            failed.failure != JobFailure::Dependency
                 && !matches!(failed.explanation, FailureExplanation::Explained(_))
         }) {
             JournalLines::Awaited
@@ -178,8 +178,8 @@ impl BootTracker {
         let unit_status = UnitStatus::from(&*record);
         let run_started = record.transition_started(job.job_type);
         let unit_kind = record.facts.kind;
-        if let UnitStatus::Failed(kind) = unit_status {
-            self.record_failure(&unit, label.clone(), kind);
+        if let UnitStatus::Failed(failure) = unit_status {
+            self.record_failure(&unit, label.clone(), failure);
         }
         if let TransitionTime::At(started_at) = run_started
             && job.job_type != JobType::Unknown

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{
-    ActiveState, FailureKind, JobProgress, JobResult, JobType, PendingJob, RunDeadline,
+    ActiveState, JobFailure, JobProgress, JobResult, JobType, PendingJob, RunDeadline,
     TransitionTime, UnitRecord,
 };
 
@@ -13,7 +13,7 @@ pub enum UnitStatus {
         since: Duration,
         deadline: RunDeadline,
     },
-    Failed(FailureKind),
+    Failed(JobFailure),
     Finished {
         result: JobResult,
         at: Duration,
@@ -58,15 +58,15 @@ impl From<&UnitRecord> for UnitStatus {
                 JobProgress::Pending(job),
                 ActiveState::Activating | ActiveState::Deactivating | ActiveState::Reloading,
             ) => record.running_status(job),
-            (JobProgress::Pending(_), ActiveState::Failed) => Self::Failed(FailureKind::Failed),
+            (JobProgress::Pending(_), ActiveState::Failed) => Self::Failed(JobFailure::Failed),
             (
                 JobProgress::Pending(_),
                 ActiveState::Unknown | ActiveState::Active | ActiveState::Inactive,
             ) => Self::Waiting,
             (JobProgress::Removed { result, at, .. }, _) => match result {
-                JobResult::Failed => Self::Failed(FailureKind::Failed),
-                JobResult::Timeout => Self::Failed(FailureKind::Timeout),
-                JobResult::Dependency => Self::Failed(FailureKind::Dependency),
+                JobResult::Failed => Self::Failed(JobFailure::Failed),
+                JobResult::Timeout => Self::Failed(JobFailure::Timeout),
+                JobResult::Dependency => Self::Failed(JobFailure::Dependency),
                 JobResult::Done
                 | JobResult::Skipped
                 | JobResult::Canceled
