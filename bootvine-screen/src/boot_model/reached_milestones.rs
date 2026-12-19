@@ -19,7 +19,10 @@ impl BootJobs {
     fn milestone_reached_at(&self, target: &str) -> Option<Duration> {
         let record = self.units.get(target)?;
         match record.progress {
-            Progress::Finished(Outcome::Succeeded { at }) => Some(at),
+            Progress::Finished {
+                outcome: Outcome::Succeeded { at },
+                ..
+            } => Some(at),
             Progress::Untouched => match (record.activity.state, record.activity.active_enter) {
                 (ActiveState::Active, TransitionTime::At(entered_at))
                     if entered_at >= self.origin =>
@@ -28,9 +31,11 @@ impl BootJobs {
                 }
                 _ => None,
             },
-            Progress::Pending(_) | Progress::Finished(Outcome::Failed(_) | Outcome::Abandoned) => {
-                None
-            }
+            Progress::Pending(_)
+            | Progress::Finished {
+                outcome: Outcome::Failed(_) | Outcome::Abandoned,
+                ..
+            } => None,
         }
     }
 
@@ -40,7 +45,10 @@ impl BootJobs {
             .units
             .values()
             .filter_map(|record| match record.progress {
-                Progress::Finished(Outcome::Succeeded { at }) => Some(at),
+                Progress::Finished {
+                    outcome: Outcome::Succeeded { at },
+                    ..
+                } => Some(at),
                 _ => None,
             })
             .collect();

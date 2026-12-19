@@ -227,7 +227,10 @@ impl BootJobs {
         let Some(record) = self.units.get_mut(&unit) else {
             return;
         };
-        record.progress = Progress::Finished(outcome);
+        record.progress = Progress::Finished {
+            kind: job.kind,
+            outcome,
+        };
         if let TransitionTime::At(started_at) = record.transition_started(job.kind)
             && job.kind != JobKind::Unknown
             && (self.origin..=at).contains(&started_at)
@@ -254,7 +257,10 @@ impl BootJobs {
             .filter(|record| {
                 matches!(
                     record.progress,
-                    Progress::Finished(Outcome::Succeeded { .. } | Outcome::Abandoned)
+                    Progress::Finished {
+                        outcome: Outcome::Succeeded { .. } | Outcome::Abandoned,
+                        ..
+                    }
                 )
             })
             .count();
@@ -290,7 +296,7 @@ impl BootJobs {
                 if self
                     .units
                     .get(root)
-                    .is_some_and(|record| matches!(record.progress, Progress::Finished(_)))
+                    .is_some_and(|record| matches!(record.progress, Progress::Finished { .. }))
         );
         if self.run_ending == RunEnding::BootFinished || root_finished {
             BootProgress::Finished
@@ -332,10 +338,17 @@ impl BootJobs {
                     PendingRun::Waiting => tally.waiting += 1,
                     PendingRun::FailedWhileQueued => {}
                 },
-                Progress::Finished(Outcome::Succeeded { .. } | Outcome::Abandoned) => {
+                Progress::Finished {
+                    outcome: Outcome::Succeeded { .. } | Outcome::Abandoned,
+                    ..
+                } => {
                     tally.done += 1;
                 }
-                Progress::Finished(Outcome::Failed(_)) | Progress::Untouched => {}
+                Progress::Finished {
+                    outcome: Outcome::Failed(_),
+                    ..
+                }
+                | Progress::Untouched => {}
             }
             tally
         })

@@ -161,7 +161,7 @@ enum Outcome {
 enum Progress {
     Untouched,
     Pending(PendingJob),
-    Finished(Outcome),
+    Finished { kind: JobKind, outcome: Outcome },
 }
 
 #[derive(Clone, Debug)]

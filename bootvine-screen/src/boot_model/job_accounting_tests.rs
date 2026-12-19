@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use super::{ActiveState, Activity, BootJobs, JobKind, JobResult, Phase, ShellJob, UnitFacts};
+use super::{
+    ActiveState, Activity, BootJobs, BootTreeNode, JobKind, JobResult, Phase, ShellJob, UnitFacts,
+};
 use crate::boot_test_fixtures::{facts, test_vocabulary};
 
 fn seconds(count: u64) -> Duration {
@@ -11,6 +13,20 @@ fn track_and_queue(state: &mut BootJobs, id: u32, unit_facts: UnitFacts, kind: J
     let name = unit_facts.name.clone();
     state.track_unit(unit_facts, Activity::default());
     state.queue_job(id, &name, kind, Duration::ZERO);
+}
+
+fn stopping_facts(name: &str, after: &[&str], before: &[&str]) -> UnitFacts {
+    UnitFacts {
+        before: before.iter().map(ToString::to_string).collect(),
+        ..facts(name, after)
+    }
+}
+
+fn labels(nodes: &[BootTreeNode]) -> Vec<&str> {
+    nodes
+        .iter()
+        .map(|node| node.summary().display_label.as_str())
+        .collect()
 }
 
 #[test]
@@ -69,4 +85,25 @@ fn a_replaced_job_neither_fails_the_unit_nor_keeps_the_shell_queued() {
     assert!(state.failed.is_empty());
     state.finish_job(2, JobResult::Done, seconds(3));
     assert_eq!(state.shell_job(), ShellJob::NotQueued);
+}
+
+#[test]
+fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
+    let mut state = BootJobs::new(Phase::Shutdown, &test_vocabulary());
+    track_and_queue(
+        &mut state,
+        1,
+        stopping_facts("app.service", &[], &["network.service"]),
+        JobKind::TakesDown,
+    );
+    track_and_queue(
+        &mut state,
+        2,
+        stopping_facts("network.service", &["app.service"], &[]),
+        JobKind::TakesDown,
+    );
+    state.finish_job(2, JobResult::Done, seconds(1));
+    let forest = state.waiting_forest(Duration::ZERO);
+    assert_eq!(labels(&forest), ["app"]);
+    assert_eq!(labels(forest[0].child_nodes()), ["network"]);
 }

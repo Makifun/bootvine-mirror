@@ -169,8 +169,11 @@ impl UnitRecord {
                 PendingRun::Waiting => UnitStatus::Waiting,
                 PendingRun::FailedWhileQueued => UnitStatus::Failed(FailureKind::Broke),
             },
-            Progress::Finished(Outcome::Failed(kind)) => UnitStatus::Failed(kind),
-            Progress::Finished(_) | Progress::Untouched => UnitStatus::Done,
+            Progress::Finished {
+                outcome: Outcome::Failed(kind),
+                ..
+            } => UnitStatus::Failed(kind),
+            Progress::Finished { .. } | Progress::Untouched => UnitStatus::Done,
         }
     }
 }
@@ -183,11 +186,19 @@ impl BootJobs {
         self.units
             .iter()
             .filter(|(name, record)| match record.progress {
-                Progress::Pending(_) | Progress::Finished(Outcome::Failed(_)) => true,
-                Progress::Finished(Outcome::Succeeded { at }) => {
-                    at >= finished_since || milestone(name)
-                }
-                Progress::Finished(Outcome::Abandoned) => milestone(name),
+                Progress::Pending(_)
+                | Progress::Finished {
+                    outcome: Outcome::Failed(_),
+                    ..
+                } => true,
+                Progress::Finished {
+                    outcome: Outcome::Succeeded { at },
+                    ..
+                } => at >= finished_since || milestone(name),
+                Progress::Finished {
+                    outcome: Outcome::Abandoned,
+                    ..
+                } => milestone(name),
                 Progress::Untouched => false,
             })
             .for_each(|(name, _)| {
@@ -317,7 +328,10 @@ impl BootJobs {
                 Progress::Pending(PendingJob {
                     kind: JobKind::TakesDown,
                     ..
-                })
+                }) | Progress::Finished {
+                    kind: JobKind::TakesDown,
+                    ..
+                }
             )
         };
         let pending_job = |dependency: &&'a str| graph.contains_node(dependency);
@@ -343,16 +357,22 @@ impl BootJobs {
                     PendingRun::Waiting => SiblingRank::Waiting,
                     PendingRun::FailedWhileQueued => SiblingRank::Failed,
                 },
-                Progress::Finished(Outcome::Succeeded { at }) => {
-                    SiblingRank::RunningSince(match record.activity.inactive_exit {
-                        TransitionTime::At(started_at) => started_at,
-                        TransitionTime::Unreported => at,
-                    })
+                Progress::Finished {
+                    outcome: Outcome::Succeeded { at },
+                    ..
+                } => SiblingRank::RunningSince(match record.activity.inactive_exit {
+                    TransitionTime::At(started_at) => started_at,
+                    TransitionTime::Unreported => at,
+                }),
+                Progress::Finished {
+                    outcome: Outcome::Failed(_),
+                    ..
+                } => SiblingRank::Failed,
+                Progress::Finished {
+                    outcome: Outcome::Abandoned,
+                    ..
                 }
-                Progress::Finished(Outcome::Failed(_)) => SiblingRank::Failed,
-                Progress::Finished(Outcome::Abandoned) | Progress::Untouched => {
-                    SiblingRank::Waiting
-                }
+                | Progress::Untouched => SiblingRank::Waiting,
             }
         };
         names.sort_by(|left, right| rank(left).cmp(&rank(right)).then_with(|| left.cmp(right)));
