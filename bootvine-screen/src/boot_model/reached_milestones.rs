@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{ActiveState, BootJobs, Outcome, Progress, TransitionTime};
+use super::{ActiveState, BootJobs, Completion, TransitionTime, UnitStatus};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MilestoneRow {
@@ -18,24 +18,22 @@ struct MilestoneCursor {
 impl BootJobs {
     fn milestone_reached_at(&self, target: &str) -> Option<Duration> {
         let record = self.units.get(target)?;
-        match record.progress {
-            Progress::Finished {
-                outcome: Outcome::Succeeded { at },
-                ..
-            } => Some(at),
-            Progress::Untouched => match (record.activity.state, record.activity.active_enter) {
-                (ActiveState::Active, TransitionTime::At(entered_at))
-                    if entered_at >= self.origin =>
-                {
-                    Some(entered_at)
+        match UnitStatus::from(record) {
+            UnitStatus::Done(Completion::Succeeded { at }) => Some(at),
+            UnitStatus::Done(Completion::Untouched) => {
+                match (record.activity.state, record.activity.active_enter) {
+                    (ActiveState::Active, TransitionTime::At(entered_at))
+                        if entered_at >= self.origin =>
+                    {
+                        Some(entered_at)
+                    }
+                    _ => None,
                 }
-                _ => None,
-            },
-            Progress::Pending(_)
-            | Progress::Finished {
-                outcome: Outcome::Failed(_) | Outcome::Abandoned,
-                ..
-            } => None,
+            }
+            UnitStatus::Waiting
+            | UnitStatus::Running { .. }
+            | UnitStatus::Failed(_)
+            | UnitStatus::Done(Completion::Abandoned) => None,
         }
     }
 
@@ -44,12 +42,12 @@ impl BootJobs {
         let mut succeeded: Vec<Duration> = self
             .units
             .values()
-            .filter_map(|record| match record.progress {
-                Progress::Finished {
-                    outcome: Outcome::Succeeded { at },
-                    ..
-                } => Some(at),
-                _ => None,
+            .filter_map(|record| match UnitStatus::from(record) {
+                UnitStatus::Done(Completion::Succeeded { at }) => Some(at),
+                UnitStatus::Waiting
+                | UnitStatus::Running { .. }
+                | UnitStatus::Failed(_)
+                | UnitStatus::Done(Completion::Abandoned | Completion::Untouched) => None,
             })
             .collect();
         succeeded.sort_unstable();

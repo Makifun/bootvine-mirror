@@ -281,7 +281,7 @@ impl UnitTree<'_> {
             _ if unit.unit_kind == UnitKind::Target => self.colors.target.into(),
             UnitStatus::Running { .. } => self.colors.running_unit.into(),
             UnitStatus::Waiting => self.colors.waiting_unit.into(),
-            UnitStatus::Done => self.colors.finished_unit.into(),
+            UnitStatus::Done(_) => self.colors.finished_unit.into(),
         }
     }
 
@@ -322,7 +322,7 @@ impl UnitTree<'_> {
                 }
                 UnitMarkers::Bracketed => "[ ] ".fg(self.colors.waiting_marker),
             },
-            UnitStatus::Done => framed(self.glyphs.done).fg(self.colors.finished_marker),
+            UnitStatus::Done(_) => framed(self.glyphs.done).fg(self.colors.finished_marker),
         }
     }
 

@@ -7,8 +7,8 @@ use petgraph::{
 };
 
 use super::{
-    BootJobs, FailureKind, JobKind, Outcome, PendingJob, PendingRun, Phase, Progress, RunDeadline,
-    TransitionTime, UnitDescription, UnitFacts, UnitKind, UnitRecord,
+    BootJobs, Completion, JobKind, PendingJob, Phase, Progress, TransitionTime, UnitDescription,
+    UnitFacts, UnitKind, UnitRecord, UnitStatus,
     unit_facts::{display_label, summary},
 };
 
@@ -22,18 +22,6 @@ struct WaitingEdge<'a> {
 struct ReachableSibling<'a> {
     unit: &'a str,
     reaches: HashSet<&'a str>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnitStatus {
-    Waiting,
-    Running {
-        queued_at: Duration,
-        since: Duration,
-        deadline: RunDeadline,
-    },
-    Failed(FailureKind),
-    Done,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,7 +74,7 @@ impl BootTreeNode {
         else {
             return Some(self);
         };
-        if unit_status == UnitStatus::Done && child_nodes.is_empty() {
+        if matches!(unit_status, UnitStatus::Done(_)) && child_nodes.is_empty() {
             return None;
         }
         if unit.unit_kind != UnitKind::Target {
@@ -98,7 +86,7 @@ impl BootTreeNode {
             });
         }
         let stage_progress = match (unit_status, &stage_search) {
-            (UnitStatus::Done, _) => StageProgress::Reached,
+            (UnitStatus::Done(_), _) => StageProgress::Reached,
             (_, StageSearch::Searching) => {
                 *stage_search = StageSearch::Found;
                 StageProgress::Current
@@ -157,27 +145,6 @@ enum SiblingRank {
     Waiting,
 }
 
-impl UnitRecord {
-    fn unit_status(&self) -> UnitStatus {
-        match self.progress {
-            Progress::Pending(job) => match self.pending_run(job) {
-                PendingRun::RunningSince(since) => UnitStatus::Running {
-                    queued_at: job.queued_at,
-                    since,
-                    deadline: self.run_deadline(job, since),
-                },
-                PendingRun::Waiting => UnitStatus::Waiting,
-                PendingRun::FailedWhileQueued => UnitStatus::Failed(FailureKind::Broke),
-            },
-            Progress::Finished {
-                outcome: Outcome::Failed(kind),
-                ..
-            } => UnitStatus::Failed(kind),
-            Progress::Finished { .. } | Progress::Untouched => UnitStatus::Done,
-        }
-    }
-}
-
 impl BootJobs {
     #[must_use]
     pub fn waiting_forest(&self, finished_since: Duration) -> Vec<BootTreeNode> {
@@ -185,21 +152,13 @@ impl BootJobs {
         let mut graph = WaitingGraph::new();
         self.units
             .iter()
-            .filter(|(name, record)| match record.progress {
-                Progress::Pending(_)
-                | Progress::Finished {
-                    outcome: Outcome::Failed(_),
-                    ..
-                } => true,
-                Progress::Finished {
-                    outcome: Outcome::Succeeded { at },
-                    ..
-                } => at >= finished_since || milestone(name),
-                Progress::Finished {
-                    outcome: Outcome::Abandoned,
-                    ..
-                } => milestone(name),
-                Progress::Untouched => false,
+            .filter(|(name, record)| match UnitStatus::from(*record) {
+                UnitStatus::Waiting | UnitStatus::Running { .. } | UnitStatus::Failed(_) => true,
+                UnitStatus::Done(Completion::Succeeded { at }) => {
+                    at >= finished_since || milestone(name)
+                }
+                UnitStatus::Done(Completion::Abandoned) => milestone(name),
+                UnitStatus::Done(Completion::Untouched) => false,
             })
             .for_each(|(name, _)| {
                 graph.add_node(name.as_str());
@@ -258,7 +217,7 @@ impl BootJobs {
                 let node = self.grow(top, &graph, &mut visited);
                 match &node {
                     BootTreeNode::Unit {
-                        unit_status: UnitStatus::Done,
+                        unit_status: UnitStatus::Done(_),
                         child_nodes,
                         ..
                     } if child_nodes.is_empty() => None,
@@ -316,7 +275,7 @@ impl BootJobs {
             .collect();
         BootTreeNode::Unit {
             unit: UnitSummary::from(&self.units[unit].facts),
-            unit_status: self.units[unit].unit_status(),
+            unit_status: UnitStatus::from(&self.units[unit]),
             folded_chain: Vec::new(),
             child_nodes,
         }
@@ -355,28 +314,19 @@ impl BootJobs {
     fn sort_siblings(&self, names: &mut [&str]) {
         let rank = |name: &str| {
             let record = &self.units[name];
-            match record.progress {
-                Progress::Pending(job) => match record.pending_run(job) {
-                    PendingRun::RunningSince(since) => SiblingRank::RunningSince(since),
-                    PendingRun::Waiting => SiblingRank::Waiting,
-                    PendingRun::FailedWhileQueued => SiblingRank::Failed,
-                },
-                Progress::Finished {
-                    outcome: Outcome::Succeeded { at },
-                    ..
-                } => SiblingRank::RunningSince(match record.activity.inactive_exit {
-                    TransitionTime::At(started_at) => started_at,
-                    TransitionTime::Unreported => at,
-                }),
-                Progress::Finished {
-                    outcome: Outcome::Failed(_),
-                    ..
-                } => SiblingRank::Failed,
-                Progress::Finished {
-                    outcome: Outcome::Abandoned,
-                    ..
+            match UnitStatus::from(record) {
+                UnitStatus::Running { since, .. } => SiblingRank::RunningSince(since),
+                UnitStatus::Done(Completion::Succeeded { at }) => {
+                    SiblingRank::RunningSince(match record.activity.inactive_exit {
+                        TransitionTime::At(started_at) => started_at,
+                        TransitionTime::Unreported => at,
+                    })
                 }
-                | Progress::Untouched => SiblingRank::Waiting,
+                UnitStatus::Failed(_) => SiblingRank::Failed,
+                UnitStatus::Waiting
+                | UnitStatus::Done(Completion::Abandoned | Completion::Untouched) => {
+                    SiblingRank::Waiting
+                }
             }
         };
         names.sort_by(|left, right| rank(left).cmp(&rank(right)).then_with(|| left.cmp(right)));

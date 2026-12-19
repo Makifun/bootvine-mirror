@@ -1,48 +1,12 @@
 use std::{collections::HashMap, time::Duration};
 
 use super::{
-    ActiveState, Activity, BootJobs, BootProgress, DisplayHandoff, FailedUnit, FailureCause,
-    FailureExplanation, FailureKind, FinishedRun, FinishedStage, JobKind, JobResult, JobTracking,
-    JournalLines, ManagerVocabulary, Outcome, PendingJob, PendingRun, Phase, Progress, Root,
-    RunDeadline, RunEnding, RunOutcome, ShellJob, ShellReadiness, Tally, TransitionTime, UnitFacts,
-    UnitKind, UnitRecord, unit_facts::display_label,
+    ActiveState, Activity, BootJobs, BootProgress, Completion, DisplayHandoff, FailedUnit,
+    FailureCause, FailureExplanation, FailureKind, FinishedRun, FinishedStage, JobKind, JobResult,
+    JobTracking, JournalLines, ManagerVocabulary, Outcome, PendingJob, Phase, Progress, Root,
+    RunEnding, RunOutcome, ShellJob, ShellReadiness, Tally, TransitionTime, UnitFacts, UnitKind,
+    UnitRecord, UnitStatus, unit_facts::display_label,
 };
-
-impl UnitRecord {
-    fn transition_started(&self, kind: JobKind) -> TransitionTime {
-        match kind {
-            JobKind::TakesDown => self.activity.active_exit,
-            JobKind::BringsUp | JobKind::Unknown => self.activity.inactive_exit,
-        }
-    }
-
-    pub(super) fn pending_run(&self, job: PendingJob) -> PendingRun {
-        match self.activity.state {
-            ActiveState::Activating | ActiveState::Deactivating | ActiveState::Reloading => {
-                PendingRun::RunningSince(match self.transition_started(job.kind) {
-                    TransitionTime::At(started_at) => started_at,
-                    TransitionTime::Unreported => job.queued_at,
-                })
-            }
-            ActiveState::Failed => PendingRun::FailedWhileQueued,
-            ActiveState::Unknown | ActiveState::Active | ActiveState::Inactive => {
-                PendingRun::Waiting
-            }
-        }
-    }
-
-    pub(super) fn run_deadline(&self, job: PendingJob, since: Duration) -> RunDeadline {
-        let timeouts = self.facts.timeouts;
-        let transition = match job.kind {
-            JobKind::TakesDown => timeouts.stop,
-            JobKind::BringsUp | JobKind::Unknown => timeouts.start,
-        };
-        transition
-            .deadline_from(since)
-            .min(timeouts.job_running.deadline_from(since))
-            .min(timeouts.job.deadline_from(job.queued_at))
-    }
-}
 
 impl BootJobs {
     #[must_use]
@@ -256,11 +220,8 @@ impl BootJobs {
             .values()
             .filter(|record| {
                 matches!(
-                    record.progress,
-                    Progress::Finished {
-                        outcome: Outcome::Succeeded { .. } | Outcome::Abandoned,
-                        ..
-                    }
+                    UnitStatus::from(*record),
+                    UnitStatus::Done(Completion::Succeeded { .. } | Completion::Abandoned)
                 )
             })
             .count();
@@ -332,23 +293,13 @@ impl BootJobs {
             ..Tally::default()
         };
         self.units.values().fold(carried, |mut tally, record| {
-            match record.progress {
-                Progress::Pending(job) => match record.pending_run(job) {
-                    PendingRun::RunningSince(_) => tally.running += 1,
-                    PendingRun::Waiting => tally.waiting += 1,
-                    PendingRun::FailedWhileQueued => {}
-                },
-                Progress::Finished {
-                    outcome: Outcome::Succeeded { .. } | Outcome::Abandoned,
-                    ..
-                } => {
+            match UnitStatus::from(record) {
+                UnitStatus::Running { .. } => tally.running += 1,
+                UnitStatus::Waiting => tally.waiting += 1,
+                UnitStatus::Done(Completion::Succeeded { .. } | Completion::Abandoned) => {
                     tally.done += 1;
                 }
-                Progress::Finished {
-                    outcome: Outcome::Failed(_),
-                    ..
-                }
-                | Progress::Untouched => {}
+                UnitStatus::Failed(_) | UnitStatus::Done(Completion::Untouched) => {}
             }
             tally
         })

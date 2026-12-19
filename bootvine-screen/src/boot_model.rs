@@ -8,6 +8,7 @@ mod reached_milestones;
 #[cfg(test)]
 mod timestamp_order_tests;
 mod unit_facts;
+mod unit_status;
 #[cfg(test)]
 mod waiting_forest_tests;
 mod waiting_tree;
@@ -21,7 +22,8 @@ pub use self::{
         ActiveState, Activity, JobKind, JobResult, RunDeadline, TimeLimit, TransitionTime,
         UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
     },
-    waiting_tree::{BootTreeNode, StageProgress, UnitStatus, UnitSummary},
+    unit_status::{Completion, UnitStatus},
+    waiting_tree::{BootTreeNode, StageProgress, UnitSummary},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,13 +181,6 @@ pub struct Tally {
     pub running: usize,
     pub waiting: usize,
     pub failed: usize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PendingRun {
-    RunningSince(Duration),
-    Waiting,
-    FailedWhileQueued,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
