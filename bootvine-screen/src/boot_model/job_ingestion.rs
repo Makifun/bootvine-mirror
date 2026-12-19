@@ -188,6 +188,9 @@ impl BootJobs {
         let Some(record) = self.units.get_mut(unit) else {
             return JobTracking::UnknownUnit;
         };
+        if let Progress::Pending(replaced_job) = record.progress {
+            self.jobs.remove(&replaced_job.id);
+        }
         record.progress = Progress::Pending(PendingJob {
             id,
             queued_at: at,
@@ -203,13 +206,14 @@ impl BootJobs {
         let Some(unit) = self.jobs.remove(&id) else {
             return;
         };
-        let Some(label) = self
-            .units
-            .get(&unit)
-            .map(|record| display_label(&record.facts))
-        else {
+        let Some(record) = self.units.get(&unit) else {
             return;
         };
+        let job = match record.progress {
+            Progress::Pending(job) if job.id == id => job,
+            _ => return,
+        };
+        let label = display_label(&record.facts);
         let outcome = match result {
             JobResult::Done => Outcome::Succeeded { at },
             JobResult::Skipped | JobResult::Canceled | JobResult::Collected => Outcome::Abandoned,
@@ -222,10 +226,6 @@ impl BootJobs {
         }
         let Some(record) = self.units.get_mut(&unit) else {
             return;
-        };
-        let job = match record.progress {
-            Progress::Pending(job) if job.id == id => job,
-            _ => return,
         };
         record.progress = Progress::Finished(outcome);
         if let TransitionTime::At(started_at) = record.transition_started(job.kind)

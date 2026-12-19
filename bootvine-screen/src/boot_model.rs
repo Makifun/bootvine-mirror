@@ -193,7 +193,7 @@ enum JobTracking {
     UnknownUnit,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShellJob {
     Queued,
     NotQueued,

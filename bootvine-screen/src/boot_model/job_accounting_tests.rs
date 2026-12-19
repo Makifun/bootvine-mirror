@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use super::{ActiveState, Activity, BootJobs, JobKind, JobResult, Phase, UnitFacts};
+use super::{ActiveState, Activity, BootJobs, JobKind, JobResult, Phase, ShellJob, UnitFacts};
 use crate::boot_test_fixtures::{facts, test_vocabulary};
 
 fn seconds(count: u64) -> Duration {
@@ -53,4 +53,20 @@ fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
     );
     state.switch_root(seconds(3));
     assert_eq!(state.finished_stages[0].failed_units, 1);
+}
+
+#[test]
+fn a_replaced_job_neither_fails_the_unit_nor_keeps_the_shell_queued() {
+    let mut state = BootJobs::new(Phase::Host, &test_vocabulary());
+    track_and_queue(
+        &mut state,
+        1,
+        facts("emergency.service", &[]),
+        JobKind::BringsUp,
+    );
+    state.queue_job(2, "emergency.service", JobKind::TakesDown, seconds(1));
+    state.finish_job(1, JobResult::Failed, seconds(2));
+    assert!(state.failed.is_empty());
+    state.finish_job(2, JobResult::Done, seconds(3));
+    assert_eq!(state.shell_job(), ShellJob::NotQueued);
 }
