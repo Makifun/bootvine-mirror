@@ -21,6 +21,7 @@ let
     plasma-greeter = "the slow units behind the Plasma Login Manager greeter";
     kmscon-getty-login = "the getty login machine with bootvine drawn by kmscon in a Nerd Font";
     kmscon-greetd-login = "the greetd login machine with bootvine drawn by kmscon in a Nerd Font";
+    kmscon-stage-two-getty-login = "the getty login machine with bootvine on the virtual terminal in the initrd and drawn by kmscon from stage 2";
     kmscon-luks-volume = "the LUKS volume machine with bootvine drawn by kmscon in a TrueType font without Nerd Font glyphs";
   };
 
@@ -60,6 +61,13 @@ let
       group = "desktop";
       recording = "kept";
       publishedRecording = true;
+      enableOCR = true;
+    }
+    {
+      flow = "boot-to-login";
+      machineName = "kmscon-stage-two-getty-login";
+      group = "desktop";
+      recording = "kept";
       enableOCR = true;
     }
     {

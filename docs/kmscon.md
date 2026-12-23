@@ -33,7 +33,8 @@ spinner for running units, and divides text with a powerline chevron. The
 ## Before you switch
 
 - kmscon and its libraries (pango, cairo, Mesa's GBM) add tens of megabytes to
-  the initramfs.
+  the initramfs, unless you
+  [start kmscon in stage 2](#or-start-kmscon-in-stage-2).
 - bootvine no longer switches terminals or repaints after other programs
   write to `tty12`; kmscon brings `tty12` forward and covers the kernel's
   text. bootvine shows passphrase prompts itself, and stops systemd's console
@@ -129,6 +130,10 @@ stage 2 and shutdown, so you configure kmscon in one place.
    keys, and warns about the other keys in `services.kmscon.config`. Releases
    after 10.1.2 get `toml` by default.
 
+5. [Load the graphics driver in the initrd](#load-the-graphics-driver-in-the-initrd),
+   or [start kmscon in stage 2](#or-start-kmscon-in-stage-2), so the screen
+   does not go black after the switch to the real root.
+
 The module adds what kmscon needs in the initrd by itself: kmscon and its
 libraries, the `evdev` module for the keyboard, the two font files, xkb's
 layouts and fontconfig. bootvine draws with kmscon's palette; set it in
@@ -149,6 +154,70 @@ Environment=BOOTVINE_TERMINAL_FONT="JetBrainsMono Nerd Font Mono"
 
 bootvine does not yet add kmscon to a dracut or mkinitcpio initramfs, so the
 initrd part of the boot keeps the default look.
+
+## Load the graphics driver in the initrd
+
+Load the driver of your graphics card in the initrd, whether the card is
+integrated or discrete. Otherwise the screen goes black for a few seconds in
+the middle of the boot, shortly after the switch to the real root.
+
+Before a graphics driver is loaded, kmscon draws on the framebuffer the
+firmware left behind, through the kernel's `simpledrm`. When the driver
+loads, the kernel removes that framebuffer, kmscon moves to the card's own
+display, and the monitor syncs to the mode the driver sets. The screen is
+black while that happens. A driver loaded in stage 2 does this while the tree
+is on screen; one loaded in the initrd does it before the tree is first
+drawn:
+
+| Graphics card | Modules |
+| --- | --- |
+| NVIDIA | `nvidia`, `nvidia_modeset`, `nvidia_drm` |
+| AMD | `amdgpu` |
+| Intel | `i915` or `xe` |
+
+On NixOS:
+
+```nix
+boot.initrd.kernelModules = [ "nvidia" "nvidia_modeset" "nvidia_drm" ];
+```
+
+bootvine's kmscon unit is ordered after `systemd-modules-load.service`, which
+loads these, so kmscon starts on the card's display. The tree appears later
+by the time the driver takes to load, about a second for NVIDIA.
+
+The driver and its firmware make every initrd larger, for NVIDIA by about
+70 MB. Each kernel and initrd is copied to the boot partition, so fewer
+generations fit on it. The NixOS module therefore does not add the driver by
+itself.
+
+To see whether the driver loads in the initrd, compare its time with the
+switch:
+
+```sh
+journalctl -b -o short-monotonic | grep -E 'Initialized .* on minor|Switching root'
+```
+
+### Or start kmscon in stage 2
+
+To keep the driver out of the initrd, leave kmscon out of it as well:
+
+```nix
+services.bootvine.initrd.kmscon.enable = false;
+```
+
+bootvine then draws on the virtual terminal in the initrd, with the default
+look, and stays there through the switch to the real root. In stage 2,
+`bootvine-kmscon-takeover.service` restarts it inside kmscon once
+`systemd-modules-load.service` has loaded the driver. This costs:
+
+- the initrd part of the boot in the default look;
+- the initrd stage and its timings, which leave the screen at the takeover,
+  since the viewer inside kmscon starts anew;
+- about a second between the two viewers, during which the terminal that was
+  in front before shows.
+
+kmscon, its libraries and the font stay out of the initrd too, which makes it
+smaller than with kmscon everywhere.
 
 ## Check
 

@@ -269,6 +269,7 @@ shows the shutdown.
 | `nix run .#sample-vm-hibernation-swap` | a swap disk to hibernate to; run `systemctl hibernate`, then start the machine again | virtual terminal, Terminus | [resuming from hibernation](#resuming-from-hibernation) |
 | `nix run .#sample-vm-failing-units` | a firmware failure in the initrd, then units that exit with an error, crash, time out, cannot be run, restart too often, report a status, die after starting, and one that fails only through its dependency | virtual terminal, Terminus | [failures](#failures) |
 | `nix run .#sample-vm-kmscon-getty-login` | the getty login machine's units, drawn by kmscon | kmscon, JetBrainsMono Nerd Font Mono | [without a display manager](#without-a-display-manager) |
+| `nix run .#sample-vm-kmscon-stage-two-getty-login` | the same, with kmscon [taking over in stage 2](kmscon.md#or-start-kmscon-in-stage-2) | virtual terminal in the initrd, then kmscon | |
 | `nix run .#sample-vm-kmscon-luks-volume` | the LUKS volume under kmscon with a French keyboard layout; the passphrase is `sample passphrase`, typed in the AZERTY layout | kmscon, TrueType font without Nerd Font glyphs | [passphrase prompts](#passphrase-prompts) |
 
 Each machine keeps its disk in `~/.cache/bootvine-<machine>.qcow2`; delete it

@@ -17,6 +17,7 @@ let
   '';
   hasSettings = effectiveSettings != { };
   kmsconCfg = cfg.kmscon;
+  initrdKmsconCfg = cfg.initrd.kmscon;
   systemKmscon = config.services.kmscon;
   kmsconFontName = systemKmscon.config.font-name or "monospace";
   kmsconXkbSettings = lib.optionalAttrs systemKmscon.useXkbConfig (
@@ -89,10 +90,13 @@ let
     libseat = [ "libseat" ];
   }
   // lib.listToAttrs (
-    map (colorName: lib.nameValuePair "palette-${colorName}" [
-      "palette"
-      colorName
-    ]) kmsconPaletteColorNames
+    map (
+      colorName:
+      lib.nameValuePair "palette-${colorName}" [
+        "palette"
+        colorName
+      ]
+    ) kmsconPaletteColorNames
   );
   kmsconPaletteColorNames = [
     "black"
@@ -134,9 +138,7 @@ let
       (
         lib.mapAttrsToList (
           setting: value: lib.setAttrByPath kmsconTomlPaths.${setting} (kmsconTomlValue setting value)
-        ) (
-          lib.intersectAttrs kmsconTomlPaths kmsconFlatSettings
-        )
+        ) (lib.intersectAttrs kmsconTomlPaths kmsconFlatSettings)
       );
   kmsconTomlFile = settingsFormat.generate "bootvine-kmscon.toml" kmsconTomlSettings;
   kmsconLaunchArguments = {
@@ -217,6 +219,7 @@ let
     systemctl:
     lib.recursiveUpdate (kmsconService [ ]) {
       after = [
+        "systemd-modules-load.service"
         "systemd-udevd.service"
         "systemd-udev-trigger.service"
         "systemd-ask-password-console.path"
@@ -276,12 +279,26 @@ in
       default = systemKmscon.enable;
       defaultText = lib.literalExpression "config.services.kmscon.enable";
       description = ''
-        Whether to run bootvine inside kmscon on its virtual terminal, in the
-        initrd and for shutdown, so it draws with an anti-aliased TrueType font
-        instead of the kernel's bitmap console font. kmscon's package, font and
-        keyboard layout come from {option}`services.kmscon`, and the font from
-        {option}`fonts.packages`; only its regular and bold files go into the
-        initrd, along with kmscon and its libraries.
+        Whether to run bootvine inside kmscon on its virtual terminal, in
+        stage 2 and for shutdown, so it draws with an anti-aliased TrueType
+        font instead of the kernel's bitmap console font. kmscon's package,
+        font and keyboard layout come from {option}`services.kmscon`, and the
+        font from {option}`fonts.packages`. The initrd follows through
+        {option}`services.bootvine.initrd.kmscon.enable`.
+      '';
+    };
+
+    initrd.kmscon.enable = lib.mkOption {
+      type = lib.types.bool;
+      default = kmsconCfg.enable;
+      defaultText = lib.literalExpression "config.services.bootvine.kmscon.enable";
+      description = ''
+        Whether to run bootvine inside kmscon in the initrd as well. kmscon,
+        its libraries and the regular and bold files of the font then go into
+        the initrd. When this is off, bootvine draws on the virtual terminal
+        in the initrd and kmscon takes over in stage 2, once
+        {file}`systemd-modules-load.service` has loaded the graphics driver;
+        the initrd stage then leaves the screen at the takeover.
       '';
     };
 
@@ -346,7 +363,28 @@ in
         systemd.services = {
           bootvine = kmsconBootService stageTwoSystemctl;
           bootvine-shutdown = kmsconService [ "--shutdown" ];
+          bootvine-kmscon-takeover = lib.mkIf (config.boot.initrd.enable && !initrdKmsconCfg.enable) {
+            description = "Restart bootvine inside kmscon";
+            wantedBy = [ "sysinit.target" ];
+            after = [ "systemd-modules-load.service" ];
+            before = [ "display-manager.service" ];
+            unitConfig.DefaultDependencies = false;
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              ExecCondition = "${lib.getExe cfg.package} boot-in-progress";
+              ExecStart = "${stageTwoSystemctl} --no-block restart bootvine.service";
+            };
+          };
         };
+      })
+      (lib.mkIf initrdKmsconCfg.enable {
+        assertions = [
+          {
+            assertion = kmsconCfg.enable;
+            message = "services.bootvine.initrd.kmscon.enable needs services.bootvine.kmscon.enable.";
+          }
+        ];
 
         boot.initrd.kernelModules = [ "evdev" ];
 
