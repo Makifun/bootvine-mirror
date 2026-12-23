@@ -30,7 +30,7 @@ use crate::{
         console_handover::HANDOFF_UNIT,
         kernel_module_loading::MODULE_LOADING_UNIT,
         real_root_switch::{RootSwitch, RootSwitchOutcome},
-        system_shutdown::queued_shutdown_root,
+        system_shutdown::SHUTDOWN_ROOT,
     },
     systemd_bus::{
         BusConnection, FetchedUnit, JobListing, Signal, SignalBatch, StatusOutput, UnitLookup,
@@ -348,16 +348,12 @@ impl BootTracker {
         Ok(progress.changes)
     }
 
-    async fn requested_root(
-        &self,
-        connection: &mut BusConnection,
-        jobs: &[JobListing],
-    ) -> Result<String, LinkFailure> {
+    async fn requested_root(&self, connection: &mut BusConnection) -> Result<String, LinkFailure> {
         let RootRequest::Named(target) = &self.target else {
             if self.phase != Phase::SystemShutdown {
                 return connection.default_target().await;
             }
-            return Ok(queued_shutdown_root(jobs).to_owned());
+            return Ok(SHUTDOWN_ROOT.to_owned());
         };
         Ok(target.clone())
     }
@@ -400,7 +396,7 @@ impl BootTracker {
             .filter(|job| shutting_down || matches!(job.kind, JobType::Start | JobType::Restart))
             .collect();
         self.arm_root_switch(jobs.iter().map(|job| job.unit.as_str()))?;
-        let requested_root = self.requested_root(connection, &jobs).await?;
+        let requested_root = self.requested_root(connection).await?;
         let boot_progress = self.boot_progress_changes(connection, attempt).await?;
         let tracked_root = self.track(connection, &requested_root).await?;
         let root = tracked_root.name().to_owned();

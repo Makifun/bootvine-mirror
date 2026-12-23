@@ -33,7 +33,7 @@ From top to bottom:
    boot has left the initrd, the total time since the kernel started sits on the
    right.
 2. **The phases**: a row for each finished [phase](architecture.md#phases),
-   such as `Initrd modules`, `Initrd` and `Root switch`, with how long it
+   such as `Initrd: systemd-modules-load`, `Initrd` and `Root switch`, with how long it
    took, how many units finished in it, how many of them failed and what
    happens in it. The phase still running is the last line, ending in
    `Running`.
@@ -166,10 +166,11 @@ _`shutdown-on-vt` demo · the kernel console's look, with Terminus's glyphs and 
 
 On a poweroff, reboot or halt the tree turns around:
 
-- its root is the target being reached, such as `poweroff.target`;
+- its root is `shutdown.target`, which every stopping unit is ordered
+  before; the target being reached, such as `poweroff.target`, follows below
+  it;
 - each unit being stopped sits under the units that have to stop before it,
   so the unit holding up the shutdown is at the bottom of its branch;
-- `shutdown.target`, `umount.target` and `final.target` open the levels;
 - the screen stays until systemd hands over to `systemd-shutdown`.
 
 ## Passphrase prompts

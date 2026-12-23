@@ -85,10 +85,10 @@ impl Phase {
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::InitrdModuleLoading => "Initrd modules",
+            Self::InitrdModuleLoading => "Initrd: systemd-modules-load",
             Self::InitrdStartup => "Initrd",
             Self::RealRootSwitch => "Root switch",
-            Self::StageTwoModuleLoading => "Stage 2 modules",
+            Self::StageTwoModuleLoading => "Stage 2: systemd-modules-load",
             Self::StageTwoStartup => "Stage 2",
             Self::ConsoleHandover => "Hand-over",
             Self::SystemShutdown => "Shutdown",
@@ -100,12 +100,12 @@ impl Phase {
     pub fn description(self) -> &'static str {
         match self {
             Self::InitrdModuleLoading => {
-                "systemd-modules-load loads the modules listed for the initrd"
+                "Loads the kernel modules listed for the initrd"
             }
             Self::InitrdStartup => "Devices appear, the root file system is unlocked and mounted",
             Self::RealRootSwitch => "systemd re-executes itself from the root file system",
             Self::StageTwoModuleLoading => {
-                "systemd-modules-load loads the modules listed for the system"
+                "Loads the kernel modules listed for the system"
             }
             Self::StageTwoStartup => "Mounts, network and services up to the default target",
             Self::ConsoleHandover => "The display manager or a login prompt takes the console",

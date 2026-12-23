@@ -69,7 +69,7 @@ fn every_phase_until_stage_two_leaves_a_row_with_its_own_unit_count() {
     state.apply(vec![BootChange::ManagerConnected { at: seconds(4) }]);
     assert_eq!(
         finished_labels(&state),
-        ["Initrd modules", "Initrd", "Root switch"]
+        ["Initrd: systemd-modules-load", "Initrd", "Root switch"]
     );
     let unit_counts: Vec<usize> = state
         .finished_phases
@@ -101,7 +101,7 @@ fn a_following_viewer_keeps_the_rows_of_earlier_phases() {
     following_viewer.apply(vec![BootChange::ManagerConnected { at: seconds(4) }]);
     assert_eq!(
         finished_labels(&following_viewer),
-        ["Initrd modules", "Initrd", "Root switch"]
+        ["Initrd: systemd-modules-load", "Initrd", "Root switch"]
     );
     assert_eq!(following_viewer.tally().done, 2);
 }
@@ -193,7 +193,7 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
         "drawn {rows:#?}"
     );
     assert_eq!(
-        column_of("Stage 2 modules", "Phase"),
+        column_of("Stage 2: systemd-modules-load", "Phase"),
         column_of("[ ] app", "Service"),
         "drawn {rows:#?}"
     );
@@ -204,11 +204,14 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
     );
     assert_eq!(
         column_of("Kind", "Phase"),
-        column_of("Initrd modules", "Initrd modules"),
+        column_of(
+            "Initrd: systemd-modules-load",
+            "Initrd: systemd-modules-load"
+        ),
         "drawn {rows:#?}"
     );
     assert_eq!(
-        column_of("Initrd modules", "systemd-modules-load"),
+        column_of("Initrd: systemd-modules-load", "Loads the kernel"),
         column_of("Kind", "Description"),
         "drawn {rows:#?}"
     );

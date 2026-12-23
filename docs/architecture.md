@@ -253,10 +253,10 @@ Each finished phase leaves a row on screen and a bar on the timeline.
 
 | Phase (`Phase` variant) | Row | Starts when | Ends when | Module |
 | --- | --- | --- | --- | --- |
-| `InitrdModuleLoading` | Initrd modules | bootvine starts in the initrd | `systemd-modules-load.service` has finished | `kernel_module_loading` |
+| `InitrdModuleLoading` | Initrd: systemd-modules-load | bootvine starts in the initrd | `systemd-modules-load.service` has finished | `kernel_module_loading` |
 | `InitrdStartup` | Initrd | | PID 1 closes its socket to switch root | |
 | `RealRootSwitch` | Root switch | | bootvine reaches the manager in the real root | `real_root_switch` |
-| `StageTwoModuleLoading` | Stage 2 modules | | `systemd-modules-load.service` has finished | `kernel_module_loading` |
+| `StageTwoModuleLoading` | Stage 2: systemd-modules-load | | `systemd-modules-load.service` has finished | `kernel_module_loading` |
 | `StageTwoStartup` | Stage 2 | | the default target is reached or a display manager starts | `stage_two_startup` |
 | `ConsoleHandover` | Hand-over | | another program takes the console, or the wait runs out | `console_handover` |
 | `SystemShutdown` | Shutdown | `shutdown.target` is queued | systemd hands over to `systemd-shutdown` | `system_shutdown` |
