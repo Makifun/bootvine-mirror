@@ -125,6 +125,15 @@ fn label_only_columns(width: u16, timeout: TimeoutColumn) -> Columns {
 }
 
 impl Columns {
+    pub(super) fn fitted_description(&self, description: &str, ellipsis: &str) -> String {
+        match self.annotations {
+            AnnotationColumns::Shown { description_width } => {
+                fit_width(description, description_width, ellipsis)
+            }
+            AnnotationColumns::Hidden => String::new(),
+        }
+    }
+
     pub(crate) fn without_units(width: u16) -> Self {
         annotated_columns(width, TimeoutColumn::Hidden)
     }
@@ -202,7 +211,10 @@ impl UnitTree<'_> {
         Row::new(columns.shown([
             self.phase.label.clone(),
             self.phase.kind.clone(),
-            self.phase.description.clone(),
+            Line::from(Span::styled(
+                columns.fitted_description(&self.phase.description.content, self.glyphs.ellipsis),
+                self.phase.description.style,
+            )),
             self.phase.elapsed.clone(),
             Line::default(),
         ]))

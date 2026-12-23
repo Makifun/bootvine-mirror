@@ -33,7 +33,7 @@ pub(crate) struct PhaseSummary<'a> {
 pub(crate) struct CurrentPhaseRow {
     pub label: Line<'static>,
     pub kind: Line<'static>,
-    pub description: Line<'static>,
+    pub description: Span<'static>,
     pub elapsed: Line<'static>,
 }
 
@@ -145,7 +145,7 @@ impl PhaseSummary<'_> {
             return CurrentPhaseRow {
                 label: self.concluded_phase(&conclusion),
                 kind: Line::default(),
-                description: Line::default(),
+                description: Span::default(),
                 elapsed: Line::default(),
             };
         }
@@ -173,7 +173,7 @@ impl PhaseSummary<'_> {
                 self.glyphs.icons.phase_icon(self.state.phase)
             ))
             .fg(self.colors.description),
-            description: Line::from(self.state.phase.description()).fg(self.colors.description),
+            description: self.state.phase.description().fg(self.colors.description),
             elapsed: Line::from(elapsed).fg(self.colors.current).right_aligned(),
         }
     }
@@ -227,7 +227,10 @@ impl PhaseSummary<'_> {
                     cells.units_end,
                 ]),
                 Line::from(cells.kind),
-                Line::from(cells.description),
+                Line::from(Span::styled(
+                    columns.fitted_description(&cells.description.content, self.glyphs.ellipsis),
+                    cells.description.style,
+                )),
                 Line::from(cells.took).right_aligned(),
                 Line::default(),
             ]))

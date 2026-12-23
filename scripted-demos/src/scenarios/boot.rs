@@ -33,6 +33,11 @@ const INITRD: &[Step] = &[
     ),
     step("systemd-udevd.service", &[], Duration::from_millis(400)),
     step(
+        "systemd-modules-load.service",
+        &[],
+        Duration::from_millis(900),
+    ),
+    step(
         "demo-initrd-probe.service",
         &[],
         Duration::from_millis(2500),
@@ -66,10 +71,16 @@ const HOST: &[Step] = &[
     step(
         "sysinit.target",
         &[
+            "systemd-modules-load.service",
             "systemd-tmpfiles-setup.service",
             "systemd-udev-trigger.service",
         ],
         Duration::ZERO,
+    ),
+    step(
+        "systemd-modules-load.service",
+        &[],
+        Duration::from_millis(500),
     ),
     step(
         "systemd-tmpfiles-setup.service",
@@ -159,6 +170,7 @@ fn description(unit: &str) -> Option<&'static str> {
         "systemd-fsck-root.service" => "File System Check on Root Device",
         r"dev-disk-by\x2dlabel-nixos.device" => "/dev/disk/by-label/nixos",
         "systemd-udevd.service" => "Rule-based Manager for Device Events and Files",
+        "systemd-modules-load.service" => "Load Kernel Modules",
         "demo-initrd-probe.service" => "Slow hardware probe",
         "graphical.target" => "Graphical Interface",
         "display-manager.service" => "Display Manager",
@@ -184,7 +196,7 @@ fn description(unit: &str) -> Option<&'static str> {
 }
 
 pub const SCENARIO: Scenario = Scenario {
-    phase: Phase::InitrdStartup,
+    phase: Phase::InitrdModuleLoading,
     steps: INITRD,
     after_switch_root: HOST,
     describe: description,

@@ -480,6 +480,15 @@ struct DemoBoot {
     next_stage: &'static [Step],
     settled: SettledState,
     listed: ListedPrompt,
+    root_switch: RootSwitchPause,
+}
+
+const ROOT_SWITCH_PAUSE: Duration = Duration::from_millis(800);
+
+#[derive(Clone, Copy)]
+enum RootSwitchPause {
+    InOneRoot,
+    SwitchingSince(Duration),
 }
 
 #[derive(Clone, Copy)]
@@ -490,13 +499,23 @@ enum SettledState {
 
 impl DemoBoot {
     fn enter_next_stage(&mut self, now: Duration) -> Vec<BootChange> {
-        if self.script.progress() == ScriptProgress::Running || self.next_stage.is_empty() {
-            return Vec::new();
+        match self.root_switch {
+            RootSwitchPause::InOneRoot => {
+                if self.script.progress() == ScriptProgress::Running || self.next_stage.is_empty() {
+                    return Vec::new();
+                }
+                self.root_switch = RootSwitchPause::SwitchingSince(now);
+                vec![BootChange::SwitchRoot { at: now }]
+            }
+            RootSwitchPause::SwitchingSince(since) if now >= since + ROOT_SWITCH_PAUSE => {
+                self.root_switch = RootSwitchPause::InOneRoot;
+                self.script = Script::begin(mem::take(&mut self.next_stage), 1000);
+                once(BootChange::ManagerConnected { at: now })
+                    .chain(self.script.opening_changes(self.describe, now))
+                    .collect()
+            }
+            RootSwitchPause::SwitchingSince(_) => Vec::new(),
         }
-        self.script = Script::begin(mem::take(&mut self.next_stage), 1000);
-        once(BootChange::SwitchRoot { at: now })
-            .chain(self.script.opening_changes(self.describe, now))
-            .collect()
     }
 
     fn advance(&mut self, now: Duration) -> Vec<Message> {
@@ -529,6 +548,9 @@ impl DemoBoot {
     }
 
     fn ending(&mut self, now: Duration) -> Vec<Message> {
+        if let RootSwitchPause::SwitchingSince(_) = self.root_switch {
+            return Vec::new();
+        }
         match (self.script.progress(), self.settled) {
             (ScriptProgress::Running, _) => Vec::new(),
             (ScriptProgress::Finished, SettledState::Running) => {
@@ -627,10 +649,7 @@ async fn play_scenario(
 ) -> Result<(), ConsoleSessionError> {
     let script = Script::begin(scenario.steps, 1);
     let mut boot = BootTracker::new(scenario.phase, &systemd_vocabulary());
-    script
-        .opening_changes(scenario.describe, Duration::ZERO)
-        .into_iter()
-        .for_each(|change| boot.update(change));
+    boot.apply(script.opening_changes(scenario.describe, Duration::ZERO));
     let mut model = BootWatch {
         boot_screen: BootScreen::new(
             boot,
@@ -658,6 +677,7 @@ async fn play_scenario(
         next_stage: scenario.after_switch_root,
         settled: SettledState::Running,
         listed: ListedPrompt::Nothing,
+        root_switch: RootSwitchPause::InOneRoot,
     }));
     let epoch = monotonic_now();
     let advancing_boot = Rc::clone(&boot);

@@ -99,14 +99,18 @@ impl Phase {
     #[must_use]
     pub fn description(self) -> &'static str {
         match self {
-            Self::InitrdModuleLoading => "Kernel drivers needed to reach the root file system",
-            Self::InitrdStartup => "Devices, unlocking and mounting the root file system",
-            Self::RealRootSwitch => "systemd restarts from the mounted root file system",
-            Self::StageTwoModuleLoading => "Remaining kernel drivers from modules-load.d",
-            Self::StageTwoStartup => "File systems, network and system services",
-            Self::ConsoleHandover => "The login screen takes over the display",
-            Self::SystemShutdown => "Services stop and file systems unmount",
-            Self::UserSessionStartup => "Services of the user session",
+            Self::InitrdModuleLoading => {
+                "systemd-modules-load loads the modules listed for the initrd"
+            }
+            Self::InitrdStartup => "Devices appear, the root file system is unlocked and mounted",
+            Self::RealRootSwitch => "systemd re-executes itself from the root file system",
+            Self::StageTwoModuleLoading => {
+                "systemd-modules-load loads the modules listed for the system"
+            }
+            Self::StageTwoStartup => "Mounts, network and services up to the default target",
+            Self::ConsoleHandover => "The display manager or a login prompt takes the console",
+            Self::SystemShutdown => "Services stop, then file systems unmount",
+            Self::UserSessionStartup => "Services of the user session up to its default target",
         }
     }
 }

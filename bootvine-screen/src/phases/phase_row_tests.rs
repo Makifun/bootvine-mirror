@@ -189,12 +189,12 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
     };
     assert_eq!(
         column_of("Root switch", "Phase"),
-        column_of("app", "Service"),
+        column_of("[ ] app", "Service"),
         "drawn {rows:#?}"
     );
     assert_eq!(
         column_of("Stage 2 modules", "Phase"),
-        column_of("app", "Service"),
+        column_of("[ ] app", "Service"),
         "drawn {rows:#?}"
     );
     assert_eq!(
@@ -208,7 +208,7 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
         "drawn {rows:#?}"
     );
     assert_eq!(
-        column_of("Initrd modules", "Kernel drivers"),
+        column_of("Initrd modules", "systemd-modules-load"),
         column_of("Kind", "Description"),
         "drawn {rows:#?}"
     );
