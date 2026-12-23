@@ -1,0 +1,14 @@
+{
+  config,
+  lib,
+  ...
+}:
+let
+  cfg = config.services.bootvine;
+  inherit (cfg) kmsconSettings;
+in
+{
+  config = lib.mkIf (cfg.enable && kmsconSettings.terminalIn "systemShutdown" == "kmscon") {
+    systemd.services.bootvine-shutdown = kmsconSettings.kmsconService [ "--shutdown" ];
+  };
+}

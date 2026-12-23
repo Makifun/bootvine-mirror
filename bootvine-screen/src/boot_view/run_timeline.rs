@@ -25,7 +25,7 @@ use super::{
     unit_count,
 };
 use crate::{
-    boot_model::{FinishedRun, MilestoneRow, RunOutcome},
+    boot_model::{FinishedPhase, FinishedRun, RunOutcome},
     screen_glyphs::{Glyphs, GrowingTip},
     screen_settings::color_scheme::TimelineColors,
 };
@@ -52,7 +52,7 @@ pub(super) struct Timeline<'a> {
     pub origin: Duration,
     pub now: Duration,
     pub root_switches: Vec<Duration>,
-    pub milestones: &'a [MilestoneRow],
+    pub finished_phases: &'a [FinishedPhase],
     pub finished: Vec<&'a FinishedRun>,
     pub running: Vec<RunningRun<'a>>,
     pub colors: &'a TimelineColors,
@@ -87,7 +87,7 @@ pub(super) fn timeline_room(area: Rect) -> TimelineRoom {
 
 impl Timeline<'_> {
     pub(super) fn height(&self) -> u16 {
-        let entries = self.milestones.len()
+        let entries = self.finished_phases.len()
             + self.finished.len().min(SLOWEST_RUNS_SHOWN)
             + self.running.len();
         if entries == 0 {
@@ -99,8 +99,8 @@ impl Timeline<'_> {
     }
 
     fn finished_that_fit(&self, entry_area: Rect) -> Vec<&FinishedRun> {
-        let fixed_rows = u16::try_from(self.milestones.len() + self.running.len())
-            .expect("a boot has fewer milestones and running units than a terminal has rows");
+        let fixed_rows = u16::try_from(self.finished_phases.len() + self.running.len())
+            .expect("a boot has fewer phases and running units than a terminal has rows");
         let [_, finished_area] =
             entry_area.layout(&Layout::vertical([Length(fixed_rows), Fill(1)]));
         let room = usize::from(finished_area.height);
@@ -117,22 +117,22 @@ impl Timeline<'_> {
         longest_first
     }
 
-    fn milestone_entry(&self, row: &MilestoneRow) -> TimelineEntry<'static> {
+    fn phase_entry(&self, row: &FinishedPhase) -> TimelineEntry<'static> {
         TimelineEntry {
             label: Line::styled(
                 format!(
                     "{} {} ({})",
                     self.glyphs.done,
-                    row.label,
+                    row.phase.label(),
                     unit_count(row.finished_units)
                 ),
-                self.colors.milestone,
+                self.colors.phase,
             ),
             segments: vec![Segment {
                 from: row.started_at,
                 to: row.reached_at,
                 symbol: self.glyphs.bead,
-                color: self.colors.milestone,
+                color: self.colors.phase,
             }],
             tip: EntryTip::Closed,
         }
@@ -207,9 +207,9 @@ impl Widget for Timeline<'_> {
         let [_, name_area] =
             entry_labels_area.layout(&Layout::horizontal([Length(MARK_WIDTH), Fill(1)]));
         let entries: Vec<TimelineEntry> = self
-            .milestones
+            .finished_phases
             .iter()
-            .map(|row| self.milestone_entry(row))
+            .map(|row| self.phase_entry(row))
             .chain(
                 self.finished_that_fit(entry_labels_area)
                     .into_iter()

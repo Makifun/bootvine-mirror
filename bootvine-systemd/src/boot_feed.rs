@@ -13,7 +13,6 @@ use bootvine_screen::boot_model::{
 };
 use bootvine_service_manager::monotonic_clock::monotonic_now;
 use futures::{FutureExt, Stream, StreamExt, future::select, stream, stream::FuturesUnordered};
-use rustix::io::Errno;
 use tokio::{
     task::{JoinHandle, spawn_blocking},
     time::sleep,
@@ -27,12 +26,16 @@ use crate::{
     failure_reason::FailureReason,
     journal_tail::settled_unit_messages,
     link_error::{LinkError, LinkFailure},
-    switch_root::Sysroot,
+    phases::{
+        console_handover::HANDOFF_UNIT,
+        kernel_module_loading::MODULE_LOADING_UNIT,
+        real_root_switch::{RootSwitch, RootSwitchOutcome},
+        system_shutdown::queued_shutdown_root,
+    },
     systemd_bus::{
         BusConnection, FetchedUnit, JobListing, Signal, SignalBatch, StatusOutput, UnitLookup,
     },
     systemd_names::systemd_unit_facts,
-    systemd_vocabulary::{HANDOFF_UNIT, systemd_vocabulary},
 };
 
 const PRIVATE_SOCKET_DIRECTORY: &str = "/run/systemd";
@@ -41,16 +44,6 @@ const RECONNECT_PATIENCE: Duration = Duration::from_secs(60);
 const JOURNAL_SETTLING_PATIENCE: Duration = Duration::from_secs(1);
 const LOG_LINES_KEPT: usize = 6;
 const JOURNAL_READ_PANICKED: &str = "reading the journal does not panic";
-const SWITCH_ROOT_UNIT: &str = "initrd-switch-root.service";
-const SHUTDOWN_ROOTS: [&str; 5] = [
-    "poweroff.target",
-    "reboot.target",
-    "halt.target",
-    "kexec.target",
-    "soft-reboot.target",
-];
-const SHUTDOWN_FALLBACK_ROOT: &str = "shutdown.target";
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ConnectAttempt {
     First,
@@ -73,11 +66,6 @@ impl Link {
             attempt,
         }
     }
-}
-
-enum RootSwitch {
-    NotQueued,
-    Queued(Sysroot),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -152,14 +140,14 @@ fn connected_inputs(changes: Vec<BootChange>) -> Vec<FeedBatch> {
         .collect()
 }
 
-struct BootTracker {
+pub(crate) struct BootTracker {
     scope: Scope,
     target: RootRequest,
-    phase: Phase,
-    unit_paths: HashMap<OwnedObjectPath, String>,
-    explained_failures: HashSet<String>,
-    units_in_failed_state: HashSet<String>,
-    root_switch: RootSwitch,
+    pub(crate) phase: Phase,
+    pub(crate) unit_paths: HashMap<OwnedObjectPath, String>,
+    pub(crate) explained_failures: HashSet<String>,
+    pub(crate) units_in_failed_state: HashSet<String>,
+    pub(crate) root_switch: RootSwitch,
     pending_journal_reads: FuturesUnordered<JoinHandle<BootChange>>,
 }
 
@@ -259,26 +247,25 @@ impl BusFeed {
     fn lose_connection(&mut self) -> Vec<FeedBatch> {
         let at = monotonic_now();
         let tracker = &mut self.tracker;
-        let RootSwitch::Queued(sysroot) = &tracker.root_switch else {
-            if tracker.phase == Phase::Shutdown {
+        match tracker.follow_root_switch() {
+            Err(error) => {
                 self.link = Link::Finished;
-                return vec![Ok(vec![BootChange::ManagerExited { at }])];
+                vec![Err(LinkFailure::from(error).into())]
             }
-            tracker.unit_paths.clear();
-            self.link = Link::connecting(ConnectAttempt::Again);
-            return vec![Ok(vec![BootChange::ForgetJobs])];
-        };
-        if let Err(error) = sysroot.enter() {
-            self.link = Link::Finished;
-            return vec![Err(LinkFailure::from(error).into())];
+            Ok(RootSwitchOutcome::EnteredNewRoot) => {
+                self.link = Link::connecting(ConnectAttempt::Again);
+                vec![Ok(vec![BootChange::SwitchRoot { at }])]
+            }
+            Ok(RootSwitchOutcome::NotQueued) if tracker.phase == Phase::SystemShutdown => {
+                self.link = Link::Finished;
+                vec![Ok(vec![BootChange::ManagerExited { at }])]
+            }
+            Ok(RootSwitchOutcome::NotQueued) => {
+                tracker.unit_paths.clear();
+                self.link = Link::connecting(ConnectAttempt::Again);
+                vec![Ok(vec![BootChange::ForgetJobs])]
+            }
         }
-        tracker.root_switch = RootSwitch::NotQueued;
-        tracker.unit_paths.clear();
-        tracker.explained_failures.clear();
-        tracker.units_in_failed_state.clear();
-        tracker.phase = Phase::Host;
-        self.link = Link::connecting(ConnectAttempt::Again);
-        vec![Ok(vec![BootChange::SwitchRoot { at }])]
     }
 }
 
@@ -338,22 +325,6 @@ impl BootTracker {
         }
     }
 
-    fn arm_root_switch<'unit>(
-        &mut self,
-        mut queued_units: impl Iterator<Item = &'unit str>,
-    ) -> Result<(), LinkFailure> {
-        if self.phase == Phase::Initrd
-            && matches!(self.root_switch, RootSwitch::NotQueued)
-            && queued_units.any(|unit| unit == SWITCH_ROOT_UNIT)
-        {
-            match Sysroot::hold() {
-                Err(Errno::NOENT) => warn!("the initrd has no new root to follow"),
-                held_sysroot => self.root_switch = RootSwitch::Queued(held_sysroot?),
-            }
-        }
-        Ok(())
-    }
-
     async fn collect_changes<Item>(
         &mut self,
         connection: &mut BusConnection,
@@ -383,18 +354,10 @@ impl BootTracker {
         jobs: &[JobListing],
     ) -> Result<String, LinkFailure> {
         let RootRequest::Named(target) = &self.target else {
-            if self.phase != Phase::Shutdown {
+            if self.phase != Phase::SystemShutdown {
                 return connection.default_target().await;
             }
-            return Ok(SHUTDOWN_ROOTS
-                .into_iter()
-                .find(|root| {
-                    jobs.iter().any(|job| {
-                        job.unit == *root && matches!(job.kind, JobType::Start | JobType::Restart)
-                    })
-                })
-                .unwrap_or(SHUTDOWN_FALLBACK_ROOT)
-                .to_owned());
+            return Ok(queued_shutdown_root(jobs).to_owned());
         };
         Ok(target.clone())
     }
@@ -429,7 +392,7 @@ impl BootTracker {
                 .await?;
         }
         connection.subscribe().await?;
-        let shutting_down = self.phase == Phase::Shutdown;
+        let shutting_down = self.phase == Phase::SystemShutdown;
         let jobs: Vec<JobListing> = connection
             .list_jobs()
             .await?
@@ -451,7 +414,7 @@ impl BootTracker {
         let watched_units = jobs
             .iter()
             .map(|job| job.unit.clone())
-            .chain(systemd_vocabulary().milestones_for(self.phase))
+            .chain(once(MODULE_LOADING_UNIT.to_owned()))
             .collect();
         let tracked_changes = self
             .collect_changes(
@@ -471,8 +434,8 @@ impl BootTracker {
             "{WATCHING_MESSAGE}",
         );
         let queued_at = monotonic_now();
-        Ok(boot_progress
-            .into_iter()
+        Ok(once(BootChange::ManagerConnected { at: queued_at })
+            .chain(boot_progress)
             .chain(tracked_root.into_change())
             .chain(tracked_handoff.into_change())
             .chain(handoff)
@@ -600,13 +563,6 @@ impl BootTracker {
             .collect()
     }
 
-    fn boot_finished(&self) -> Vec<BootChange> {
-        (self.phase == Phase::Host)
-            .then_some(BootChange::BootFinished)
-            .into_iter()
-            .collect()
-    }
-
     async fn reload(
         &mut self,
         connection: &mut BusConnection,
@@ -645,7 +601,7 @@ impl BootTracker {
         at: Duration,
     ) -> Result<Vec<BootChange>, LinkFailure> {
         let kind = connection.job_type(job).await?;
-        if kind == JobType::Stop && self.phase != Phase::Shutdown {
+        if kind == JobType::Stop && self.phase != Phase::SystemShutdown {
             return Ok(Vec::new());
         }
         let tracked = match self.track(connection, &unit).await? {

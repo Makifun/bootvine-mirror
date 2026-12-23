@@ -61,9 +61,7 @@ impl Component for BootScreen {
         match message {
             BootScreenMessage::Changed(changes) => {
                 let phase_before = self.boot_tracker.phase;
-                changes
-                    .into_iter()
-                    .for_each(|change| self.boot_tracker.update(change));
+                self.boot_tracker.apply(changes);
                 self.project(now);
                 if self.boot_tracker.phase == phase_before {
                     PhaseChange::Unchanged

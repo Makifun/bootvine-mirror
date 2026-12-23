@@ -113,25 +113,38 @@ dependencies = [
 name = "bootvine"
 version = "0.5.0"
 dependencies = [
+ "bootvine-console",
  "bootvine-openrc",
  "bootvine-screen",
  "bootvine-service-manager",
  "bootvine-systemd",
  "clap",
- "crossterm 0.29.0",
- "dlib",
- "futures",
- "inotify",
  "jiff",
- "ratatui",
- "rustix 1.1.5",
  "ser_nix",
  "thiserror 2.0.21",
- "tokio",
  "toml",
  "tracing",
  "tracing-journald",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "bootvine-console"
+version = "0.1.0"
+dependencies = [
+ "bootvine-screen",
+ "bootvine-service-manager",
+ "clap",
+ "crossterm 0.29.0",
+ "dlib",
+ "futures",
+ "inotify",
+ "ratatui",
+ "rustix 1.1.5",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml",
+ "tracing",
  "unicode_names2_macros",
  "yeslogic-fontconfig-sys",
 ]
@@ -176,9 +189,11 @@ name = "bootvine-service-manager"
 version = "0.5.0"
 dependencies = [
  "bootvine-screen",
+ "clap",
  "futures-core",
  "rustix 1.1.5",
  "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]
@@ -1771,7 +1786,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 name = "scripted-demos"
 version = "0.1.0"
 dependencies = [
- "bootvine",
+ "bootvine-console",
  "bootvine-screen",
  "bootvine-service-manager",
  "bootvine-systemd",

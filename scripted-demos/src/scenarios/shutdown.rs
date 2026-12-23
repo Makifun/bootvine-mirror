@@ -84,7 +84,7 @@ fn description(unit: &str) -> Option<&'static str> {
 }
 
 pub const SCENARIO: Scenario = Scenario {
-    phase: Phase::Shutdown,
+    phase: Phase::SystemShutdown,
     steps: SHUTDOWN,
     after_switch_root: &[],
     describe: description,

@@ -75,21 +75,22 @@ part_colors!(HeaderColors {
     kernel_background: 2,
 });
 
-part_colors!(StageColors {
+part_colors!(PhaseColors {
     branches: 8,
     finished_label: 7,
     finished_time: 2,
     unit_count: 7,
     failed_count: 9,
     current: 3,
+    description: 8,
 });
 
 part_colors!(TreeColors {
     branches: 8,
     columns: 8,
     target: 6,
-    current_stage: 3,
-    reached_stage: 2,
+    current_root_target: 3,
+    reached_root_target: 2,
     running_unit: 15,
     running_marker: 3,
     waiting_unit: 7,
@@ -104,7 +105,7 @@ part_colors!(TimelineColors {
     rule: 8,
     title: 7,
     axis: 8,
-    milestone: 6,
+    phase: 6,
     finished: 2,
     finished_label: 7,
     failed: 9,
@@ -145,7 +146,7 @@ part_colors!(PasswordColors {
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Colors {
     pub header: HeaderColors,
-    pub stages: StageColors,
+    pub phases: PhaseColors,
     pub tree: TreeColors,
     pub timeline: TimelineColors,
     pub failures: FailureColors,

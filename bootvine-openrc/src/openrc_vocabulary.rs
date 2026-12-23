@@ -1,24 +1,35 @@
-use bootvine_screen::boot_model::{ManagerVocabulary, Phase};
+use bootvine_screen::{
+    boot_model::{ManagerVocabulary, Phase},
+    phases::kernel_module_loading::ModuleLoading,
+};
 
-pub(crate) const HANDOFF_SERVICE: &str = "display-manager";
+use crate::phases::{
+    console_handover::HANDOFF_SERVICE,
+    system_shutdown::{SHUTDOWN_RUNLEVELS, SHUTDOWN_SUCCESSOR},
+};
+
 pub(crate) const PROMPTING_SERVICES: [&str; 1] = ["dmcrypt"];
 pub(crate) const BOOT_RUNLEVELS: [&str; 3] = ["sysinit", "boot", "default"];
-pub(crate) const SHUTDOWN_RUNLEVELS: [&str; 1] = ["shutdown"];
 
 pub(crate) fn milestone_runlevels(phase: Phase) -> &'static [&'static str] {
     match phase {
-        Phase::Shutdown => &SHUTDOWN_RUNLEVELS,
-        Phase::Initrd | Phase::Host | Phase::User => &BOOT_RUNLEVELS,
+        Phase::SystemShutdown => &SHUTDOWN_RUNLEVELS,
+        Phase::InitrdModuleLoading
+        | Phase::InitrdStartup
+        | Phase::RealRootSwitch
+        | Phase::StageTwoModuleLoading
+        | Phase::StageTwoStartup
+        | Phase::ConsoleHandover
+        | Phase::UserSessionStartup => &BOOT_RUNLEVELS,
     }
 }
 
 #[must_use]
 pub fn openrc_vocabulary() -> ManagerVocabulary {
     ManagerVocabulary {
-        host_milestones: BOOT_RUNLEVELS.map(str::to_owned).to_vec(),
-        shutdown_milestones: SHUTDOWN_RUNLEVELS.map(str::to_owned).to_vec(),
+        module_loading: ModuleLoading::NotTracked,
         handoff_unit: HANDOFF_SERVICE.to_owned(),
         shell_units: Vec::new(),
-        shutdown_successor: "openrc-shutdown".to_owned(),
+        shutdown_successor: SHUTDOWN_SUCCESSOR.to_owned(),
     }
 }

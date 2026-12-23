@@ -16,11 +16,12 @@ workspace = true
 
 [features]
 default = ["systemd", "fontconfig"]
-fontconfig = ["dep:yeslogic-fontconfig-sys", "dep:dlib"]
+fontconfig = ["bootvine-console/fontconfig"]
 openrc = ["dep:bootvine-openrc"]
 systemd = ["dep:bootvine-systemd"]
 
 [dependencies]
+bootvine-console = { version = "0.1.0", path = "../bootvine-console", default-features = false }
 bootvine-openrc = { version = "0.4.0", path = "../bootvine-openrc", optional = true }
 bootvine-screen = { version = "0.5.0", path = "../bootvine-screen" }
 bootvine-service-manager = { version = "0.5.0", path = "../bootvine-service-manager" }
@@ -32,41 +33,13 @@ clap = { version = "4.6.7", default-features = false, features = [
   "usage",
   "error-context",
 ] }
-crossterm = "0.29.0"
-dlib = { version = "0.5.3", optional = true }
-inotify = "0.11.5"
-futures = { version = "0.3.34", default-features = false, features = [
-  "std",
-  "async-await",
-] }
 jiff = { version = "0.2.38", default-features = false, features = [
   "serde",
   "std",
 ] }
-ratatui = { version = "0.30.2", features = [
-  "serde",
-  "unstable-rendered-line-info",
-] }
-rustix = { version = "1.1.5", features = [
-  "event",
-  "fs",
-  "process",
-  "stdio",
-  "system",
-  "termios",
-  "time",
-] }
 ser_nix = "0.2.4"
 thiserror = "2.0.12"
-tokio = { version = "1.54.0", default-features = false, features = [
-  "rt",
-  "time",
-  "net",
-  "signal",
-] }
 toml = { version = "1.1.8", features = ["preserve_order"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-journald = "0.3.2"
-yeslogic-fontconfig-sys = { version = "6.0.2", features = ["dlopen"], optional = true }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
-unicode_names2_macros = "4.0.0"

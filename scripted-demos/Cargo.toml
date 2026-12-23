@@ -10,7 +10,7 @@ version = "0.1.0"
 workspace = true
 
 [dependencies]
-bootvine = { path = "../bootvine" }
+bootvine-console = { path = "../bootvine-console" }
 bootvine-screen = { path = "../bootvine-screen" }
 bootvine-service-manager = { path = "../bootvine-service-manager" }
 bootvine-systemd = { path = "../bootvine-systemd" }

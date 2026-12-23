@@ -1,8 +1,4 @@
-use std::{
-    cmp::Ordering,
-    collections::{HashMap, HashSet},
-    time::Duration,
-};
+use std::{cmp::Ordering, collections::HashMap, time::Duration};
 
 use petgraph::graph::DiGraph;
 
@@ -42,7 +38,7 @@ impl BootTracker {
     }
 
     pub(super) fn waiting_graph(&self, finished_since: Duration) -> WaitingGraph<'_> {
-        let milestones: HashSet<&str> = self.milestone_targets.iter().map(String::as_str).collect();
+        let root_target = self.root.unit();
         let mut drawn_units: Vec<&str> = self
             .units
             .iter()
@@ -51,8 +47,8 @@ impl BootTracker {
                 UnitStatus::Finished {
                     result: JobResult::Done,
                     at,
-                } => at >= finished_since || milestones.contains(name.as_str()),
-                UnitStatus::Finished { .. } => milestones.contains(name.as_str()),
+                } => at >= finished_since || root_target == Some(name.as_str()),
+                UnitStatus::Finished { .. } => root_target == Some(name.as_str()),
                 UnitStatus::NoJob => false,
             })
             .map(|(name, _)| name.as_str())
@@ -65,7 +61,6 @@ impl BootTracker {
         });
         drawn_units.iter().for_each(|waiter| {
             self.waited_dependencies(&self.units[*waiter])
-                .filter(|dependency| !milestones.contains(dependency))
                 .filter_map(|dependency| node_of_unit.get(dependency))
                 .for_each(|dependency_node| {
                     graph.update_edge(node_of_unit[waiter], *dependency_node, ());

@@ -51,12 +51,12 @@ enum PartPosition {
     Following,
 }
 
-pub(super) enum TotalTime {
+pub(crate) enum TotalTime {
     Shown(Duration),
     Hidden,
 }
 
-pub(super) struct Header<'a> {
+pub(crate) struct Header<'a> {
     pub origin: &'a BootOrigin,
     pub total: TotalTime,
     pub colors: &'a HeaderColors,
@@ -166,7 +166,7 @@ impl Widget for Header<'_> {
     }
 }
 
-pub(super) struct Footer<'a> {
+pub(crate) struct Footer<'a> {
     pub tally: Tally,
     pub colors: &'a FooterColors,
     pub glyphs: &'a Glyphs,
@@ -272,7 +272,7 @@ pub enum ShownPrompt<'a> {
     Hidden,
 }
 
-pub(super) struct PasswordPopup<'a> {
+pub(crate) struct PasswordPopup<'a> {
     pub asking: &'a PasswordPrompt<'a>,
     pub colors: &'a PasswordColors,
     pub glyphs: &'a Glyphs,

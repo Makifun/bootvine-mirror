@@ -5,7 +5,7 @@ use std::{
 
 use bootvine_screen::{
     boot_model::{BootProgress, Scope},
-    screen_components::handover::StatusRelease,
+    screen_components::watch_progress::StatusRelease,
 };
 use futures::{FutureExt, TryStreamExt, future::select};
 use tokio::signal::unix::{Signal as OsSignal, SignalKind, signal};

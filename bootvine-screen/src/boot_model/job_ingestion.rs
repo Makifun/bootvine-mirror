@@ -1,30 +1,38 @@
 use std::{collections::HashMap, time::Duration};
 
 use super::{
-    ActiveState, Activity, BootProgress, BootTracker, DisplayHandoff, FailedUnit, FailureCause,
-    FailureExplanation, FinishedRun, FinishedStage, JobFailure, JobProgress, JobResult, JobType,
-    JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding, RunOutcome, ShellJob,
-    ShellReadiness, Tally, TransitionTime, UnitFacts, UnitKind, UnitRecord, UnitStatus,
-    unit_facts::display_label,
+    ActiveState, Activity, BootTracker, FailedUnit, FailureCause, FailureExplanation,
+    FinishedPhase, FinishedRun, JobFailure, JobProgress, JobResult, JobType, JournalLines,
+    ManagerVocabulary, PendingJob, Phase, Root, RunEnding, RunOutcome, Tally, TransitionTime,
+    UnitFacts, UnitKind, UnitRecord, UnitStatus, unit_facts::display_label,
 };
+use crate::phases::console_handover::DisplayHandoff;
 
 impl BootTracker {
     #[must_use]
     pub fn new(phase: Phase, vocabulary: &ManagerVocabulary) -> Self {
         let handoff = match phase {
-            Phase::Initrd | Phase::Host => DisplayHandoff::ToUnit(vocabulary.handoff_unit.clone()),
-            Phase::User | Phase::Shutdown => DisplayHandoff::NotExpected,
+            Phase::InitrdModuleLoading
+            | Phase::InitrdStartup
+            | Phase::RealRootSwitch
+            | Phase::StageTwoModuleLoading
+            | Phase::StageTwoStartup
+            | Phase::ConsoleHandover => DisplayHandoff::ToUnit(vocabulary.handoff_unit.clone()),
+            Phase::UserSessionStartup | Phase::SystemShutdown => DisplayHandoff::NotExpected,
         };
         Self {
             phase,
             origin: Duration::ZERO,
             root: Root::Unresolved,
             failed: Vec::new(),
-            finished_stages: Vec::new(),
+            finished_phases: Vec::new(),
             finished_runs: Vec::new(),
             handoff,
             run_ending: RunEnding::Ongoing,
-            milestone_targets: vocabulary.milestones_for(phase),
+            module_loading: vocabulary.module_loading.clone(),
+            finished_units_in_earlier_roots: 0,
+            finished_units_in_closed_phases: 0,
+            failed_units_in_closed_phases: 0,
             shell_units: vocabulary.shell_units.clone(),
             shutdown_successor: vocabulary.shutdown_successor.clone(),
             units: HashMap::new(),
@@ -34,9 +42,6 @@ impl BootTracker {
     }
 
     pub fn set_root(&mut self, root: String) {
-        if self.phase == Phase::User && !self.milestone_targets.contains(&root) {
-            self.milestone_targets.push(root.clone());
-        }
         if self.root.unit() != Some(&root) {
             self.root = Root::Awaiting(root);
         }
@@ -100,19 +105,6 @@ impl BootTracker {
     }
 
     #[must_use]
-    pub fn shell_job(&self) -> ShellJob {
-        if self
-            .jobs
-            .values()
-            .any(|unit| self.shell_units.contains(unit))
-        {
-            ShellJob::Queued
-        } else {
-            ShellJob::NotQueued
-        }
-    }
-
-    #[must_use]
     pub fn journal_lines(&self) -> JournalLines {
         if self.failed.iter().any(|failed| {
             failed.failure != JobFailure::Dependency
@@ -121,14 +113,6 @@ impl BootTracker {
             JournalLines::Awaited
         } else {
             JournalLines::Complete
-        }
-    }
-
-    #[must_use]
-    pub fn shell_readiness(&self) -> ShellReadiness {
-        match (self.shell_job(), self.journal_lines()) {
-            (ShellJob::Queued, JournalLines::Complete) => ShellReadiness::Settled,
-            (ShellJob::NotQueued, _) | (_, JournalLines::Awaited) => ShellReadiness::Waiting,
         }
     }
 
@@ -205,25 +189,32 @@ impl BootTracker {
         }
     }
 
-    pub fn switch_root(&mut self, at: Duration) {
-        let at = at.max(self.origin);
-        self.latest_report = self.latest_report.max(at);
-        let finished_here = self
+    #[must_use]
+    pub fn phase_started_at(&self) -> Duration {
+        self.finished_phases
+            .last()
+            .map_or(self.origin, |finished_phase| finished_phase.reached_at)
+    }
+
+    pub(crate) fn finish_phase(&mut self, at: Duration, next_phase: Phase) {
+        let started_at = self.phase_started_at();
+        let reached_at = at.max(started_at);
+        self.latest_report = self.latest_report.max(reached_at);
+        let finished_units = self
             .units
             .values()
             .filter(|record| matches!(UnitStatus::from(*record), UnitStatus::Finished { .. }))
             .count();
-        self.finished_stages.push(FinishedStage {
-            label: Phase::Initrd.label(),
-            finished_units: finished_here,
-            failed_units: self.failed.len(),
-            started_at: self.origin,
-            reached_at: at,
+        self.finished_phases.push(FinishedPhase {
+            phase: self.phase,
+            finished_units: finished_units - self.finished_units_in_closed_phases,
+            failed_units: self.failed.len() - self.failed_units_in_closed_phases,
+            started_at,
+            reached_at,
         });
-        self.phase = Phase::Host;
-        self.root = Root::Unresolved;
-        self.units.clear();
-        self.jobs.clear();
+        self.finished_units_in_closed_phases = finished_units;
+        self.failed_units_in_closed_phases = self.failed.len();
+        self.phase = next_phase;
     }
 
     pub fn forget_jobs(&mut self) {
@@ -235,48 +226,9 @@ impl BootTracker {
     }
 
     #[must_use]
-    pub fn progress(&self) -> BootProgress {
-        let (Phase::Host | Phase::User) = self.phase else {
-            return BootProgress::InProgress;
-        };
-        let root_finished = matches!(
-            &self.root,
-            Root::Queued(root)
-                if self
-                    .units
-                    .get(root)
-                    .is_some_and(|record| matches!(record.progress, JobProgress::Removed { .. }))
-        );
-        if self.run_ending == RunEnding::BootFinished || root_finished {
-            BootProgress::Finished
-        } else {
-            BootProgress::InProgress
-        }
-    }
-
-    #[must_use]
-    pub fn started_display_manager(&self) -> Option<&str> {
-        let DisplayHandoff::ToUnit(unit) = &self.handoff else {
-            return None;
-        };
-        match self.units.get(unit)?.activity.state {
-            ActiveState::Unknown | ActiveState::Inactive => None,
-            ActiveState::Activating
-            | ActiveState::Active
-            | ActiveState::Deactivating
-            | ActiveState::Reloading
-            | ActiveState::Failed => Some(unit),
-        }
-    }
-
-    #[must_use]
     pub fn tally(&self) -> Tally {
         let carried = Tally {
-            done: self
-                .finished_stages
-                .iter()
-                .map(|stage| stage.finished_units)
-                .sum(),
+            done: self.finished_units_in_earlier_roots,
             failed: self.failed.len(),
             ..Tally::default()
         };

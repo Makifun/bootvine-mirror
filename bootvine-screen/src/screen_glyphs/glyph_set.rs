@@ -14,8 +14,7 @@ pub struct Glyphs {
     pub growing_tip: GrowingTip,
     pub running_mark: &'static str,
     pub root_switch_mark: char,
-    pub stage_current: &'static str,
-    pub stage_upcoming: &'static str,
+    pub root_target_current: &'static str,
     pub ellipsis: &'static str,
     pub chain_link: &'static str,
     pub separator: &'static str,
@@ -27,7 +26,7 @@ pub struct Glyphs {
     pub rule_corner: &'static str,
     pub powerline_arrow: PowerlineArrow,
     pub sum_mark: &'static str,
-    pub stage_done_mark: &'static str,
+    pub phase_done_mark: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,9 +54,8 @@ impl Glyphs {
             self.done,
             self.failed,
             self.running_mark,
-            self.stage_current,
-            self.stage_upcoming,
-            self.stage_done_mark,
+            self.root_target_current,
+            self.phase_done_mark,
             self.ellipsis,
             self.chain_link,
             self.separator,

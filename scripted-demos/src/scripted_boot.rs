@@ -9,7 +9,7 @@ use std::{
     time::Duration,
 };
 
-use bootvine::console_session::{
+use bootvine_console::console_session::{
     screen_loop::{Performed, ScreenInputs, run_screen},
     stream_sources::{FRAME_INTERVAL, key_inputs},
 };
@@ -24,12 +24,12 @@ use bootvine_screen::{
     screen_components::{
         boot_screen::BootScreen,
         console_claim::{ConsoleClaim, Foreground, MarkerPresence, OwnConsole},
-        handover::Handover,
         password_request::{
             PasswordRequest, PromptAsker, PromptDeadline, RequestHint, TypingDisplay,
         },
         prompt::{Prompt, PromptMessage},
         screen_application::{BootWatch, Command, Message},
+        watch_progress::WatchProgress,
     },
     screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
@@ -650,7 +650,7 @@ async fn play_scenario(
             MarkerPresence::Absent,
             ConsoleLook::from(console),
         ),
-        handover_state: Handover::Watching,
+        watch_progress: WatchProgress::Watching,
     };
     let boot = Rc::new(RefCell::new(DemoBoot {
         script,

@@ -424,7 +424,7 @@ mod tests {
     }
 
     fn opened_feed(state: &mut BootTracker) -> BootFeed {
-        let mut feed = BootFeed::new(DependencyTree::default(), Phase::Host);
+        let mut feed = BootFeed::new(DependencyTree::default(), Phase::StageTwoStartup);
         feed.opening_changes(|_| Vec::new(), Duration::from_millis(1))
             .into_iter()
             .for_each(|change| state.update(change));
@@ -460,7 +460,7 @@ mod tests {
 
     #[test]
     fn opening_queues_every_runlevel_and_roots_the_tree_at_default() {
-        let mut feed = BootFeed::new(DependencyTree::default(), Phase::Host);
+        let mut feed = BootFeed::new(DependencyTree::default(), Phase::StageTwoStartup);
         let changes = feed.opening_changes(|_| Vec::new(), Duration::from_millis(1));
         assert_eq!(queued_units(&changes), BOOT_RUNLEVEL_NAMES);
         assert!(changes.contains(&BootChange::SetRoot("default".to_owned())));
@@ -470,7 +470,7 @@ mod tests {
 
     #[test]
     fn a_failed_service_is_recorded_as_a_failure() {
-        let mut state = BootTracker::new(Phase::Host, &openrc_vocabulary());
+        let mut state = BootTracker::new(Phase::StageTwoStartup, &openrc_vocabulary());
         let mut feed = opened_feed(&mut state);
         advance(
             &mut feed,
@@ -497,7 +497,7 @@ mod tests {
 
     #[test]
     fn the_boot_finishes_once_default_settles_and_reports_it_once() {
-        let mut state = BootTracker::new(Phase::Host, &openrc_vocabulary());
+        let mut state = BootTracker::new(Phase::StageTwoStartup, &openrc_vocabulary());
         let mut feed = opened_feed(&mut state);
         let settled = snapshot(
             "default",
@@ -517,7 +517,7 @@ mod tests {
 
     #[test]
     fn a_service_still_starting_holds_the_boot_open() {
-        let mut state = BootTracker::new(Phase::Host, &openrc_vocabulary());
+        let mut state = BootTracker::new(Phase::StageTwoStartup, &openrc_vocabulary());
         let mut feed = opened_feed(&mut state);
         let changes = advance(
             &mut feed,
@@ -600,7 +600,7 @@ mod tests {
             .build()
             .expect("a test runtime starts");
         runtime.block_on(async {
-            let mut batches = pin!(boot_change_stream(scratch.paths(), Phase::Host));
+            let mut batches = pin!(boot_change_stream(scratch.paths(), Phase::StageTwoStartup));
             let opening = next_batch(&mut batches).await;
             assert_eq!(queued_units(&opening), BOOT_RUNLEVEL_NAMES);
             scratch.mark("starting", "sshd");

@@ -8,7 +8,7 @@ const BEFORE_ORIGIN: Duration = Duration::from_secs(5);
 
 #[test]
 fn a_manager_exit_reported_before_the_origin_is_kept_at_the_origin() {
-    let mut state = BootTracker::new(Phase::Shutdown, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::SystemShutdown, &test_vocabulary());
     state.update(BootChange::SetOrigin(ORIGIN));
     state.update(BootChange::ManagerExited { at: BEFORE_ORIGIN });
     assert_eq!(state.run_ending, RunEnding::ManagerExited { at: ORIGIN });
@@ -16,15 +16,15 @@ fn a_manager_exit_reported_before_the_origin_is_kept_at_the_origin() {
 
 #[test]
 fn a_root_switch_reported_before_the_origin_is_reached_at_the_origin() {
-    let mut state = BootTracker::new(Phase::Initrd, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::InitrdStartup, &test_vocabulary());
     state.update(BootChange::SetOrigin(ORIGIN));
     state.update(BootChange::SwitchRoot { at: BEFORE_ORIGIN });
-    let switched_stage = state
-        .finished_stages
+    let initrd_phase = state
+        .finished_phases
         .last()
-        .expect("switching root finishes a stage");
+        .expect("switching root finishes the initrd phase");
     assert_eq!(
-        (switched_stage.started_at, switched_stage.reached_at),
+        (initrd_phase.started_at, initrd_phase.reached_at),
         (ORIGIN, ORIGIN)
     );
 }
@@ -32,7 +32,7 @@ fn a_root_switch_reported_before_the_origin_is_reached_at_the_origin() {
 #[test]
 fn the_screen_clock_catches_up_with_every_reported_timestamp() {
     let state = queued_boot(
-        Phase::Host,
+        Phase::StageTwoStartup,
         Duration::from_secs(30),
         [
             waiting("multi-user.target", &["docker.service"]),

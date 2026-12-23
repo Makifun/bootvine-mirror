@@ -56,7 +56,7 @@ fn prune_to_running(forest: Vec<BootTreeNode>, mut spare: usize) -> Vec<BootTree
         .into_iter()
         .filter_map(|root| {
             let anchor = match &root {
-                BootTreeNode::Stage { .. } => TreeAnchor::Anchored,
+                BootTreeNode::RootTarget { .. } => TreeAnchor::Anchored,
                 BootTreeNode::Unit { unit, .. } if unit.unit_kind == UnitKind::Target => {
                     TreeAnchor::Anchored
                 }
@@ -74,7 +74,7 @@ impl BootTreeNode {
                 unit_status: UnitStatus::Running { .. } | UnitStatus::Failed(_),
                 ..
             } => RunningPath::LeadsThere,
-            Self::Stage { child_nodes, .. } | Self::Unit { child_nodes, .. } => child_nodes
+            Self::RootTarget { child_nodes, .. } | Self::Unit { child_nodes, .. } => child_nodes
                 .iter()
                 .map(Self::running_path)
                 .find(|path| *path == RunningPath::LeadsThere)
@@ -93,13 +93,13 @@ impl BootTreeNode {
                 .collect()
         };
         Some(match self {
-            Self::Stage {
+            Self::RootTarget {
                 target,
-                stage_progress,
+                target_progress,
                 child_nodes,
-            } => Self::Stage {
+            } => Self::RootTarget {
                 target,
-                stage_progress,
+                target_progress,
                 child_nodes: kept_children(child_nodes, spare),
             },
             Self::Unit {
@@ -123,7 +123,7 @@ impl BootTreeNode {
                 child_nodes,
                 ..
             } if child_nodes.len() == 1 => ChainRole::Link,
-            Self::Stage { .. } | Self::Unit { .. } => ChainRole::End,
+            Self::RootTarget { .. } | Self::Unit { .. } => ChainRole::End,
         }
     }
 
@@ -144,13 +144,13 @@ impl BootTreeNode {
             ChainFolding::Root => 0,
         };
         match self {
-            Self::Stage {
+            Self::RootTarget {
                 target,
-                stage_progress,
+                target_progress,
                 child_nodes,
-            } => Self::Stage {
+            } => Self::RootTarget {
                 target,
-                stage_progress,
+                target_progress,
                 child_nodes: fold_nested(child_nodes),
             },
             Self::Unit {

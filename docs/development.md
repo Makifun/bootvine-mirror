@@ -4,9 +4,10 @@
 
 | Folder | Holds |
 | --- | --- |
-| `bootvine/` | the published crate: the `bootvine` binary and the unit and initramfs files it installs |
+| `bootvine/` | the published crate: the `bootvine` binary, which is the command line only |
+| `bootvine-console/` | the console session: taking over the terminal, the live runtime and the screen loop |
 | `bootvine-screen/` | the screen as data and pure functions |
-| `bootvine-service-manager/` | the `ServiceManager` trait the init crates implement, with the types and errors it shares |
+| `bootvine-service-manager/` | the `ServiceManager` trait the init crates implement, with the types and errors it shares and the install and health procedures written against it |
 | `bootvine-systemd/`, `bootvine-openrc/` | the systemd and OpenRC sides |
 | `scripted-demos/` | the scripted demos and the VHS tapes that record them |
 | `vm-tests/` | the VM checks: `nixos/` with sample machines, the flows that run on them and shared features and helpers, and `distributions/` for other distributions |

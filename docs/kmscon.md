@@ -181,18 +181,18 @@ On NixOS:
 boot.initrd.kernelModules = [ "nvidia" "nvidia_modeset" "nvidia_drm" ];
 ```
 
-bootvine's kmscon unit is ordered after `systemd-modules-load.service`, which
-loads these, so kmscon starts on the card's display. The tree appears later
-by the time the driver takes to load, a few seconds for NVIDIA. To show the
-tree on the virtual terminal during that time, in the default look:
+`systemd-modules-load.service` loads these, which takes a few seconds for
+NVIDIA. Keep kmscon off the screen until it has finished, so kmscon starts on
+the card's display, and show the tree on the virtual terminal in the default
+look during that time:
 
 ```nix
-services.bootvine.initrd.kmscon.virtualTerminalUntilReady = true;
+services.bootvine.phases.initrdModuleLoading.terminal = "virtual-terminal";
 ```
 
 `bootvine-virtual-terminal.service` then runs bootvine on the virtual
-terminal from the start of the initrd, and the kmscon unit stops it once the
-driver is loaded. Its last frame stays in front until kmscon draws. The
+terminal from the start of the initrd, and the kmscon unit, ordered after
+`systemd-modules-load.service`, stops it once the driver is loaded. Its last frame stays in front until kmscon draws. The
 monitor may still go black for a moment when the driver sets its mode.
 
 Until bootvine starts, an error the driver logs brings up the kernel console
@@ -216,7 +216,10 @@ journalctl -b -o short-monotonic | grep -E 'Initialized .* on minor|Switching ro
 To keep the driver out of the initrd, leave kmscon out of it as well:
 
 ```nix
-services.bootvine.initrd.kmscon.enable = false;
+services.bootvine.phases = {
+  initrdModuleLoading.terminal = "virtual-terminal";
+  initrdStartup.terminal = "virtual-terminal";
+};
 ```
 
 bootvine then draws on the virtual terminal in the initrd, with the default
@@ -225,14 +228,29 @@ look, and stays there through the switch to the real root. In stage 2,
 `systemd-modules-load.service` has loaded the driver. This costs:
 
 - the initrd part of the boot in the default look;
-- the initrd stage and its timings, which leave the screen at the takeover,
-  since the viewer inside kmscon starts anew;
 - a moment of black between the two viewers: the last frame of the first
   stays in front until kmscon has the display, which is black until the
   second has drawn.
 
 kmscon, its libraries and the font stay out of the initrd too, which makes it
-smaller than with kmscon everywhere.
+smaller than with kmscon everywhere. The rows of the finished phases carry
+over to the viewer inside kmscon.
+
+### One terminal per phase
+
+Each [phase](architecture.md#phases) of the boot that can draw has its own
+option, `"virtual-terminal"` or `"kmscon"`:
+
+| Option under `services.bootvine.phases` | Phase | Default |
+| --- | --- | --- |
+| `initrdModuleLoading.terminal` | the initrd until `systemd-modules-load.service` has finished | kmscon when `services.bootvine.kmscon.enable` |
+| `initrdStartup.terminal` | the rest of the initrd, through the switch to the real root | the same |
+| `stageTwoModuleLoading.terminal` | stage 2 until `systemd-modules-load.service` has finished | what `initrdStartup` has |
+| `stageTwoStartup.terminal` | the rest of stage 2, through the hand-over | kmscon when `services.bootvine.kmscon.enable` |
+| `systemShutdown.terminal` | the shutdown | the same |
+
+During one boot the terminal can change from the virtual terminal to kmscon,
+not back; the module rejects the other order.
 
 ## Check
 

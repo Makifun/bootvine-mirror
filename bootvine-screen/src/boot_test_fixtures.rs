@@ -1,8 +1,11 @@
 use std::time::Duration;
 
-use crate::boot_model::{
-    ActiveState, Activity, BootTracker, JobType, ManagerVocabulary, Phase, TransitionTime,
-    UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
+use crate::{
+    boot_model::{
+        ActiveState, Activity, BootTracker, JobType, ManagerVocabulary, Phase, TransitionTime,
+        UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
+    },
+    phases::kernel_module_loading::ModuleLoading,
 };
 
 pub(crate) struct QueuedUnit {
@@ -66,17 +69,7 @@ pub(crate) const HANDOFF_UNIT: &str = "display-manager.service";
 
 pub(crate) fn test_vocabulary() -> ManagerVocabulary {
     ManagerVocabulary {
-        host_milestones: [
-            "sysinit.target",
-            "basic.target",
-            "multi-user.target",
-            "graphical.target",
-        ]
-        .map(str::to_owned)
-        .to_vec(),
-        shutdown_milestones: ["shutdown.target", "umount.target", "final.target"]
-            .map(str::to_owned)
-            .to_vec(),
+        module_loading: ModuleLoading::ByUnit("systemd-modules-load.service".to_owned()),
         handoff_unit: HANDOFF_UNIT.to_owned(),
         shell_units: ["emergency.service", "rescue.service"]
             .map(str::to_owned)

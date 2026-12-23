@@ -1,5 +1,5 @@
 {
   imports = [ ./kmscon-getty-login.nix ];
 
-  services.bootvine.initrd.kmscon.virtualTerminalUntilReady = true;
+  services.bootvine.phases.initrdModuleLoading.terminal = "virtual-terminal";
 }

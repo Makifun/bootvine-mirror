@@ -88,8 +88,7 @@ pub(super) const NERD_FONT_GLYPHS: Glyphs = Glyphs {
     growing_tip: GrowingTip::Eighths(HEAVY_PROGRESS_TIP),
     running_mark: NERD_FONT_PLAY,
     root_switch_mark: LIGHT_VERTICAL,
-    stage_current: nf!("nf-fa-circle"),
-    stage_upcoming: nf!("nf-fa-circle_o"),
+    root_target_current: nf!("nf-fa-circle"),
     ellipsis: ELLIPSIS,
     chain_link: line::HORIZONTAL,
     separator: nf!("nf-pl-left_soft_divider"),
@@ -103,7 +102,7 @@ pub(super) const NERD_FONT_GLYPHS: Glyphs = Glyphs {
     rule_corner: ROUNDED_RULE_CORNER,
     powerline_arrow: PowerlineArrow::Covered(nf!("nf-pl-left_hard_divider")),
     sum_mark: SUMMATION_MARK,
-    stage_done_mark: NERD_FONT_CHECK,
+    phase_done_mark: NERD_FONT_CHECK,
 };
 
 pub(super) const UNICODE_GLYPHS: Glyphs = Glyphs {
@@ -115,8 +114,7 @@ pub(super) const UNICODE_GLYPHS: Glyphs = Glyphs {
     growing_tip: GrowingTip::Eighths(HEAVY_PROGRESS_TIP),
     running_mark: concat!(named_char!("RIGHTWARDS ARROW")),
     root_switch_mark: LIGHT_VERTICAL,
-    stage_current: concat!(named_char!("BLACK CIRCLE")),
-    stage_upcoming: concat!(named_char!("WHITE CIRCLE")),
+    root_target_current: concat!(named_char!("BLACK CIRCLE")),
     ellipsis: ELLIPSIS,
     chain_link: line::HORIZONTAL,
     separator: line::VERTICAL,
@@ -128,7 +126,7 @@ pub(super) const UNICODE_GLYPHS: Glyphs = Glyphs {
     rule_corner: ROUNDED_RULE_CORNER,
     powerline_arrow: PowerlineArrow::Missing,
     sum_mark: SUMMATION_MARK,
-    stage_done_mark: SQUARE_ROOT,
+    phase_done_mark: SQUARE_ROOT,
 };
 
 pub(super) const CODE_PAGE_GLYPHS: Glyphs = Glyphs {
@@ -140,8 +138,7 @@ pub(super) const CODE_PAGE_GLYPHS: Glyphs = Glyphs {
     growing_tip: GrowingTip::Arrow(named_char!("BLACK RIGHT-POINTING TRIANGLE")),
     running_mark: BLACK_RIGHT_TRIANGLE,
     root_switch_mark: LIGHT_VERTICAL,
-    stage_current: BLACK_SQUARE,
-    stage_upcoming: concat!(named_char!("MIDDLE DOT")),
+    root_target_current: BLACK_SQUARE,
     ellipsis: "...",
     chain_link: line::HORIZONTAL,
     separator: line::VERTICAL,
@@ -153,7 +150,7 @@ pub(super) const CODE_PAGE_GLYPHS: Glyphs = Glyphs {
     rule_corner: line::HORIZONTAL,
     powerline_arrow: PowerlineArrow::Missing,
     sum_mark: "",
-    stage_done_mark: BLACK_SQUARE,
+    phase_done_mark: BLACK_SQUARE,
 };
 
 pub(super) const ASCII_GLYPHS: Glyphs = Glyphs {
@@ -165,8 +162,7 @@ pub(super) const ASCII_GLYPHS: Glyphs = Glyphs {
     growing_tip: GrowingTip::Arrow('>'),
     running_mark: ">",
     root_switch_mark: '|',
-    stage_current: "*",
-    stage_upcoming: "o",
+    root_target_current: "*",
     ellipsis: "...",
     chain_link: "-",
     separator: "|",
@@ -178,5 +174,5 @@ pub(super) const ASCII_GLYPHS: Glyphs = Glyphs {
     rule_corner: "-",
     powerline_arrow: PowerlineArrow::Missing,
     sum_mark: "",
-    stage_done_mark: "#",
+    phase_done_mark: "#",
 };

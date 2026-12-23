@@ -22,7 +22,12 @@ impl From<Vec<BootvineRun>> for BootvineInBoot {
         }
         bootvine_runs
             .into_iter()
-            .find(|bootvine_run| bootvine_run.phase == Phase::Initrd)
+            .find(|bootvine_run| {
+                matches!(
+                    bootvine_run.phase,
+                    Phase::InitrdModuleLoading | Phase::InitrdStartup
+                )
+            })
             .map_or(Self::AfterInitrdOnly, |initrd_run| {
                 Self::InInitrd(initrd_run.version)
             })

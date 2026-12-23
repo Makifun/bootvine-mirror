@@ -43,25 +43,26 @@ pub(crate) struct PackagedUnit {
 pub(crate) const PACKAGED_UNITS: [PackagedUnit; 2] = [
     PackagedUnit {
         name: "bootvine.service",
-        contents: include_str!("../system-files/systemd/bootvine.service"),
+        contents: include_str!("../../system-files/systemd/bootvine.service"),
     },
     PackagedUnit {
         name: "bootvine-shutdown.service",
-        contents: include_str!("../system-files/systemd/bootvine-shutdown.service"),
+        contents: include_str!("../../system-files/systemd/bootvine-shutdown.service"),
     },
 ];
 
 const RESUME_DROP_IN: PackagedUnit = PackagedUnit {
     name: "systemd-hibernate-resume.service.d/bootvine.conf",
     contents: include_str!(
-        "../system-files/systemd/systemd-hibernate-resume.service.d/bootvine.conf"
+        "../../system-files/systemd/systemd-hibernate-resume.service.d/bootvine.conf"
     ),
 };
 
-const DRACUT_MODULE_SETUP: &str = include_str!("../system-files/dracut/90bootvine/module-setup.sh");
-const DRACUT_CONF_CONTENTS: &str = include_str!("../system-files/dracut/bootvine.conf");
+const DRACUT_MODULE_SETUP: &str =
+    include_str!("../../system-files/dracut/90bootvine/module-setup.sh");
+const DRACUT_CONF_CONTENTS: &str = include_str!("../../system-files/dracut/bootvine.conf");
 const MKINITCPIO_INSTALL_HOOK: &str =
-    include_str!("../system-files/mkinitcpio/install/sd-bootvine");
+    include_str!("../../system-files/mkinitcpio/install/sd-bootvine");
 
 #[derive(Clone, Copy, Debug)]
 pub enum SystemdProgram {

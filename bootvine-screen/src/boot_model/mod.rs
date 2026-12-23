@@ -5,7 +5,6 @@ mod forest_layout;
 mod job_accounting_tests;
 mod job_ingestion;
 mod journal_classification;
-mod reached_milestones;
 #[cfg(test)]
 mod timestamp_order_tests;
 mod unit_facts;
@@ -16,16 +15,18 @@ mod waiting_graph;
 
 use std::{collections::HashMap, error::Error, fmt, str::FromStr, time::Duration};
 
+use serde::{Deserialize, Serialize};
+
 pub use self::{
     boot_change::BootChange,
-    forest_layout::{BootTreeNode, StageProgress, UnitSummary},
-    reached_milestones::MilestoneRow,
+    forest_layout::{BootTreeNode, RootTargetProgress, UnitSummary},
     unit_facts::{
         ActiveState, Activity, JobResult, JobType, RunDeadline, TimeLimit, TransitionTime,
         UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
     },
     unit_status::UnitStatus,
 };
+use crate::phases::{console_handover::DisplayHandoff, kernel_module_loading::ModuleLoading};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RootRequest {
@@ -39,12 +40,16 @@ pub enum Scope {
     User,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Phase {
-    Initrd,
-    Host,
-    User,
-    Shutdown,
+    InitrdModuleLoading,
+    InitrdStartup,
+    RealRootSwitch,
+    StageTwoModuleLoading,
+    StageTwoStartup,
+    ConsoleHandover,
+    SystemShutdown,
+    UserSessionStartup,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,15 +71,42 @@ pub enum ConsolePrompt {
 }
 
 impl Phase {
-    const ALL: [Self; 4] = [Self::Initrd, Self::Host, Self::User, Self::Shutdown];
+    const ALL: [Self; 8] = [
+        Self::InitrdModuleLoading,
+        Self::InitrdStartup,
+        Self::RealRootSwitch,
+        Self::StageTwoModuleLoading,
+        Self::StageTwoStartup,
+        Self::ConsoleHandover,
+        Self::SystemShutdown,
+        Self::UserSessionStartup,
+    ];
 
     #[must_use]
     pub fn label(self) -> &'static str {
         match self {
-            Self::Initrd => "Initrd",
-            Self::Host => "Stage 2",
-            Self::User => "User",
-            Self::Shutdown => "Shutdown",
+            Self::InitrdModuleLoading => "Initrd modules",
+            Self::InitrdStartup => "Initrd",
+            Self::RealRootSwitch => "Root switch",
+            Self::StageTwoModuleLoading => "Stage 2 modules",
+            Self::StageTwoStartup => "Stage 2",
+            Self::ConsoleHandover => "Hand-over",
+            Self::SystemShutdown => "Shutdown",
+            Self::UserSessionStartup => "User",
+        }
+    }
+
+    #[must_use]
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::InitrdModuleLoading => "Kernel drivers needed to reach the root file system",
+            Self::InitrdStartup => "Devices, unlocking and mounting the root file system",
+            Self::RealRootSwitch => "systemd restarts from the mounted root file system",
+            Self::StageTwoModuleLoading => "Remaining kernel drivers from modules-load.d",
+            Self::StageTwoStartup => "File systems, network and system services",
+            Self::ConsoleHandover => "The login screen takes over the display",
+            Self::SystemShutdown => "Services stop and file systems unmount",
+            Self::UserSessionStartup => "Services of the user session",
         }
     }
 }
@@ -102,7 +134,7 @@ impl FromStr for Phase {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct PendingJob {
+pub(crate) struct PendingJob {
     id: u32,
     queued_at: Duration,
     job_type: JobType,
@@ -156,7 +188,7 @@ pub struct FailedUnit {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum JobProgress {
+pub(crate) enum JobProgress {
     NoJob,
     Pending(PendingJob),
     Removed {
@@ -167,10 +199,10 @@ enum JobProgress {
 }
 
 #[derive(Clone, Debug)]
-struct UnitRecord {
-    facts: UnitFacts,
-    activity: Activity,
-    progress: JobProgress,
+pub(crate) struct UnitRecord {
+    pub(crate) facts: UnitFacts,
+    pub(crate) activity: Activity,
+    pub(crate) progress: JobProgress,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -181,12 +213,6 @@ pub struct Tally {
     pub failed: usize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShellJob {
-    Queued,
-    NotQueued,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub enum JournalLines {
     Awaited,
@@ -194,21 +220,9 @@ pub enum JournalLines {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShellReadiness {
-    Settled,
-    Waiting,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunOutcome {
     Ended,
     Failed,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum DisplayHandoff {
-    ToUnit(String),
-    NotExpected,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,9 +240,9 @@ pub struct FinishedRun {
     pub outcome: RunOutcome,
 }
 
-#[derive(Clone, Debug)]
-pub struct FinishedStage {
-    pub label: &'static str,
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FinishedPhase {
+    pub phase: Phase,
     pub finished_units: usize,
     pub failed_units: usize,
     pub started_at: Duration,
@@ -258,34 +272,25 @@ pub struct BootTracker {
     pub origin: Duration,
     pub root: Root,
     pub failed: Vec<FailedUnit>,
-    pub finished_stages: Vec<FinishedStage>,
+    pub finished_phases: Vec<FinishedPhase>,
     pub finished_runs: Vec<FinishedRun>,
     pub handoff: DisplayHandoff,
     pub run_ending: RunEnding,
-    pub milestone_targets: Vec<String>,
     pub shutdown_successor: String,
-    shell_units: Vec<String>,
-    units: HashMap<String, UnitRecord>,
-    jobs: HashMap<u32, String>,
-    latest_report: Duration,
+    pub(crate) module_loading: ModuleLoading,
+    pub(crate) finished_units_in_earlier_roots: usize,
+    pub(crate) finished_units_in_closed_phases: usize,
+    pub(crate) failed_units_in_closed_phases: usize,
+    pub(crate) shell_units: Vec<String>,
+    pub(crate) units: HashMap<String, UnitRecord>,
+    pub(crate) jobs: HashMap<u32, String>,
+    pub(crate) latest_report: Duration,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManagerVocabulary {
-    pub host_milestones: Vec<String>,
-    pub shutdown_milestones: Vec<String>,
+    pub module_loading: ModuleLoading,
     pub handoff_unit: String,
     pub shell_units: Vec<String>,
     pub shutdown_successor: String,
-}
-
-impl ManagerVocabulary {
-    #[must_use]
-    pub fn milestones_for(&self, phase: Phase) -> Vec<String> {
-        match phase {
-            Phase::Initrd | Phase::Host => self.host_milestones.clone(),
-            Phase::Shutdown => self.shutdown_milestones.clone(),
-            Phase::User => Vec::new(),
-        }
-    }
 }

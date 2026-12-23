@@ -1,8 +1,7 @@
 use std::time::Duration;
 
-use super::{
-    Activity, BootTracker, DisplayHandoff, FailureCause, JobResult, JobType, RunEnding, UnitFacts,
-};
+use super::{Activity, BootTracker, FailureCause, JobResult, JobType, RunEnding, UnitFacts};
+use crate::phases::console_handover::DisplayHandoff;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BootChange {
@@ -39,6 +38,9 @@ pub enum BootChange {
     SwitchRoot {
         at: Duration,
     },
+    ManagerConnected {
+        at: Duration,
+    },
     ForgetJobs,
     ManagerExited {
         at: Duration,
@@ -50,6 +52,11 @@ impl BootTracker {
     #[must_use]
     pub fn screen_clock(&self, now: Duration) -> Duration {
         now.max(self.latest_report)
+    }
+
+    pub fn apply(&mut self, changes: Vec<BootChange>) {
+        changes.into_iter().for_each(|change| self.update(change));
+        self.follow_module_loading();
     }
 
     pub fn update(&mut self, change: BootChange) {
@@ -71,6 +78,7 @@ impl BootTracker {
                 self.latest_report = self.latest_report.max(origin);
             }
             BootChange::SwitchRoot { at } => self.switch_root(at),
+            BootChange::ManagerConnected { at } => self.connect_in_real_root(at),
             BootChange::ForgetJobs => self.forget_jobs(),
             BootChange::ManagerExited { at } => {
                 let at = at.max(self.origin);

@@ -37,17 +37,16 @@ pub struct UnitSummary {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StageProgress {
+pub enum RootTargetProgress {
     Reached,
     Current,
-    Upcoming,
 }
 
 #[derive(Clone, Debug)]
 pub enum BootTreeNode {
-    Stage {
+    RootTarget {
         target: UnitSummary,
-        stage_progress: StageProgress,
+        target_progress: RootTargetProgress,
         child_nodes: Vec<BootTreeNode>,
     },
     Unit {
@@ -72,7 +71,7 @@ impl BootTreeNode {
     #[must_use]
     pub fn summary(&self) -> &UnitSummary {
         match self {
-            Self::Stage { target, .. } => target,
+            Self::RootTarget { target, .. } => target,
             Self::Unit { unit, .. } => unit,
         }
     }
@@ -80,7 +79,7 @@ impl BootTreeNode {
     #[must_use]
     pub fn folded_chain(&self) -> &[String] {
         match self {
-            Self::Stage { .. } => &[],
+            Self::RootTarget { .. } => &[],
             Self::Unit { folded_chain, .. } => folded_chain,
         }
     }
@@ -88,7 +87,7 @@ impl BootTreeNode {
     #[must_use]
     pub fn child_nodes(&self) -> &[Self] {
         match self {
-            Self::Stage { child_nodes, .. } | Self::Unit { child_nodes, .. } => child_nodes,
+            Self::RootTarget { child_nodes, .. } | Self::Unit { child_nodes, .. } => child_nodes,
         }
     }
 
@@ -146,36 +145,34 @@ impl BootTracker {
     #[must_use]
     pub fn waiting_forest(&self, finished_since: Duration) -> Vec<BootTreeNode> {
         let nesting = nesting_graph(&without_cycles(self.waiting_graph(finished_since)));
-        let stages: Vec<&str> = self
-            .milestone_targets
-            .iter()
-            .map(String::as_str)
-            .chain(
-                self.root
-                    .unit()
-                    .filter(|root| !self.milestone_targets.iter().any(|target| target == root)),
-            )
-            .filter(|stage| nesting.contains_node(stage))
+        let root_target: Vec<&str> = self
+            .root
+            .unit()
+            .filter(|root| nesting.contains_node(root))
+            .into_iter()
             .collect();
         let unwaited_units: Vec<&str> = match self.phase {
-            Phase::User => Vec::new(),
-            Phase::Initrd | Phase::Host | Phase::Shutdown => nesting
+            Phase::UserSessionStartup => Vec::new(),
+            Phase::InitrdModuleLoading
+            | Phase::InitrdStartup
+            | Phase::RealRootSwitch
+            | Phase::StageTwoModuleLoading
+            | Phase::StageTwoStartup
+            | Phase::ConsoleHandover
+            | Phase::SystemShutdown => nesting
                 .nodes()
                 .filter(|unit| {
-                    !stages.contains(unit)
+                    !root_target.contains(unit)
                         && nesting.neighbors_directed(unit, Incoming).next().is_none()
                 })
                 .collect(),
         };
         let children_of =
-            depth_first_children(&nesting, stages.iter().chain(&unwaited_units).copied());
-        let nested_units: HashSet<&str> = children_of.values().flatten().copied().collect();
-        let stage_nodes: Vec<BootTreeNode> = stages
+            depth_first_children(&nesting, root_target.iter().chain(&unwaited_units).copied());
+        root_target
             .iter()
-            .filter(|stage| !nested_units.contains(*stage))
-            .filter_map(|stage| drawn_root(self.tree_node(stage, &children_of)))
-            .collect();
-        marked_stages(stage_nodes)
+            .filter_map(|root| drawn_root(self.tree_node(root, &children_of)))
+            .map(marked_root_target)
             .chain(
                 unwaited_units
                     .iter()
@@ -213,38 +210,6 @@ fn depth_first_children<'units>(
     children_of
 }
 
-fn marked_stages(stage_nodes: Vec<BootTreeNode>) -> impl Iterator<Item = BootTreeNode> {
-    let current_stage = stage_nodes.iter().position(|node| {
-        node.summary().unit_kind == UnitKind::Target
-            && !matches!(
-                node,
-                BootTreeNode::Unit {
-                    unit_status: UnitStatus::Finished { .. } | UnitStatus::NoJob,
-                    ..
-                }
-            )
-    });
-    stage_nodes
-        .into_iter()
-        .enumerate()
-        .map(move |(position, node)| {
-            let stage_progress = match (&node, current_stage) {
-                (
-                    BootTreeNode::Unit {
-                        unit_status: UnitStatus::Finished { .. } | UnitStatus::NoJob,
-                        ..
-                    },
-                    _,
-                ) => StageProgress::Reached,
-                (_, Some(current)) if current == position => StageProgress::Current,
-                (BootTreeNode::Unit { .. } | BootTreeNode::Stage { .. }, _) => {
-                    StageProgress::Upcoming
-                }
-            };
-            into_stage(node, stage_progress)
-        })
-}
-
 fn drawn_root(node: BootTreeNode) -> Option<BootTreeNode> {
     match &node {
         BootTreeNode::Unit {
@@ -252,19 +217,27 @@ fn drawn_root(node: BootTreeNode) -> Option<BootTreeNode> {
             child_nodes,
             ..
         } if child_nodes.is_empty() => None,
-        BootTreeNode::Unit { .. } | BootTreeNode::Stage { .. } => Some(node),
+        BootTreeNode::Unit { .. } | BootTreeNode::RootTarget { .. } => Some(node),
     }
 }
 
-fn into_stage(node: BootTreeNode, stage_progress: StageProgress) -> BootTreeNode {
+fn marked_root_target(node: BootTreeNode) -> BootTreeNode {
     match node {
         BootTreeNode::Unit {
-            unit, child_nodes, ..
-        } if unit.unit_kind == UnitKind::Target => BootTreeNode::Stage {
+            unit,
+            unit_status,
+            child_nodes,
+            ..
+        } if unit.unit_kind == UnitKind::Target => BootTreeNode::RootTarget {
             target: unit,
-            stage_progress,
+            target_progress: match unit_status {
+                UnitStatus::Finished { .. } | UnitStatus::NoJob => RootTargetProgress::Reached,
+                UnitStatus::Waiting | UnitStatus::Running { .. } | UnitStatus::Failed(_) => {
+                    RootTargetProgress::Current
+                }
+            },
             child_nodes,
         },
-        BootTreeNode::Unit { .. } | BootTreeNode::Stage { .. } => node,
+        BootTreeNode::Unit { .. } | BootTreeNode::RootTarget { .. } => node,
     }
 }

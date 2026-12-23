@@ -9,9 +9,10 @@ use bootvine_screen::{
         BootChange, BootProgress, ConsolePrompt, ManagerVocabulary, Phase, RootRequest, RunRequest,
         Scope,
     },
+    phases::{console_handover::DisplayManager, viewer_succession::ConsoleSuccessor},
     screen_components::{
-        handover::{ConsoleSuccessor, DisplayManager, StatusRelease},
         password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
+        watch_progress::StatusRelease,
     },
 };
 use bootvine_service_manager::{
@@ -24,7 +25,8 @@ use crate::{
     boot_feed::boot_change_stream,
     openrc_error::OpenrcError,
     openrc_install::{self, OpenrcHealthFinding, OpenrcInstallError},
-    openrc_vocabulary::{BOOT_RUNLEVELS, HANDOFF_SERVICE, PROMPTING_SERVICES, openrc_vocabulary},
+    openrc_vocabulary::{BOOT_RUNLEVELS, PROMPTING_SERVICES, openrc_vocabulary},
+    phases::console_handover::read_display_manager,
     state_directory::{
         OpenrcPaths, Runlevel, RunlevelChange, ServiceState, StateSnapshot, read_snapshot,
         state_changes,
@@ -111,9 +113,9 @@ impl ServiceManager for OpenrcLink {
 
     fn starting_phase(&self, scope: Scope, request: RunRequest) -> Phase {
         match (request, scope) {
-            (RunRequest::Shutdown, _) => Phase::Shutdown,
-            (RunRequest::Boot, Scope::User) => Phase::User,
-            (RunRequest::Boot, Scope::System) => Phase::Host,
+            (RunRequest::Shutdown, _) => Phase::SystemShutdown,
+            (RunRequest::Boot, Scope::User) => Phase::UserSessionStartup,
+            (RunRequest::Boot, Scope::System) => Phase::StageTwoStartup,
         }
     }
 
@@ -174,17 +176,7 @@ impl ServiceManager for OpenrcLink {
     }
 
     fn display_manager(&self) -> impl Future<Output = Result<DisplayManager, OpenrcError>> {
-        ready(
-            read_snapshot(&self.paths)
-                .map(|snapshot| match snapshot.service_state(HANDOFF_SERVICE) {
-                    ServiceState::Starting | ServiceState::Started => DisplayManager::Running,
-                    ServiceState::Stopped
-                    | ServiceState::Inactive
-                    | ServiceState::Stopping
-                    | ServiceState::Failed => DisplayManager::NotRunning,
-                })
-                .map_err(OpenrcError::StateDirectory),
-        )
+        ready(read_display_manager(&self.paths).map_err(OpenrcError::StateDirectory))
     }
 
     fn restore_status_output(&self) -> impl Future<Output = Result<(), OpenrcError>> {

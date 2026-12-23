@@ -11,9 +11,10 @@ use bootvine_screen::{
         BootChange, BootProgress, ConsolePrompt, ManagerVocabulary, Phase, RootRequest, RunRequest,
         Scope,
     },
+    phases::{console_handover::DisplayManager, viewer_succession::ConsoleSuccessor},
     screen_components::{
-        handover::{ConsoleSuccessor, DisplayManager, StatusRelease},
         password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
+        watch_progress::StatusRelease,
     },
 };
 use futures_core::Stream;

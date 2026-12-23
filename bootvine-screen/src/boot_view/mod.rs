@@ -1,12 +1,11 @@
 pub mod console_palette;
 mod failure_panel;
+pub(crate) mod phase_summary;
 mod run_timeline;
-mod screen_chrome;
-mod screen_spacing;
-mod shell_handover_summary;
-mod stage_summary;
+pub(crate) mod screen_chrome;
+pub(crate) mod screen_spacing;
 mod tree_height_fitting;
-mod unit_tree;
+pub(crate) mod unit_tree;
 
 use std::{iter::once, rc::Rc, time::Duration};
 
@@ -26,25 +25,21 @@ use ratatui_widgets::{block::Block, borders::Borders};
 use unicode_truncate::UnicodeTruncateStr;
 use unicode_width::UnicodeWidthStr;
 
+pub use self::screen_chrome::{PasswordPrompt, ShownPrompt};
 use self::{
     failure_panel::FailurePanel,
+    phase_summary::PhaseSummary,
     run_timeline::{RunningRun, Timeline, TimelineRoom, timeline_room},
     screen_chrome::{Footer, Header, PasswordPopup, TotalTime},
     screen_spacing::{
         COLUMN_GAP_WIDTH, PANEL_MINIMUM_HEIGHT, RULED_ROW_HEIGHT, TEXT_ROW_HEIGHT, text_width,
     },
-    stage_summary::Stages,
     tree_height_fitting::nodes_within_height,
     unit_tree::UnitTree,
 };
-pub use self::{
-    screen_chrome::{PasswordPrompt, ShownPrompt},
-    shell_handover_summary::ShellHandoverSummary,
-};
 use crate::{
     boot_model::{
-        BootTracker, BootTreeNode, JobFailure, MilestoneRow, UnitKind, UnitStatus,
-        boot_origin::BootOrigin,
+        BootTracker, BootTreeNode, JobFailure, Phase, UnitKind, UnitStatus, boot_origin::BootOrigin,
     },
     screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
@@ -80,7 +75,10 @@ pub struct ScreenLook {
     pub glyph_table: Rc<Glyphs>,
 }
 
-fn failures_with_own_cause<'a>(state: &'a BootTracker, look: &'a ScreenLook) -> FailurePanel<'a> {
+pub(crate) fn failures_with_own_cause<'a>(
+    state: &'a BootTracker,
+    look: &'a ScreenLook,
+) -> FailurePanel<'a> {
     FailurePanel {
         newest_first: state
             .failed
@@ -115,7 +113,7 @@ impl BootView<'_> {
                     queued_at: *queued_at,
                     since: *since,
                 }),
-                BootTreeNode::Unit { .. } | BootTreeNode::Stage { .. } => None,
+                BootTreeNode::Unit { .. } | BootTreeNode::RootTarget { .. } => None,
             })
             .collect();
         running.sort_by_key(|run| run.since);
@@ -124,11 +122,12 @@ impl BootView<'_> {
             now: self.drawn_at,
             root_switches: self
                 .boot_tracker
-                .finished_stages
+                .finished_phases
                 .iter()
-                .map(|stage| stage.reached_at)
+                .filter(|finished_phase| finished_phase.phase == Phase::RealRootSwitch)
+                .map(|root_switch| root_switch.started_at)
                 .collect(),
-            milestones: &self.boot_projection.milestones,
+            finished_phases: &self.boot_tracker.finished_phases,
             finished: self
                 .boot_tracker
                 .finished_runs
@@ -153,7 +152,12 @@ impl Widget for BootView<'_> {
         let pending_count = BootTreeNode::depth_first(forest).count();
         let header = Header {
             origin: self.boot_origin,
-            total: if self.boot_tracker.finished_stages.is_empty() {
+            total: if self
+                .boot_tracker
+                .finished_phases
+                .iter()
+                .all(|finished_phase| finished_phase.phase != Phase::RealRootSwitch)
+            {
                 TotalTime::Hidden
             } else {
                 TotalTime::Shown(
@@ -165,10 +169,10 @@ impl Widget for BootView<'_> {
             colors: &self.screen_look.screen_colors.header,
             glyphs: &self.screen_look.glyph_table,
         };
-        let stages = Stages {
+        let phase_summary = PhaseSummary {
             state: self.boot_tracker,
             now: self.drawn_at,
-            colors: &self.screen_look.screen_colors.stages,
+            colors: &self.screen_look.screen_colors.phases,
             glyphs: &self.screen_look.glyph_table,
         };
         let timeline = self.timeline();
@@ -178,9 +182,9 @@ impl Widget for BootView<'_> {
             colors: &self.screen_look.screen_colors.footer,
             glyphs: &self.screen_look.glyph_table,
         };
-        let [header_area, stage_area, body_area, footer_area] = area.layout(&Layout::vertical([
+        let [header_area, phase_area, body_area, footer_area] = area.layout(&Layout::vertical([
             Length(TEXT_ROW_HEIGHT),
-            Length(stages.height()),
+            Length(phase_summary.height()),
             Fill(1),
             Length(RULED_ROW_HEIGHT),
         ]));
@@ -202,7 +206,7 @@ impl Widget for BootView<'_> {
             tree_room.layout(&Layout::vertical([Length(TEXT_ROW_HEIGHT), Fill(1)]));
         let fitted_nodes = nodes_within_height(forest, usize::from(tree_row_room.height));
         let tree = UnitTree {
-            phase: stages.current_phase(),
+            phase: phase_summary.current_phase(),
             tree_nodes: &fitted_nodes,
             hidden: pending_count - shown_units(&fitted_nodes),
             now: self.drawn_at,
@@ -213,7 +217,12 @@ impl Widget for BootView<'_> {
         let [tree_area, _] = tree_room.layout(&Layout::vertical([Length(tree.height()), Fill(1)]));
 
         header.render(header_area, buf);
-        stages.render(stage_area, buf);
+        phase_summary.render_in_tree_columns(
+            phase_area,
+            buf,
+            &tree.columns(tree_area.width),
+            tree.unit_labels(),
+        );
         tree.render(tree_area, buf);
         if heights.failures > 0 {
             failure_panel.render(failure_area, buf);
@@ -270,7 +279,6 @@ impl Heights {
 #[derive(Clone, Debug, Default)]
 pub struct BootProjection {
     pub forest: Vec<BootTreeNode>,
-    pub milestones: Vec<MilestoneRow>,
 }
 
 #[must_use]
@@ -282,7 +290,6 @@ pub fn project_boot(state: &BootTracker, timing: &Timing, now: Duration) -> Boot
     let keep_finished_after = now.saturating_sub(timing.keep_finished_units_for);
     BootProjection {
         forest: state.waiting_forest(keep_finished_after),
-        milestones: state.milestones(),
     }
 }
 
@@ -305,7 +312,7 @@ fn rule(
 fn shown_units(fitted_nodes: &[BootTreeNode]) -> usize {
     BootTreeNode::depth_first(fitted_nodes)
         .map(|node| match node {
-            BootTreeNode::Stage { .. } => 1,
+            BootTreeNode::RootTarget { .. } => 1,
             BootTreeNode::Unit { folded_chain, .. } => 1 + folded_chain.len(),
         })
         .sum()

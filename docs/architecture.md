@@ -241,8 +241,35 @@ Three things keep bootvine alive across it:
   directory opened as soon as the switch-root job is queued lets it `chroot`
   into the real root, where `/run/systemd/private` is the re-executed PID 1.
 
-When the connection drops, bootvine moves the initrd into the finished stages
-and reconnects for up to a minute.
+When the connection drops, bootvine closes the `Initrd` phase, enters the
+`Root switch` phase and reconnects for up to a minute.
+
+## Phases
+
+A boot passes through phases, and so does the code: each crate has a
+`src/phases/` folder with one module per phase, next to modules for what cuts
+across them (`maintenance_shell`, `viewer_succession`, `hibernation_resume`).
+Each finished phase leaves a row on screen and a bar on the timeline.
+
+| Phase (`Phase` variant) | Row | Starts when | Ends when | Module |
+| --- | --- | --- | --- | --- |
+| `InitrdModuleLoading` | Initrd modules | bootvine starts in the initrd | `systemd-modules-load.service` has finished | `kernel_module_loading` |
+| `InitrdStartup` | Initrd | | PID 1 closes its socket to switch root | |
+| `RealRootSwitch` | Root switch | | bootvine reaches the manager in the real root | `real_root_switch` |
+| `StageTwoModuleLoading` | Stage 2 modules | | `systemd-modules-load.service` has finished | `kernel_module_loading` |
+| `StageTwoStartup` | Stage 2 | | the default target is reached or a display manager starts | `stage_two_startup` |
+| `ConsoleHandover` | Hand-over | | another program takes the console, or the wait runs out | `console_handover` |
+| `SystemShutdown` | Shutdown | `shutdown.target` is queued | systemd hands over to `systemd-shutdown` | `system_shutdown` |
+| `UserSessionStartup` | User | `bootvine --user` starts | the session's default target is reached | |
+
+- A manager that does not track module loading, such as OpenRC, starts in
+  `StageTwoStartup`.
+- When [another viewer follows](#a-viewer-that-follows), the leaving viewer
+  writes its finished phases to `/run/bootvine/finished-phases.toml` and the
+  following one starts with those rows.
+- On NixOS, `services.bootvine.phases.<phase>.terminal` chooses the virtual
+  terminal or kmscon per phase; see
+  [one terminal per phase](kmscon.md#one-terminal-per-phase).
 
 ## Lifecycle
 
@@ -464,7 +491,8 @@ clocks; the time arrives with the message.
 - **`Prompt`** follows the password requests and the passphrase being typed
   (`PassphraseInput`) and is drawn as the password popup.
 - **`ConsoleClaim`** tracks who holds the console and how it must be redrawn;
-  **`Handover`** tracks where the hand-over stands. Neither draws.
+  **`WatchProgress`** tracks where the watch stands: watching, handing over,
+  settling for a shell or ended. Neither draws.
 
 A runtime carries out commands and merges the inputs that run the whole time,
 such as the boot feed and the keys, into two streams: one whose items can fail
@@ -474,15 +502,16 @@ messages. An error in a stream ends the loop, which returns it.
 A command's result comes back as a message, such as `AskConsoleSuccessor`
 answered by `ConsoleSuccessorAnswered`.
 
-### Five crates
+### Six crates
 
 | Crate | Holds | Depends on |
 | --- | --- | --- |
 | `bootvine-screen` | the components and their views: `Component`, `Viewed`, `BootWatch`, `Message`, `Command`, `Subscription`; settings parsing | ratatui's core and widgets, serde, petgraph, `futures-core` and other pure libraries |
-| `bootvine-service-manager` | the `ServiceManager` trait, the install and health types it uses, `ConsoleSessionError`, `InstallError` and the monotonic clock | `bootvine-screen`, `futures-core`, rustix |
+| `bootvine-service-manager` | the `ServiceManager` trait, the install and health procedures written against it, config reading, `ConsoleSessionError`, `InstallError` and the monotonic clock | `bootvine-screen`, `futures-core`, rustix, clap |
 | `bootvine-systemd` | `SystemdLink`: the job feed over the private socket, journal lines, the password agent, status output and the systemd vocabulary | `bootvine-service-manager`, `bootvine-screen`, zbus, sdjournal, tokio, rustix |
 | `bootvine-openrc` | `OpenrcLink`: service state from `/run/openrc`, the dependency cache and the OpenRC vocabulary | `bootvine-service-manager`, `bootvine-screen`, inotify, rustix |
-| `bootvine` | the live runtime, the console (virtual terminal, `/dev/vcs12`, printk, font, resume console), the screen loop, install and the command line, all generic over `ServiceManager`; `main` picks the implementation | the screen and trait crates, and the one init crate its `systemd` or `openrc` feature enables |
+| `bootvine-console` | the live runtime, the console (virtual terminal, `/dev/vcs12`, printk, font, resume console) and the screen loop, generic over `ServiceManager` | the screen and trait crates, tokio, crossterm, rustix, inotify |
+| `bootvine` | the command line; `main` picks the `ServiceManager` implementation | the console, screen and trait crates, and the one init crate its `systemd` or `openrc` feature enables |
 
 Each init crate exports its link struct, its error type and its vocabulary;
 everything else is private, and `#![deny(unreachable_pub)]` keeps it so.

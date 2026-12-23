@@ -184,7 +184,7 @@ fn description(unit: &str) -> Option<&'static str> {
 }
 
 pub const SCENARIO: Scenario = Scenario {
-    phase: Phase::Initrd,
+    phase: Phase::InitrdStartup,
     steps: INITRD,
     after_switch_root: HOST,
     describe: description,

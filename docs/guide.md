@@ -29,17 +29,19 @@ _`boot-on-vt` demo · the kernel console's look, with Terminus's glyphs and 16 c
 From top to bottom:
 
 1. **The header**: the host name, the system and its generation on NixOS
-   (otherwise the `PRETTY_NAME` from `os-release`), and the kernel. Once a
-   stage has finished, the total time since the kernel started sits on the
+   (otherwise the `PRETTY_NAME` from `os-release`), and the kernel. Once the
+   boot has left the initrd, the total time since the kernel started sits on the
    right.
-2. **The stages**: each finished stage, such as `Initrd`, with how long it
-   took, how many units finished in it and how many of them failed. The stage
-   still running is the last line, ending in `Running`.
+2. **The phases**: a row for each finished [phase](architecture.md#phases),
+   such as `Initrd modules`, `Initrd` and `Root switch`, with how long it
+   took, how many units finished in it, how many of them failed and what
+   happens in it. The phase still running is the last line, ending in
+   `Running`.
 3. **The tree** of units with a pending job. Each unit is nested under the unit
-   waiting on it, and the milestone targets (`sysinit.target`, `basic.target`,
-   `multi-user.target`, `graphical.target`) open the levels:
-   - each target shows whether its stage is being worked on, still to come
-     or reached, and each unit whether it is running, waiting, finished in
+   waiting on it, below the target the boot is heading for, such as
+   `graphical.target`:
+   - that target shows whether it is being worked on or reached, and each
+     unit whether it is running, waiting, finished in
      the last couple of seconds (`keep-finished-units-for`) or failed; the
      marks are in [marks per font](#marks-per-font);
    - a failed unit in bold red broke or timed out; dimmed red failed only
@@ -55,7 +57,7 @@ From top to bottom:
    first, and a last line counts the units left out.
 4. **The Failed units panel**, only once a unit broke or timed out; see
    [failures](#failures).
-5. **The timeline**, in the room left below the tree: the milestones reached,
+5. **The timeline**, in the room left below the tree: the phases finished,
    with how many units they took, the slowest finished units (up to five, and
    none shorter than `hide-runs-shorter-than`) and the units still running,
    as bars against seconds since the kernel started. A `│` marks the switch
@@ -69,9 +71,8 @@ glyph sets the font covers completely, never mixing two:
 
 | Meaning | Code page: console bitmap font (default) | Unicode: [kmscon](kmscon.md), TrueType font | Nerd Font: kmscon, Nerd Font "Mono" variant |
 | --- | --- | --- | --- |
-| stage being worked on | `■` | `●` | filled circle icon |
-| stage still to come | `·` | `○` | hollow circle icon |
-| stage reached, unit finished | `+` | `√` | check icon |
+| target being worked on | `■` | `●` | filled circle icon |
+| target reached, unit finished | `+` | `√` | check icon |
 | unit running | `[\|]`, spinning `\| / - \` | `[\|]`, spinning `\| / - \` | a round spinner |
 | unit waiting | `[ ]` | `[ ]` | pause icon |
 | unit failed | `[x]` | `[×]` | cross icon |

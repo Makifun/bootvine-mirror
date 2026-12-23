@@ -23,7 +23,7 @@ use crate::{
     screen_settings::color_scheme::FailureColors,
 };
 
-pub(super) struct FailurePanel<'a> {
+pub(crate) struct FailurePanel<'a> {
     pub newest_first: Vec<&'a FailedUnit>,
     pub colors: &'a FailureColors,
     pub glyphs: &'a Glyphs,
@@ -89,7 +89,7 @@ fn suffix_reason<'a>(telling: &TellingLine<'a>) -> &'a str {
 }
 
 impl<'a> FailurePanel<'a> {
-    pub(super) fn height(&self) -> u16 {
+    pub(crate) fn height(&self) -> u16 {
         if self.newest_first.is_empty() {
             return 0;
         }

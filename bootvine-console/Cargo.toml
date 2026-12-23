@@ -1,0 +1,58 @@
+[package]
+categories = ["command-line-utilities", "os::linux-apis"]
+description = "The console session of bootvine: taking over the virtual terminal, the runtime that performs the screen's commands, and the effects of each boot phase"
+edition = "2024"
+include = ["/src", "/LICENSE"]
+keywords = ["systemd", "boot", "initrd", "tui", "console"]
+license = "GPL-3.0-or-later"
+name = "bootvine-console"
+readme = "../README.md"
+repository = "https://codeberg.org/wvhulle/bootvine"
+rust-version = "1.95"
+version = "0.1.0"
+
+[lints]
+workspace = true
+
+[features]
+default = ["fontconfig"]
+fontconfig = ["dep:yeslogic-fontconfig-sys", "dep:dlib"]
+
+[dependencies]
+bootvine-screen = { version = "0.5.0", path = "../bootvine-screen" }
+bootvine-service-manager = { version = "0.5.0", path = "../bootvine-service-manager" }
+clap = { version = "4.6.7", default-features = false, features = [
+  "std",
+  "derive",
+] }
+crossterm = "0.29.0"
+dlib = { version = "0.5.3", optional = true }
+futures = { version = "0.3.34", default-features = false, features = [
+  "std",
+  "async-await",
+] }
+inotify = "0.11.5"
+ratatui = { version = "0.30.2", features = [
+  "serde",
+  "unstable-rendered-line-info",
+] }
+rustix = { version = "1.1.5", features = [
+  "event",
+  "fs",
+  "process",
+  "stdio",
+  "system",
+  "termios",
+  "time",
+] }
+thiserror = "2.0.12"
+tokio = { version = "1.54.0", default-features = false, features = [
+  "rt",
+  "time",
+  "net",
+  "signal",
+] }
+toml = { version = "1.1.8", features = ["preserve_order"] }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+unicode_names2_macros = "4.0.0"
+yeslogic-fontconfig-sys = { version = "6.0.2", features = ["dlopen"], optional = true }

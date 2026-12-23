@@ -1,36 +1,40 @@
 use std::{fmt::Display, io::ErrorKind, panic, path::PathBuf, process::ExitCode, time::Duration};
 
+#[cfg(feature = "fontconfig")]
+use bootvine_console::console_session::initrd_font_files::{CopyFontFilesOptions, copy_font_files};
+use bootvine_console::{
+    console_session::{
+        live_runtime::hosted_console_look,
+        saved_console_state::{
+            StatusOutputRestore, console_runtime, restore_console_state, save_console_state,
+        },
+        terminal_font_coverage::TerminalFontError,
+        watch_loop::{Settings, run},
+    },
+    phases::{
+        hibernation_resume::{close_resume_console, open_resume_console},
+        system_shutdown::take_shutdown_console,
+    },
+};
 use bootvine_screen::{
     boot_model::{BootProgress, RootRequest, RunRequest, Scope},
     screen_settings::config_file::{Config, Timing},
 };
-use bootvine_service_manager::{STARTING_MESSAGE, service_manager::ServiceManager};
+use bootvine_service_manager::{
+    STARTING_MESSAGE,
+    config_reading::{ConfigError, read_config_file},
+    service_manager::ServiceManager,
+    system_install::{
+        install_files::{InstallOptions, UninstallOptions, install_files, uninstall_files},
+        install_health::{OverallHealth, report_health},
+    },
+};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jiff::fmt::friendly::SpanParser;
 use ser_nix::Error as NixError;
 use toml::ser::Error as TomlError;
 use tracing::{error, info};
 use tracing_subscriber::{filter::LevelFilter, layer::SubscriberExt, util::SubscriberInitExt};
-
-#[cfg(feature = "fontconfig")]
-use crate::system_install::initrd_font_files::{CopyFontFilesOptions, copy_font_files};
-use crate::{
-    config_reading::{ConfigError, read_config_file},
-    console_session::{
-        live_runtime::hosted_console_look,
-        resume_console::{close_resume_console, open_resume_console},
-        saved_console_state::{
-            StatusOutputRestore, console_runtime, restore_console_state, save_console_state,
-            take_shutdown_console,
-        },
-        terminal_font_coverage::TerminalFontError,
-        watch_loop::{Settings, run},
-    },
-    system_install::{
-        install_files::{InstallOptions, UninstallOptions, install_files, uninstall_files},
-        install_health::{OverallHealth, report_health},
-    },
-};
 
 #[derive(Parser)]
 #[command(

@@ -6,6 +6,7 @@ mod openrc_error;
 mod openrc_install;
 mod openrc_link;
 mod openrc_vocabulary;
+mod phases;
 mod state_directory;
 
 pub use crate::{

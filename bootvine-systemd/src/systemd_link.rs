@@ -6,12 +6,13 @@ use std::{
 
 use bootvine_screen::{
     boot_model::{
-        ActiveState, BootChange, BootProgress, ConsolePrompt, JobType, ManagerVocabulary, Phase,
-        RootRequest, RunRequest, Scope,
+        BootChange, BootProgress, ConsolePrompt, ManagerVocabulary, Phase, RootRequest, RunRequest,
+        Scope,
     },
+    phases::{console_handover::DisplayManager, viewer_succession::ConsoleSuccessor},
     screen_components::{
-        handover::{ConsoleSuccessor, DisplayManager, StatusRelease},
         password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
+        watch_progress::StatusRelease,
     },
 };
 use bootvine_service_manager::{
@@ -24,11 +25,14 @@ use crate::{
     boot_feed::boot_change_stream,
     link_error::{LinkError, LinkFailure},
     password_agent::{console_prompt, password_request_stream, send_answer, until_abandoned},
+    phases::{
+        console_handover::queried_display_manager, real_root_switch::INITRD_RELEASE,
+        viewer_succession::queried_console_successor,
+    },
     status_output::{change_status_output, restore_status_after_watch},
-    switch_root::INITRD_RELEASE,
-    systemd_bus::{BusConnection, StatusOutput, UnitLookup},
+    systemd_bus::{BusConnection, StatusOutput},
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
-    systemd_vocabulary::{HANDOFF_UNIT, SHELL_UNITS, VIEWER_UNIT, systemd_vocabulary},
+    systemd_vocabulary::systemd_vocabulary,
 };
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -39,46 +43,6 @@ async fn queried_boot_progress() -> Result<BootProgress, LinkFailure> {
         .await?
         .boot_progress()
         .await
-}
-
-async fn queried_console_successor() -> Result<ConsoleSuccessor, LinkFailure> {
-    let jobs = BusConnection::open(Scope::System)
-        .await?
-        .list_jobs()
-        .await?;
-    let shell_starting = jobs.iter().any(|job| {
-        matches!(job.kind, JobType::Start | JobType::Restart)
-            && SHELL_UNITS.contains(&job.unit.as_str())
-    });
-    let viewer_starting = jobs.iter().any(|job| {
-        matches!(job.kind, JobType::Start | JobType::Restart) && job.unit == VIEWER_UNIT
-    });
-    Ok(if shell_starting {
-        ConsoleSuccessor::Shell
-    } else if viewer_starting {
-        ConsoleSuccessor::FollowingViewer
-    } else {
-        ConsoleSuccessor::EarlierTerminal
-    })
-}
-
-async fn queried_display_manager() -> Result<DisplayManager, LinkFailure> {
-    let UnitLookup::Loaded(fetched) = BusConnection::open(Scope::System)
-        .await?
-        .fetch_unit(HANDOFF_UNIT)
-        .await?
-    else {
-        return Ok(DisplayManager::NotRunning);
-    };
-    Ok(match fetched.activity.state {
-        ActiveState::Active | ActiveState::Activating | ActiveState::Reloading => {
-            DisplayManager::Running
-        }
-        ActiveState::Unknown
-        | ActiveState::Deactivating
-        | ActiveState::Failed
-        | ActiveState::Inactive => DisplayManager::NotRunning,
-    })
 }
 
 impl ServiceManager for SystemdLink {
@@ -131,12 +95,12 @@ impl ServiceManager for SystemdLink {
 
     fn starting_phase(&self, scope: Scope, request: RunRequest) -> Phase {
         match (request, scope) {
-            (RunRequest::Shutdown, _) => Phase::Shutdown,
-            (RunRequest::Boot, Scope::User) => Phase::User,
+            (RunRequest::Shutdown, _) => Phase::SystemShutdown,
+            (RunRequest::Boot, Scope::User) => Phase::UserSessionStartup,
             (RunRequest::Boot, Scope::System) if Path::new(INITRD_RELEASE).exists() => {
-                Phase::Initrd
+                Phase::InitrdModuleLoading
             }
-            (RunRequest::Boot, Scope::System) => Phase::Host,
+            (RunRequest::Boot, Scope::System) => Phase::StageTwoModuleLoading,
         }
     }
 

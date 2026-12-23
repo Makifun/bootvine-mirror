@@ -16,12 +16,13 @@ use unicode_width::UnicodeWidthStr;
 
 use super::{
     ENDED_TRUNK, RUNNING_ELAPSED, WHOLE_UNITS, fit_width,
+    phase_summary::CurrentPhaseRow,
     screen_spacing::{ANNOTATION_COLUMN_WIDTH, COLUMN_GAP_WIDTH, TEXT_ROW_HEIGHT, text_width},
     solved_widths,
 };
 use crate::{
     boot_model::{
-        BootTreeNode, JobFailure, RunDeadline, StageProgress, UnitDescription, UnitKind,
+        BootTreeNode, JobFailure, RootTargetProgress, RunDeadline, UnitDescription, UnitKind,
         UnitStatus, UnitSummary,
     },
     screen_glyphs::{Glyphs, UnitMarkers},
@@ -49,7 +50,15 @@ const SPINNER_STEP: Duration = Duration::from_millis(100);
 const LABEL_SHARE: u16 = 3;
 const DESCRIPTION_SHARE: u16 = 2;
 const SHOW_TIMEOUT_AFTER: Duration = Duration::from_secs(5);
-const TIMEOUT_HEADER: &str = "Timeout";
+const UNITS_TRUNK: &str = "      ";
+
+#[derive(Clone, Copy)]
+pub(crate) enum UnitLabels {
+    StartingAt(u16),
+    NotDrawn,
+}
+
+pub(super) const TIMEOUT_HEADER: &str = "Timeout";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RunTimeout {
@@ -59,7 +68,7 @@ enum RunTimeout {
 }
 
 pub(super) struct UnitTree<'a> {
-    pub phase: Line<'static>,
+    pub phase: CurrentPhaseRow,
     pub tree_nodes: &'a [BootTreeNode],
     pub hidden: usize,
     pub now: Duration,
@@ -73,8 +82,8 @@ struct TreeLayout {
     connectors: TreeConnectors,
 }
 
-struct Columns {
-    constraints: Vec<Constraint>,
+pub(crate) struct Columns {
+    pub(super) constraints: Vec<Constraint>,
     label: u16,
     annotations: AnnotationColumns,
     timeout: TimeoutColumn,
@@ -112,6 +121,12 @@ fn label_only_columns(width: u16, timeout: TimeoutColumn) -> Columns {
         constraints,
         annotations: AnnotationColumns::Hidden,
         timeout,
+    }
+}
+
+impl Columns {
+    pub(crate) fn without_units(width: u16) -> Self {
+        annotated_columns(width, TimeoutColumn::Hidden)
     }
 }
 
@@ -161,8 +176,19 @@ impl UnitTree<'_> {
         )
     }
 
+    pub(super) fn unit_labels(&self) -> UnitLabels {
+        let Some(first_unit) = self.tree_nodes.first() else {
+            return UnitLabels::NotDrawn;
+        };
+        UnitLabels::StartingAt(
+            text_width(UNITS_TRUNK)
+                + text_width(&TreeConnectors::from(self.glyphs.tree).last_branch)
+                + text_width(&self.status_marker(first_unit).content),
+        )
+    }
+
     fn phase_placement(&self, columns: &Columns) -> PhasePlacement {
-        if self.phase.width() <= usize::from(columns.label) {
+        if self.phase.label.width() <= usize::from(columns.label) {
             PhasePlacement::InLabelColumn
         } else {
             PhasePlacement::OverTheTable
@@ -173,13 +199,12 @@ impl UnitTree<'_> {
         if self.phase_placement(columns) == PhasePlacement::OverTheTable {
             return Row::default().height(TEXT_ROW_HEIGHT);
         }
-        let name = |text: &'static str| Line::from(text).fg(self.colors.columns);
         Row::new(columns.shown([
-            self.phase.clone(),
-            name("Kind"),
-            name("Description"),
-            name("Running").right_aligned(),
-            name(TIMEOUT_HEADER).right_aligned(),
+            self.phase.label.clone(),
+            self.phase.kind.clone(),
+            self.phase.description.clone(),
+            self.phase.elapsed.clone(),
+            Line::default(),
         ]))
     }
 
@@ -254,18 +279,14 @@ impl UnitTree<'_> {
 
     fn label_style(&self, node: &BootTreeNode) -> Style {
         match node {
-            BootTreeNode::Stage {
-                stage_progress: StageProgress::Current,
+            BootTreeNode::RootTarget {
+                target_progress: RootTargetProgress::Current,
                 ..
-            } => Style::from(self.colors.current_stage).bold(),
-            BootTreeNode::Stage {
-                stage_progress: StageProgress::Reached,
+            } => Style::from(self.colors.current_root_target).bold(),
+            BootTreeNode::RootTarget {
+                target_progress: RootTargetProgress::Reached,
                 ..
-            } => self.colors.reached_stage.into(),
-            BootTreeNode::Stage {
-                stage_progress: StageProgress::Upcoming,
-                ..
-            } => self.colors.target.into(),
+            } => self.colors.reached_root_target.into(),
             BootTreeNode::Unit {
                 unit, unit_status, ..
             } => self.unit_label_style(unit, *unit_status),
@@ -287,18 +308,16 @@ impl UnitTree<'_> {
 
     fn status_marker(&self, node: &BootTreeNode) -> Span<'static> {
         match node {
-            BootTreeNode::Stage {
-                stage_progress: StageProgress::Current,
+            BootTreeNode::RootTarget {
+                target_progress: RootTargetProgress::Current,
                 ..
-            } => format!("{} ", self.glyphs.stage_current).fg(self.colors.current_stage),
-            BootTreeNode::Stage {
-                stage_progress: StageProgress::Upcoming,
+            } => {
+                format!("{} ", self.glyphs.root_target_current).fg(self.colors.current_root_target)
+            }
+            BootTreeNode::RootTarget {
+                target_progress: RootTargetProgress::Reached,
                 ..
-            } => format!("{} ", self.glyphs.stage_upcoming).fg(self.colors.target),
-            BootTreeNode::Stage {
-                stage_progress: StageProgress::Reached,
-                ..
-            } => format!("{} ", self.glyphs.done).fg(self.colors.reached_stage),
+            } => format!("{} ", self.glyphs.done).fg(self.colors.reached_root_target),
             BootTreeNode::Unit {
                 unit, unit_status, ..
             } => self.unit_marker(unit, *unit_status),
@@ -343,7 +362,7 @@ impl UnitTree<'_> {
         fit_width(&label, room, self.glyphs.ellipsis)
     }
 
-    fn columns(&self, width: u16) -> Columns {
+    pub(super) fn columns(&self, width: u16) -> Columns {
         let timeout = if BootTreeNode::depth_first(self.tree_nodes)
             .any(|node| self.run_timeout(node) != RunTimeout::NotShown)
         {
@@ -409,7 +428,7 @@ impl UnitTree<'_> {
                         .expect("the screen clock never runs behind a reported timestamp"),
                 )
             }
-            BootTreeNode::Unit { .. } | BootTreeNode::Stage { .. } => String::new(),
+            BootTreeNode::Unit { .. } | BootTreeNode::RootTarget { .. } => String::new(),
         };
         let style = self.label_style(node);
         Row::new(
@@ -447,7 +466,7 @@ impl UnitTree<'_> {
 }
 
 impl Columns {
-    fn shown<Cell>(&self, cells: [Cell; 5]) -> impl Iterator<Item = Cell> {
+    pub(super) fn shown<Cell>(&self, cells: [Cell; 5]) -> impl Iterator<Item = Cell> {
         let [label, kind, description, running, timeout] = cells;
         let annotations = match self.annotations {
             AnnotationColumns::Shown { .. } => vec![kind, description],
@@ -478,7 +497,7 @@ impl Widget for UnitTree<'_> {
         let hidden = node_count - shown + self.hidden;
         let overflow = (hidden > 0).then(|| {
             Row::new([
-                format!("{ENDED_TRUNK}{} {hidden} more", self.glyphs.ellipsis)
+                format!("{UNITS_TRUNK}{} {hidden} more", self.glyphs.ellipsis)
                     .fg(self.colors.overflow),
             ])
         });
@@ -487,7 +506,7 @@ impl Widget for UnitTree<'_> {
             connectors: TreeConnectors::from(self.glyphs.tree),
         };
         let table = Table::new(
-            self.table_rows(self.tree_nodes, ENDED_TRUNK, &layout)
+            self.table_rows(self.tree_nodes, UNITS_TRUNK, &layout)
                 .into_iter()
                 .take(shown),
             layout.columns.constraints.clone(),
@@ -501,7 +520,7 @@ impl Widget for UnitTree<'_> {
         .render(area, buf);
         if self.phase_placement(&layout.columns) == PhasePlacement::OverTheTable {
             let [phase_row, _] = area.layout(&Layout::vertical([Length(TEXT_ROW_HEIGHT), Fill(1)]));
-            self.phase.render(phase_row, buf);
+            self.phase.label.render(phase_row, buf);
         }
     }
 }

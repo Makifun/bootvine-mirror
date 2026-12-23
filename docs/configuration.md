@@ -24,20 +24,21 @@ system-background = 3
 generation-background = 6
 kernel-background = 2
 
-[colors.stages]
+[colors.phases]
 branches = 8
 finished-label = 7
 finished-time = 2
 unit-count = 7
 failed-count = 9
 current = 3
+description = 8
 
 [colors.tree]
 branches = 8
 columns = 8
 target = 6
-current-stage = 3
-reached-stage = 2
+current-root-target = 3
+reached-root-target = 2
 running-unit = 15
 running-marker = 3
 waiting-unit = 7
@@ -51,7 +52,7 @@ overflow = 7
 rule = 8
 title = 7
 axis = 8
-milestone = 6
+phase = 6
 finished = 2
 finished-label = 7
 failed = 9
@@ -110,7 +111,7 @@ To change the whole look, change the terminal's palette, as
 | Table | Part |
 | --- | --- |
 | `header` | the top line with the origin and total time |
-| `stages` | the finished stages, such as the initrd |
+| `phases` | the rows of the boot's phases, such as the initrd |
 | `tree` | the unit tree |
 | `timeline` | the timeline of the slowest units |
 | `failures` | each failed unit's telling journal line, coloured by severity, and its reason |

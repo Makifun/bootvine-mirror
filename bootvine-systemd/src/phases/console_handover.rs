@@ -1,0 +1,30 @@
+use bootvine_screen::{
+    boot_model::{ActiveState, Scope},
+    phases::console_handover::DisplayManager,
+};
+
+use crate::{
+    link_error::LinkFailure,
+    systemd_bus::{BusConnection, UnitLookup},
+};
+
+pub(crate) const HANDOFF_UNIT: &str = "display-manager.service";
+
+pub(crate) async fn queried_display_manager() -> Result<DisplayManager, LinkFailure> {
+    let UnitLookup::Loaded(fetched) = BusConnection::open(Scope::System)
+        .await?
+        .fetch_unit(HANDOFF_UNIT)
+        .await?
+    else {
+        return Ok(DisplayManager::NotRunning);
+    };
+    Ok(match fetched.activity.state {
+        ActiveState::Active | ActiveState::Activating | ActiveState::Reloading => {
+            DisplayManager::Running
+        }
+        ActiveState::Unknown
+        | ActiveState::Deactivating
+        | ActiveState::Failed
+        | ActiveState::Inactive => DisplayManager::NotRunning,
+    })
+}
