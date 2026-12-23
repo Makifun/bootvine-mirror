@@ -20,7 +20,7 @@ use super::{
     WHOLE_UNITS, fit_width, rule,
     screen_spacing::{
         ANNOTATION_COLUMN_WIDTH, COLUMN_GAP_WIDTH, RULED_ROW_HEIGHT, TEXT_ROW_HEIGHT,
-        TIMELINE_LABEL_WIDTH,
+        TIMELINE_LABEL_WIDTH, text_width,
     },
     unit_count,
 };
@@ -191,16 +191,53 @@ impl Timeline<'_> {
     }
 }
 
+const TIMELINE_TITLE: &str = " Timeline ";
+const LEGEND_MARGIN: u16 = 4;
+
+impl Timeline<'_> {
+    fn legend(&self) -> Line<'static> {
+        let running_bar = match self.glyphs.growing_tip {
+            GrowingTip::Eighths(tips) => tips[7],
+            GrowingTip::Arrow(_) => self.glyphs.bead,
+        };
+        let keyed = |symbol: char, color: Color, meaning: &'static str| {
+            [
+                format!(" {symbol}{symbol} ").fg(color),
+                meaning.fg(self.colors.axis),
+            ]
+        };
+        [
+            keyed(self.glyphs.bead, self.colors.phase, "phase"),
+            keyed(self.glyphs.bead, self.colors.finished, "finished"),
+            keyed(self.glyphs.bead, self.colors.failed, "failed"),
+            keyed(self.glyphs.waiting_bead, self.colors.queued_bar, "queued"),
+            keyed(running_bar, self.colors.running, "running "),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
 impl Widget for Timeline<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = rule(
             self.colors.rule,
             self.glyphs.frame,
             self.glyphs.rule_corner,
-            Line::from(" Timeline ".fg(self.colors.title).bold()),
+            Line::from(TIMELINE_TITLE.fg(self.colors.title).bold()),
         );
         let inner = block.inner(area);
-        block.render(area, buf);
+        let legend = self.legend();
+        let [_, beside_title] = area.layout(&Layout::horizontal([
+            Length(text_width(TIMELINE_TITLE) + LEGEND_MARGIN),
+            Fill(1),
+        ]));
+        if usize::from(beside_title.width) >= legend.width() {
+            block.title_top(legend.right_aligned()).render(area, buf);
+        } else {
+            block.render(area, buf);
+        }
         let [label_area, bar_area] = label_and_bar_areas(inner);
         let [_, entry_labels_area] =
             label_area.layout(&Layout::vertical([Length(TEXT_ROW_HEIGHT), Fill(1)]));

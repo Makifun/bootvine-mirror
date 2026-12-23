@@ -40,8 +40,8 @@ wait_for_unit_state("bootvine", "inactive", timeout_seconds=60)
 
 journal = bootvine_journal()
 print(journal)
-assert bootvine_watched("Initrd"), "never ran in the initrd"
-assert bootvine_watched("Stage 2"), "never reconnected after the root switch"
+assert bootvine_watched("Initrd: systemd-modules-load"), "never ran in the initrd"
+assert bootvine_watched("Stage 2: systemd-modules-load"), "never reconnected after the root switch"
 pids = set(
     machine.succeed(
         "journalctl -b -u bootvine MESSAGE='watching the boot' -o cat --output-fields=PID"

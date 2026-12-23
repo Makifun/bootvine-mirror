@@ -69,7 +69,15 @@ From top to bottom:
    with how many units they took, the slowest finished units (up to five, and
    none shorter than `hide-runs-shorter-than`) and the units still running,
    as bars against seconds since the kernel started. A `│` marks the switch
-   from the initrd to the real root.
+   from the initrd to the real root. The colour of a bar says what it is,
+   and a legend at the right end of the `Timeline` rule repeats this when
+   the screen is wide enough:
+   - cyan: a finished phase;
+   - green: a unit that finished;
+   - red: a unit that failed;
+   - yellow, ending in an arrow: a unit still running;
+   - grey dots before a yellow bar: the time that unit waited in the queue
+     before it started.
 6. **The footer**: the units done, running, waiting and failed so far.
 
 ### Marks per font
