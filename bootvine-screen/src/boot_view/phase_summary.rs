@@ -180,13 +180,7 @@ impl PhaseSummary<'_> {
 }
 
 impl PhaseSummary<'_> {
-    pub(crate) fn render_in_tree_columns(
-        self,
-        area: Rect,
-        buf: &mut Buffer,
-        columns: &Columns,
-        unit_labels: UnitLabels,
-    ) {
+    pub(crate) fn column_names(&self, columns: &Columns, unit_labels: UnitLabels) -> Row<'static> {
         let column_name = |name: &'static str| Line::from(name).fg(self.colors.description);
         let phase_indent = text_width(&TreeConnectors::from(self.glyphs.tree).branch);
         let phase_name_width = usize::from(match unit_labels {
@@ -199,7 +193,7 @@ impl PhaseSummary<'_> {
             UnitLabels::StartingAt(_) => "Unit",
             UnitLabels::NotDrawn => "",
         };
-        let column_names = Row::new(columns.shown([
+        Row::new(columns.shown([
             Line::from(vec![
                 format!(
                     "{:<phase_indent$}",
@@ -215,30 +209,53 @@ impl PhaseSummary<'_> {
             column_name("Description"),
             column_name("Running").right_aligned(),
             column_name(TIMEOUT_HEADER).right_aligned(),
-        ]));
-        let rows = self.finished_phase_cells().into_iter().map(|cells| {
-            Row::new(columns.shown([
-                Line::from(vec![
-                    cells.branch,
-                    Span::from(" "),
-                    cells.label,
-                    cells.units,
-                    cells.failed,
-                    cells.units_end,
-                ]),
-                Line::from(cells.kind),
-                Line::from(Span::styled(
-                    columns.fitted_description(&cells.description.content, self.glyphs.ellipsis),
-                    cells.description.style,
-                )),
-                Line::from(cells.took).right_aligned(),
-                Line::default(),
-            ]))
-        });
-        Table::new(rows, columns.constraints.clone())
-            .header(column_names)
-            .column_spacing(COLUMN_GAP_WIDTH)
-            .render(area, buf);
+        ]))
+    }
+
+    pub(crate) fn finished_phase_rows(&self, columns: &Columns) -> Vec<Row<'static>> {
+        self.finished_phase_cells()
+            .into_iter()
+            .map(|cells| {
+                Row::new(columns.shown([
+                    Line::from(vec![
+                        cells.branch,
+                        Span::from(" "),
+                        cells.label,
+                        cells.units,
+                        cells.failed,
+                        cells.units_end,
+                    ]),
+                    Line::from(cells.kind),
+                    Line::from(
+                        Span::styled(
+                            columns.fitted_description(
+                                &cells.description.content,
+                                self.glyphs.ellipsis,
+                            ),
+                            cells.description.style,
+                        ),
+                    ),
+                    Line::from(cells.took).right_aligned(),
+                    Line::default(),
+                ]))
+            })
+            .collect()
+    }
+
+    pub(crate) fn render_in_tree_columns(
+        self,
+        area: Rect,
+        buf: &mut Buffer,
+        columns: &Columns,
+        unit_labels: UnitLabels,
+    ) {
+        Table::new(
+            self.finished_phase_rows(columns),
+            columns.constraints.clone(),
+        )
+        .header(self.column_names(columns, unit_labels))
+        .column_spacing(COLUMN_GAP_WIDTH)
+        .render(area, buf);
     }
 }
 

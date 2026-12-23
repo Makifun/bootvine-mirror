@@ -21,7 +21,7 @@ use ratatui_core::{
     text::{Line, Span},
     widgets::Widget,
 };
-use ratatui_widgets::{block::Block, borders::Borders};
+use ratatui_widgets::{block::Block, borders::Borders, table::Row};
 use unicode_truncate::UnicodeTruncateStr;
 use unicode_width::UnicodeWidthStr;
 
@@ -35,7 +35,7 @@ use self::{
         COLUMN_GAP_WIDTH, PANEL_MINIMUM_HEIGHT, RULED_ROW_HEIGHT, TEXT_ROW_HEIGHT, text_width,
     },
     tree_height_fitting::nodes_within_height,
-    unit_tree::UnitTree,
+    unit_tree::{EarlierPhase, UnitTree},
 };
 use crate::{
     boot_model::{
@@ -205,7 +205,9 @@ impl Widget for BootView<'_> {
         let [_, tree_row_room] =
             tree_room.layout(&Layout::vertical([Length(TEXT_ROW_HEIGHT), Fill(1)]));
         let fitted_nodes = nodes_within_height(forest, usize::from(tree_row_room.height));
-        let tree = UnitTree {
+        let mut tree = UnitTree {
+            column_names: Row::default(),
+            earlier_phases: Vec::new(),
             phase: phase_summary.current_phase(),
             tree_nodes: &fitted_nodes,
             hidden: pending_count - shown_units(&fitted_nodes),
@@ -214,15 +216,21 @@ impl Widget for BootView<'_> {
             colors: &self.screen_look.screen_colors.tree,
             glyphs: &self.screen_look.glyph_table,
         };
-        let [tree_area, _] = tree_room.layout(&Layout::vertical([Length(tree.height()), Fill(1)]));
+        let tree_columns = tree.columns(area.width);
+        tree.column_names = phase_summary.column_names(&tree_columns, tree.unit_labels());
+        let [_, spare_room] = tree_room.layout(&Layout::vertical([Length(tree.height()), Fill(1)]));
+        let phase_rows = phase_summary.finished_phase_rows(&tree_columns);
+        tree.earlier_phases = EarlierPhase::within_spare_rows(
+            self.boot_tracker,
+            phase_rows,
+            usize::from(spare_room.height),
+        );
+        let [tree_area, _] = phase_area.union(tree_room).layout(&Layout::vertical([
+            Length(tree.height_with_earlier_phases()),
+            Fill(1),
+        ]));
 
         header.render(header_area, buf);
-        phase_summary.render_in_tree_columns(
-            phase_area,
-            buf,
-            &tree.columns(tree_area.width),
-            tree.unit_labels(),
-        );
         tree.render(tree_area, buf);
         if heights.failures > 0 {
             failure_panel.render(failure_area, buf);

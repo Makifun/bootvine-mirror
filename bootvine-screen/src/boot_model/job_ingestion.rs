@@ -2,11 +2,13 @@ use std::{collections::HashMap, time::Duration};
 
 use super::{
     ActiveState, Activity, BootTracker, FailedUnit, FailureCause, FailureExplanation,
-    FinishedPhase, FinishedRun, JobFailure, JobProgress, JobResult, JobType, JournalLines,
-    ManagerVocabulary, PendingJob, Phase, Root, RunEnding, RunOutcome, Tally, TransitionTime,
-    UnitFacts, UnitKind, UnitRecord, UnitStatus, unit_facts::display_label,
+    FinishedPhase, FinishedPhaseTree, FinishedRun, JobFailure, JobProgress, JobResult, JobType,
+    JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding, RunOutcome, Tally,
+    TransitionTime, UnitFacts, UnitKind, UnitRecord, UnitStatus, unit_facts::display_label,
 };
 use crate::phases::console_handover::DisplayHandoff;
+
+const SMALLEST_TIME_STEP: Duration = Duration::from_nanos(1);
 
 impl BootTracker {
     #[must_use]
@@ -31,6 +33,7 @@ impl BootTracker {
             run_ending: RunEnding::Ongoing,
             module_loading: vocabulary.module_loading.clone(),
             finished_units_in_earlier_roots: 0,
+            finished_phase_trees: Vec::new(),
             finished_units_in_closed_phases: 0,
             failed_units_in_closed_phases: 0,
             shell_units: vocabulary.shell_units.clone(),
@@ -205,6 +208,15 @@ impl BootTracker {
             .values()
             .filter(|record| matches!(UnitStatus::from(*record), UnitStatus::Finished { .. }))
             .count();
+        let finished_in_this_phase_since = if self.finished_units_in_closed_phases == 0 {
+            started_at
+        } else {
+            started_at + SMALLEST_TIME_STEP
+        };
+        self.finished_phase_trees.push(FinishedPhaseTree {
+            phase: self.phase,
+            tree_nodes: self.settled_forest(finished_in_this_phase_since),
+        });
         self.finished_phases.push(FinishedPhase {
             phase: self.phase,
             finished_units: finished_units - self.finished_units_in_closed_phases,

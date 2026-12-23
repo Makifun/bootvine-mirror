@@ -138,10 +138,10 @@ fn labels_of_earlier_versions_still_name_a_phase() {
     );
 }
 
-fn drawn_rows(state: &BootTracker, now: Duration) -> Vec<String> {
+fn drawn_rows(state: &BootTracker, now: Duration, screen_height: u16) -> Vec<String> {
     let mut boot_screen = BootScreen::new(state.clone(), Timing::default(), now);
     boot_screen.project(now);
-    let area = Rect::new(0, 0, 120, 16);
+    let area = Rect::new(0, 0, 120, screen_height);
     let mut drawn = Buffer::empty(area);
     BootView {
         boot_tracker: &boot_screen.boot_tracker,
@@ -177,7 +177,7 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
     );
     queue_unit(&mut state, 4, waiting("app.service", &[]), seconds(4));
     state.set_root("multi-user.target".to_owned());
-    let rows = drawn_rows(&state, seconds(5));
+    let rows = drawn_rows(&state, seconds(5), 16);
     let column_of = |row_text: &str, cell_text: &str| {
         rows.iter()
             .find(|row| row.contains(row_text))
@@ -214,5 +214,38 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
         column_of("Initrd: systemd-modules-load", "Loads the kernel"),
         column_of("Kind", "Description"),
         "drawn {rows:#?}"
+    );
+}
+
+#[test]
+fn a_finished_phase_keeps_its_units_below_its_row_on_a_tall_screen() {
+    let mut state = initrd_until_real_root();
+    state.apply(vec![BootChange::ManagerConnected { at: seconds(4) }]);
+    queue_unit(&mut state, 3, waiting("app.service", &[]), seconds(4));
+    let rows = drawn_rows(&state, seconds(5), 40);
+    let row_of = |row_text: &str| {
+        rows.iter()
+            .position(|row| row.contains(row_text))
+            .unwrap_or_else(|| panic!("a row with {row_text}, drawn {rows:#?}"))
+    };
+    assert_eq!(
+        row_of("[√] systemd-modules-load"),
+        row_of("Initrd: systemd-modules-load (1 unit)") + 1,
+        "drawn {rows:#?}"
+    );
+    assert_eq!(
+        row_of("[√] udev"),
+        row_of("Initrd (1 unit)") + 1,
+        "drawn {rows:#?}"
+    );
+    assert_eq!(
+        row_of("Root switch"),
+        row_of("[√] udev") + 1,
+        "drawn {rows:#?}"
+    );
+    let short_rows = drawn_rows(&state, seconds(5), 16);
+    assert!(
+        short_rows.iter().all(|row| !row.contains("[√] udev")),
+        "drawn {short_rows:#?}"
     );
 }

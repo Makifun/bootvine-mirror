@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 pub use self::{
     boot_change::BootChange,
-    forest_layout::{BootTreeNode, RootTargetProgress, UnitSummary},
+    forest_layout::{BootTreeNode, FinishedPhaseTree, RootTargetProgress, UnitSummary},
     unit_facts::{
         ActiveState, Activity, JobResult, JobType, RunDeadline, TimeLimit, TransitionTime,
         UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
@@ -99,14 +99,10 @@ impl Phase {
     #[must_use]
     pub fn description(self) -> &'static str {
         match self {
-            Self::InitrdModuleLoading => {
-                "Loads the kernel modules listed for the initrd"
-            }
+            Self::InitrdModuleLoading => "Loads the kernel modules listed for the initrd",
             Self::InitrdStartup => "Devices appear, the root file system is unlocked and mounted",
             Self::RealRootSwitch => "systemd re-executes itself from the root file system",
-            Self::StageTwoModuleLoading => {
-                "Loads the kernel modules listed for the system"
-            }
+            Self::StageTwoModuleLoading => "Loads the kernel modules listed for the system",
             Self::StageTwoStartup => "Mounts, network and services up to the default target",
             Self::ConsoleHandover => "The display manager or a login prompt takes the console",
             Self::SystemShutdown => "Services stop, then file systems unmount",
@@ -277,6 +273,7 @@ pub struct BootTracker {
     pub root: Root,
     pub failed: Vec<FailedUnit>,
     pub finished_phases: Vec<FinishedPhase>,
+    pub finished_phase_trees: Vec<FinishedPhaseTree>,
     pub finished_runs: Vec<FinishedRun>,
     pub handoff: DisplayHandoff,
     pub run_ending: RunEnding,

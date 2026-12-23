@@ -22,8 +22,8 @@ use super::{
 };
 use crate::{
     boot_model::{
-        BootTreeNode, JobFailure, RootTargetProgress, RunDeadline, UnitDescription, UnitKind,
-        UnitStatus, UnitSummary,
+        BootTracker, BootTreeNode, JobFailure, RootTargetProgress, RunDeadline, UnitDescription,
+        UnitKind, UnitStatus, UnitSummary,
     },
     screen_glyphs::{Glyphs, UnitMarkers},
     screen_settings::color_scheme::TreeColors,
@@ -67,7 +67,76 @@ enum RunTimeout {
     NotShown,
 }
 
+pub(super) struct EarlierPhase<'a> {
+    pub phase_row: Row<'static>,
+    pub tree_nodes: &'a [BootTreeNode],
+    pub shown_units: ShownUnits,
+}
+
+impl<'a> EarlierPhase<'a> {
+    pub(super) fn within_spare_rows(
+        boot_tracker: &'a BootTracker,
+        phase_rows: Vec<Row<'static>>,
+        mut spare_rows: usize,
+    ) -> Vec<Self> {
+        let mut newest_first: Vec<Self> = boot_tracker
+            .finished_phases
+            .iter()
+            .zip(phase_rows)
+            .rev()
+            .map(|(finished_phase, phase_row)| {
+                let tree_nodes = boot_tracker
+                    .finished_phase_trees
+                    .iter()
+                    .find(|finished_tree| finished_tree.phase == finished_phase.phase)
+                    .map_or(&[][..], |finished_tree| finished_tree.tree_nodes.as_slice());
+                let unit_count = BootTreeNode::depth_first(tree_nodes).count();
+                let shown_units = ShownUnits::within(unit_count, spare_rows);
+                spare_rows -= shown_units.rows(unit_count);
+                Self {
+                    phase_row,
+                    tree_nodes,
+                    shown_units,
+                }
+            })
+            .collect();
+        newest_first.reverse();
+        newest_first
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShownUnits {
+    Every,
+    First(usize),
+    NotShown,
+}
+
+impl ShownUnits {
+    pub(super) fn within(unit_count: usize, row_budget: usize) -> Self {
+        if unit_count == 0 || row_budget == 0 {
+            Self::NotShown
+        } else if unit_count <= row_budget {
+            Self::Every
+        } else if row_budget > 1 {
+            Self::First(row_budget - 1)
+        } else {
+            Self::NotShown
+        }
+    }
+
+    pub(super) fn rows(self, unit_count: usize) -> usize {
+        match self {
+            Self::Every => unit_count,
+            Self::First(shown) => shown + 1,
+            Self::NotShown => 0,
+        }
+    }
+}
+
 pub(super) struct UnitTree<'a> {
+    pub column_names: Row<'static>,
+    pub earlier_phases: Vec<EarlierPhase<'a>>,
     pub phase: CurrentPhaseRow,
     pub tree_nodes: &'a [BootTreeNode],
     pub hidden: usize,
@@ -176,6 +245,45 @@ impl UnitTree<'_> {
         u16::try_from((rows + usize::from(hidden > 0)).min(usize::from(u16::MAX - TEXT_ROW_HEIGHT)))
             .expect("the rows are capped below u16::MAX")
             + TEXT_ROW_HEIGHT
+    }
+
+    fn rows_above_running_phase(&self) -> u16 {
+        let earlier_rows: usize = self
+            .earlier_phases
+            .iter()
+            .map(|earlier| {
+                1 + earlier
+                    .shown_units
+                    .rows(BootTreeNode::depth_first(earlier.tree_nodes).count())
+            })
+            .sum();
+        TEXT_ROW_HEIGHT
+            + u16::try_from(earlier_rows).expect("the rows of earlier phases fit a terminal")
+    }
+
+    pub(super) fn height_with_earlier_phases(&self) -> u16 {
+        self.rows_above_running_phase() + self.height()
+    }
+
+    fn earlier_phase_rows(&self, earlier: &EarlierPhase, layout: &TreeLayout) -> Vec<Row<'static>> {
+        let trunk = format!("{}{ENDED_TRUNK}", layout.connectors.passing_trunk);
+        let unit_count = BootTreeNode::depth_first(earlier.tree_nodes).count();
+        let unit_rows = self.table_rows(earlier.tree_nodes, &trunk, layout);
+        let shown_rows: Vec<Row<'static>> = match earlier.shown_units {
+            ShownUnits::Every => unit_rows,
+            ShownUnits::NotShown => Vec::new(),
+            ShownUnits::First(shown) => unit_rows
+                .into_iter()
+                .take(shown)
+                .chain(once(Row::new([format!(
+                    "{trunk}{} {} more",
+                    self.glyphs.ellipsis,
+                    unit_count - shown
+                )
+                .fg(self.colors.overflow)])))
+                .collect(),
+        };
+        once(earlier.phase_row.clone()).chain(shown_rows).collect()
     }
 
     pub(super) fn height(&self) -> u16 {
@@ -382,15 +490,10 @@ impl UnitTree<'_> {
         } else {
             TimeoutColumn::Hidden
         };
-        let has_annotated_rows = BootTreeNode::depth_first(self.tree_nodes).any(|node| {
-            node.folded_chain().is_empty()
-                && (node.summary().unit_description != UnitDescription::Missing
-                    || node.summary().unit_kind.tag().is_some())
-        });
         let annotated = annotated_columns(width, timeout);
         match annotated.annotations {
             AnnotationColumns::Shown { description_width }
-                if has_annotated_rows && description_width >= ANNOTATION_COLUMN_WIDTH =>
+                if description_width >= ANNOTATION_COLUMN_WIDTH =>
             {
                 annotated
             }
@@ -497,7 +600,16 @@ impl Columns {
 
 impl Widget for UnitTree<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let [_, row_area] = area.layout(&Layout::vertical([Length(TEXT_ROW_HEIGHT), Fill(1)]));
+        let layout = TreeLayout {
+            columns: self.columns(area.width),
+            connectors: TreeConnectors::from(self.glyphs.tree),
+        };
+        let [_, running_phase_area] = area.layout(&Layout::vertical([
+            Length(self.rows_above_running_phase()),
+            Fill(1),
+        ]));
+        let [running_phase_row, row_area] =
+            running_phase_area.layout(&Layout::vertical([Length(TEXT_ROW_HEIGHT), Fill(1)]));
         let [rows_above_overflow, _] =
             row_area.layout(&Layout::vertical([Fill(1), Length(TEXT_ROW_HEIGHT)]));
         let node_count = BootTreeNode::depth_first(self.tree_nodes).count();
@@ -513,26 +625,23 @@ impl Widget for UnitTree<'_> {
                     .fg(self.colors.overflow),
             ])
         });
-        let layout = TreeLayout {
-            columns: self.columns(area.width),
-            connectors: TreeConnectors::from(self.glyphs.tree),
-        };
-        let table = Table::new(
-            self.table_rows(self.tree_nodes, UNITS_TRUNK, &layout)
-                .into_iter()
-                .take(shown),
-            layout.columns.constraints.clone(),
-        )
-        .column_spacing(COLUMN_GAP_WIDTH)
-        .header(self.header(&layout.columns));
-        match overflow {
-            Some(overflow_row) => table.footer(overflow_row),
-            None => table,
-        }
-        .render(area, buf);
+        let rows = self
+            .earlier_phases
+            .iter()
+            .flat_map(|earlier| self.earlier_phase_rows(earlier, &layout))
+            .chain(once(self.header(&layout.columns)))
+            .chain(
+                self.table_rows(self.tree_nodes, UNITS_TRUNK, &layout)
+                    .into_iter()
+                    .take(shown),
+            )
+            .chain(overflow);
+        Table::new(rows, layout.columns.constraints.clone())
+            .column_spacing(COLUMN_GAP_WIDTH)
+            .header(self.column_names.clone())
+            .render(area, buf);
         if self.phase_placement(&layout.columns) == PhasePlacement::OverTheTable {
-            let [phase_row, _] = area.layout(&Layout::vertical([Length(TEXT_ROW_HEIGHT), Fill(1)]));
-            self.phase.label.render(phase_row, buf);
+            self.phase.label.render(running_phase_row, buf);
         }
     }
 }

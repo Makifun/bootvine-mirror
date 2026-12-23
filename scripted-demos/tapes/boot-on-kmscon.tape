@@ -17,6 +17,6 @@ Type "clear && boot-on-kmscon"
 Enter
 Show
 
-Wait+Screen@60s /0 running.*0 waiting/
+Wait+Screen@60s /(?s)─ Stage 2 .*0 running.*0 waiting/
 Sleep 2s
 Hide

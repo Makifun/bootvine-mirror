@@ -57,6 +57,56 @@ pub enum BootTreeNode {
     },
 }
 
+#[derive(Clone, Debug)]
+pub struct FinishedPhaseTree {
+    pub phase: Phase,
+    pub tree_nodes: Vec<BootTreeNode>,
+}
+
+impl BootTreeNode {
+    pub(crate) fn settled_nodes(self) -> Vec<Self> {
+        match self {
+            Self::RootTarget {
+                target,
+                target_progress: RootTargetProgress::Reached,
+                child_nodes,
+            } => vec![Self::RootTarget {
+                target,
+                target_progress: RootTargetProgress::Reached,
+                child_nodes: settled_forest(child_nodes),
+            }],
+            Self::Unit {
+                unit,
+                unit_status: unit_status @ (UnitStatus::Finished { .. } | UnitStatus::Failed(_)),
+                folded_chain,
+                child_nodes,
+            } => vec![Self::Unit {
+                unit,
+                unit_status,
+                folded_chain,
+                child_nodes: settled_forest(child_nodes),
+            }],
+            Self::RootTarget {
+                target_progress: RootTargetProgress::Current,
+                child_nodes,
+                ..
+            }
+            | Self::Unit {
+                unit_status: UnitStatus::Waiting | UnitStatus::Running { .. } | UnitStatus::NoJob,
+                child_nodes,
+                ..
+            } => settled_forest(child_nodes),
+        }
+    }
+}
+
+fn settled_forest(forest: Vec<BootTreeNode>) -> Vec<BootTreeNode> {
+    forest
+        .into_iter()
+        .flat_map(BootTreeNode::settled_nodes)
+        .collect()
+}
+
 impl From<&UnitFacts> for UnitSummary {
     fn from(facts: &UnitFacts) -> Self {
         Self {
@@ -144,6 +194,22 @@ fn nesting_graph<'units>(acyclic_graph: &WaitingGraph<'units>) -> NestingGraph<'
 impl BootTracker {
     #[must_use]
     pub fn waiting_forest(&self, finished_since: Duration) -> Vec<BootTreeNode> {
+        self.forest(finished_since, FinishedLeafRoots::Dropped)
+    }
+
+    pub(crate) fn settled_forest(&self, finished_since: Duration) -> Vec<BootTreeNode> {
+        settled_forest(self.forest(finished_since, FinishedLeafRoots::Kept))
+    }
+
+    fn forest(
+        &self,
+        finished_since: Duration,
+        finished_leaf_roots: FinishedLeafRoots,
+    ) -> Vec<BootTreeNode> {
+        let drawn = |node: BootTreeNode| match finished_leaf_roots {
+            FinishedLeafRoots::Dropped => drawn_root(node),
+            FinishedLeafRoots::Kept => Some(node),
+        };
         let nesting = nesting_graph(&without_cycles(self.waiting_graph(finished_since)));
         let root_target: Vec<&str> = self
             .root
@@ -171,12 +237,12 @@ impl BootTracker {
             depth_first_children(&nesting, root_target.iter().chain(&unwaited_units).copied());
         root_target
             .iter()
-            .filter_map(|root| drawn_root(self.tree_node(root, &children_of)))
+            .filter_map(|root| drawn(self.tree_node(root, &children_of)))
             .map(marked_root_target)
             .chain(
                 unwaited_units
                     .iter()
-                    .filter_map(|unit| drawn_root(self.tree_node(unit, &children_of))),
+                    .filter_map(|unit| drawn(self.tree_node(unit, &children_of))),
             )
             .collect()
     }
@@ -208,6 +274,12 @@ fn depth_first_children<'units>(
         }
     });
     children_of
+}
+
+#[derive(Clone, Copy)]
+enum FinishedLeafRoots {
+    Dropped,
+    Kept,
 }
 
 fn drawn_root(node: BootTreeNode) -> Option<BootTreeNode> {
