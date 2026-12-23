@@ -18,6 +18,7 @@ pub enum WatchEnding {
     BootCompleted,
     ViewerLeft,
     ShellTookOver,
+    ViewerFollows,
 }
 
 #[derive(Debug)]
@@ -34,15 +35,17 @@ pub enum HandoverMessage {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShellStart {
-    Starting,
-    NotStarting,
+pub enum ConsoleSuccessor {
+    Shell,
+    FollowingViewer,
+    EarlierTerminal,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StatusRelease {
     AtShutdown,
     Immediately,
+    ByFollowingViewer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

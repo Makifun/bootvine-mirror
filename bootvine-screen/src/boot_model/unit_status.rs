@@ -35,7 +35,7 @@ impl UnitRecord {
     pub(super) fn transition_started(&self, kind: JobType) -> TransitionTime {
         match kind {
             JobType::Stop => self.activity.active_exit,
-            JobType::Start | JobType::Unknown => self.activity.inactive_exit,
+            JobType::Start | JobType::Restart | JobType::Unknown => self.activity.inactive_exit,
         }
     }
 
@@ -47,7 +47,7 @@ impl UnitRecord {
         let timeouts = self.facts.timeouts;
         let transition_limit = match job.job_type {
             JobType::Stop => timeouts.stop,
-            JobType::Start | JobType::Unknown => timeouts.start,
+            JobType::Start | JobType::Restart | JobType::Unknown => timeouts.start,
         };
         UnitStatus::Running {
             queued_at: job.queued_at,

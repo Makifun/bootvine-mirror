@@ -183,7 +183,21 @@ boot.initrd.kernelModules = [ "nvidia" "nvidia_modeset" "nvidia_drm" ];
 
 bootvine's kmscon unit is ordered after `systemd-modules-load.service`, which
 loads these, so kmscon starts on the card's display. The tree appears later
-by the time the driver takes to load, about a second for NVIDIA.
+by the time the driver takes to load, a few seconds for NVIDIA. To show the
+tree on the virtual terminal during that time, in the default look:
+
+```nix
+services.bootvine.initrd.kmscon.virtualTerminalUntilReady = true;
+```
+
+`bootvine-virtual-terminal.service` then runs bootvine on the virtual
+terminal from the start of the initrd, and the kmscon unit stops it once the
+driver is loaded. Its last frame stays in front until kmscon draws. The
+monitor may still go black for a moment when the driver sets its mode.
+
+Until bootvine starts, an error the driver logs brings up the kernel console
+as a black screen. Lower the console log level to keep the boot loader's
+screen instead, with `boot.consoleLogLevel = 3;` on NixOS.
 
 The driver and its firmware make every initrd larger, for NVIDIA by about
 70 MB. Each kernel and initrd is copied to the boot partition, so fewer
@@ -213,8 +227,9 @@ look, and stays there through the switch to the real root. In stage 2,
 - the initrd part of the boot in the default look;
 - the initrd stage and its timings, which leave the screen at the takeover,
   since the viewer inside kmscon starts anew;
-- about a second between the two viewers, during which the terminal that was
-  in front before shows.
+- a moment of black between the two viewers: the last frame of the first
+  stays in front until kmscon has the display, which is black until the
+  second has drawn.
 
 kmscon, its libraries and the font stay out of the initrd too, which makes it
 smaller than with kmscon everywhere.

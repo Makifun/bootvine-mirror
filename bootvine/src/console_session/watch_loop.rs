@@ -101,6 +101,10 @@ async fn watch_on_console<Manager: ServiceManager>(
         &mut terminal,
     )
     .await;
+    if let (Ok(()), Handover::Ended(WatchEnding::ViewerFollows)) = (&outcome, &model.handover_state)
+    {
+        return Ok(StatusRelease::ByFollowingViewer);
+    }
     let restored = ratatui::try_restore();
     match outcome {
         Err(cause) => {
@@ -119,6 +123,7 @@ async fn watch_on_console<Manager: ServiceManager>(
         Handover::Ended(WatchEnding::ViewerLeft | WatchEnding::ShellTookOver) => {
             Ok(StatusRelease::Immediately)
         }
+        Handover::Ended(WatchEnding::ViewerFollows) => Ok(StatusRelease::ByFollowingViewer),
         Handover::Watching | Handover::HandingOver { .. } | Handover::SettlingForShell { .. } => {
             unreachable!("the screen loop returns only once the watch has ended")
         }

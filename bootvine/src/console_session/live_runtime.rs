@@ -105,7 +105,7 @@ impl From<&HeldTerminal> for Foreground {
     fn from(held_terminal: &HeldTerminal) -> Self {
         match held_terminal {
             HeldTerminal::Holding(_) => Self::Switching,
-            HeldTerminal::Hosted => Self::Holding,
+            HeldTerminal::Hosted(_) => Self::Holding,
             HeldTerminal::StayingBehind => Self::StayingBehind,
         }
     }
@@ -116,7 +116,7 @@ enum ManagerRequest {
         file: PathBuf,
         answer: PasswordAnswer,
     },
-    ShellStart,
+    ConsoleSuccessor,
     DisplayManager,
 }
 
@@ -137,8 +137,8 @@ async fn ask_manager<Manager: ServiceManager>(
                 }
             }
         }
-        ManagerRequest::ShellStart => {
-            Message::ShellQueryAnswered(service_manager.shell_start().await?)
+        ManagerRequest::ConsoleSuccessor => {
+            Message::ConsoleSuccessorAnswered(service_manager.console_successor().await?)
         }
         ManagerRequest::DisplayManager => {
             Message::DisplayManagerAnswered(service_manager.display_manager().await?)
@@ -234,7 +234,9 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
                 self.held_terminal = HeldTerminal::take(self.stdin_terminal);
                 Performed::Now(vec![Message::Console(ConsoleMessage::ForegroundTaken(
                     match self.held_terminal {
-                        HeldTerminal::Holding(_) | HeldTerminal::Hosted => ForegroundOutcome::Taken,
+                        HeldTerminal::Holding(_) | HeldTerminal::Hosted(_) => {
+                            ForegroundOutcome::Taken
+                        }
                         HeldTerminal::StayingBehind => ForegroundOutcome::Refused,
                     },
                 ))])
@@ -243,7 +245,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
                 HeldTerminal::Holding(held) => vec![Message::Console(
                     ConsoleMessage::OwnTerminalPlaced(held.insist()),
                 )],
-                HeldTerminal::Hosted | HeldTerminal::StayingBehind => Vec::new(),
+                HeldTerminal::Hosted(_) | HeldTerminal::StayingBehind => Vec::new(),
             }),
             Command::QuietKernel => {
                 self.kernel.keep_quiet();
@@ -252,7 +254,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
             Command::InspectConsole => {
                 match &self.held_terminal {
                     HeldTerminal::Holding(_) => keep_raw_mode(),
-                    HeldTerminal::Hosted | HeldTerminal::StayingBehind => {}
+                    HeldTerminal::Hosted(_) | HeldTerminal::StayingBehind => {}
                 }
                 Performed::Now(vec![Message::Console(ConsoleMessage::Inspected {
                     kernel: self.kernel.level(),
@@ -264,6 +266,12 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
                 self.held_terminal.stay_switched();
                 Performed::Now(Vec::new())
             }
+            Command::LeaveFrameToFollowingViewer => {
+                self.held_terminal
+                    .leave_to_following_viewer()
+                    .expect("the directory for bootvine's console records is writable");
+                Performed::Now(Vec::new())
+            }
             Command::StepAside => {
                 self.held_terminal = HeldTerminal::StayingBehind;
                 Performed::Now(Vec::new())
@@ -271,7 +279,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
             Command::SendAnswer { file, answer } => {
                 Performed::Later(ask(ManagerRequest::AnswerPassword { file, answer }))
             }
-            Command::AskShellStarting => Performed::Later(ask(ManagerRequest::ShellStart)),
+            Command::AskConsoleSuccessor => Performed::Later(ask(ManagerRequest::ConsoleSuccessor)),
             Command::AskDisplayManagerState => {
                 Performed::Later(ask(ManagerRequest::DisplayManager))
             }

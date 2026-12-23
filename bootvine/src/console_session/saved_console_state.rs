@@ -15,7 +15,9 @@ use rustix::{fs::OFlags, io::Errno, stdio::stdin};
 use tokio::runtime::{Builder, Runtime};
 
 use crate::console_session::{
-    console_takeover::{KERNEL_PRINTK, StdinTerminal, VIRTUAL_TERMINAL_PREFIX, console_level},
+    console_takeover::{
+        HostedReturn, KERNEL_PRINTK, StdinTerminal, VIRTUAL_TERMINAL_PREFIX, console_level,
+    },
     resume_console::{BOOTVINE_TERMINAL_NUMBER, RESUME_CONSOLE_DIRECTORY},
     stream_sources::foreground_terminal_switches,
     virtual_console_ioctls::{activate_virtual_console, active_virtual_console},
@@ -140,6 +142,9 @@ pub fn restore_console_state<Manager: ServiceManager>(
     service_manager: &Manager,
     status_output_restore: StatusOutputRestore,
 ) -> Result<(), Manager::ManagerError> {
+    if env::var(SERVICE_RESULT_VARIABLE).as_deref() != Ok(CLEAN_SERVICE_RESULT) {
+        drop(HostedReturn::recorded().map_err(ConsoleSessionError::from)?);
+    }
     match restore_kernel_console_level(status_output_restore)? {
         StatusOutputStep::Restore => {
             console_runtime()?.block_on(service_manager.restore_status_output())

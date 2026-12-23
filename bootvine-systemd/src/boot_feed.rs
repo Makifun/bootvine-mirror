@@ -389,8 +389,9 @@ impl BootTracker {
             return Ok(SHUTDOWN_ROOTS
                 .into_iter()
                 .find(|root| {
-                    jobs.iter()
-                        .any(|job| job.unit == *root && job.kind == JobType::Start)
+                    jobs.iter().any(|job| {
+                        job.unit == *root && matches!(job.kind, JobType::Start | JobType::Restart)
+                    })
                 })
                 .unwrap_or(SHUTDOWN_FALLBACK_ROOT)
                 .to_owned());
@@ -433,7 +434,7 @@ impl BootTracker {
             .list_jobs()
             .await?
             .into_iter()
-            .filter(|job| shutting_down || job.kind == JobType::Start)
+            .filter(|job| shutting_down || matches!(job.kind, JobType::Start | JobType::Restart))
             .collect();
         self.arm_root_switch(jobs.iter().map(|job| job.unit.as_str()))?;
         let requested_root = self.requested_root(connection, &jobs).await?;

@@ -330,6 +330,25 @@ below the summary, so the shell starts underneath it and the reason for the
 failure stays on screen. Any other stop switches back to the earlier terminal
 as before.
 
+### A viewer that follows
+
+When it is stopped and `bootvine.service` has a start or restart job queued,
+another viewer follows it. That happens when
+[kmscon takes over in stage 2](kmscon.md#or-start-kmscon-in-stage-2), where
+`bootvine.service` is restarted, and when
+`bootvine-virtual-terminal.service` covers the time until
+[the graphics driver is loaded](kmscon.md#load-the-graphics-driver-in-the-initrd),
+where the kmscon unit stops it in `ExecStartPre`. bootvine then leaves its
+last frame on `tty12` in front and stays in the terminal's alternate screen,
+so nothing shows in between. It records the terminal that was in front before
+it in `/run/bootvine/earlier-terminal`. The viewer that starts inside kmscon
+reads that record and switches back to that terminal at its hand-over, since
+kmscon itself found `tty12` in front and would stay there. If the following
+unit fails or its `ExecCondition` skips it, `ExecStopPost=bootvine
+restore-console-state` switches back instead. The NixOS module turns
+`TTYReset` off for these units, because systemd's reset leaves the alternate
+screen and would blank the frame.
+
 ## The console
 
 While it runs, bootvine:
@@ -452,8 +471,8 @@ such as the boot feed and the keys, into two streams: one whose items can fail
 and one whose items cannot. The live runtime does it with syscalls and the bus;
 the scripted demos have their own runtime that plays a script through the same
 messages. An error in a stream ends the loop, which returns it.
-A command's result comes back as a message, such as `AskShellStarting`
-answered by `ShellQueryAnswered`.
+A command's result comes back as a message, such as `AskConsoleSuccessor`
+answered by `ConsoleSuccessorAnswered`.
 
 ### Five crates
 

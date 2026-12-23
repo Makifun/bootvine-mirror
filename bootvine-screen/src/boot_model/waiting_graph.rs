@@ -80,7 +80,7 @@ impl BootTracker {
     ) -> impl Iterator<Item = &'units str> {
         let started_after = match waiter.progress.job_type() {
             JobType::Stop => [].as_slice(),
-            JobType::Start | JobType::Unknown => waiter.facts.after.as_slice(),
+            JobType::Start | JobType::Restart | JobType::Unknown => waiter.facts.after.as_slice(),
         };
         let stopped_before = waiter.facts.before.iter().filter(|dependency| {
             self.units

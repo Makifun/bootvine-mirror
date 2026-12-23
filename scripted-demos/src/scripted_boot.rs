@@ -218,7 +218,7 @@ impl ScriptedJob {
         Activity {
             state: match self.step.direction {
                 JobType::Stop => ActiveState::Active,
-                JobType::Start | JobType::Unknown => ActiveState::Unknown,
+                JobType::Start | JobType::Restart | JobType::Unknown => ActiveState::Unknown,
             },
             ..Activity::default()
         }
@@ -231,7 +231,7 @@ impl ScriptedJob {
                 active_exit: TransitionTime::At(now),
                 ..Activity::default()
             },
-            JobType::Start | JobType::Unknown => Activity {
+            JobType::Start | JobType::Restart | JobType::Unknown => Activity {
                 state: ActiveState::Activating,
                 inactive_exit: TransitionTime::At(now),
                 ..Activity::default()
@@ -244,11 +244,13 @@ impl ScriptedJob {
             state: match (self.step.ending, self.step.direction) {
                 (StepEnding::Fails(_), _) => ActiveState::Failed,
                 (StepEnding::Succeeds, JobType::Stop) => ActiveState::Inactive,
-                (StepEnding::Succeeds, JobType::Start | JobType::Unknown) => ActiveState::Active,
+                (StepEnding::Succeeds, JobType::Start | JobType::Restart | JobType::Unknown) => {
+                    ActiveState::Active
+                }
             },
             active_enter: match self.step.direction {
                 JobType::Stop => TransitionTime::Unreported,
-                JobType::Start | JobType::Unknown => TransitionTime::At(now),
+                JobType::Start | JobType::Restart | JobType::Unknown => TransitionTime::At(now),
             },
             ..Activity::default()
         }
@@ -570,9 +572,10 @@ fn perform_demo_command(
         | Command::ActivateOwnTerminal
         | Command::QuietKernel
         | Command::InspectConsole
-        | Command::AskShellStarting
+        | Command::AskConsoleSuccessor
         | Command::AskDisplayManagerState
         | Command::StayInFront
+        | Command::LeaveFrameToFollowingViewer
         | Command::StepAside => Vec::new(),
     })
 }

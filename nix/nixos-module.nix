@@ -229,6 +229,11 @@ let
         ExecStopPost = "-${systemctl} --no-block start systemd-ask-password-console.path";
       };
     };
+  shellAndShutdownUnits = [
+    "shutdown.target"
+    "emergency.service"
+    "rescue.service"
+  ];
   stageTwoSystemctl = lib.getExe' config.systemd.package "systemctl";
   initrdSystemctl = lib.getExe' config.boot.initrd.systemd.package "systemctl";
 in
@@ -302,6 +307,19 @@ in
       '';
     };
 
+    initrd.kmscon.virtualTerminalUntilReady = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = ''
+        Whether bootvine draws on the virtual terminal in the initrd until
+        {file}`systemd-modules-load.service` has finished, and only then
+        starts inside kmscon. Turn this on when the initrd loads a graphics
+        driver that takes seconds, so the screen shows the tree meanwhile.
+        Without such a driver kmscon starts at once and this only adds a
+        flicker.
+      '';
+    };
+
     kmscon.configFormat = lib.mkOption {
       type = lib.types.enum [
         "conf"
@@ -361,7 +379,10 @@ in
             "services.bootvine.kmscon.configFormat = \"toml\" has no kmscon.toml setting for services.kmscon.config keys ${lib.concatStringsSep ", " kmsconUnmappedSettings}; bootvine's kmscon ignores them.";
 
         systemd.services = {
-          bootvine = kmsconBootService stageTwoSystemctl;
+          bootvine = lib.mkMerge [
+            (kmsconBootService stageTwoSystemctl)
+            (lib.mkIf (!initrdKmsconCfg.enable) { serviceConfig.TTYReset = false; })
+          ];
           bootvine-shutdown = kmsconService [ "--shutdown" ];
           bootvine-kmscon-takeover = lib.mkIf (config.boot.initrd.enable && !initrdKmsconCfg.enable) {
             description = "Restart bootvine inside kmscon";
@@ -399,6 +420,45 @@ in
             initrdSystemctl
           ];
           services.bootvine = kmsconBootService initrdSystemctl;
+        };
+      })
+      (lib.mkIf initrdKmsconCfg.virtualTerminalUntilReady {
+        assertions = [
+          {
+            assertion = initrdKmsconCfg.enable;
+            message = "services.bootvine.initrd.kmscon.virtualTerminalUntilReady needs services.bootvine.initrd.kmscon.enable.";
+          }
+        ];
+
+        boot.initrd.systemd.services = {
+          bootvine.serviceConfig = {
+            TTYReset = false;
+            ExecStartPre = lib.mkForce [
+              ""
+              "-${initrdSystemctl} stop bootvine-virtual-terminal.service"
+              "${lib.getExe cfg.package} save-console-state"
+              "-${initrdSystemctl} --no-block stop systemd-ask-password-console.path systemd-ask-password-console.service"
+            ];
+          };
+          bootvine-virtual-terminal = {
+            description = "Live dependency tree of boot jobs until kmscon starts";
+            wantedBy = [ "sysinit.target" ];
+            before = shellAndShutdownUnits;
+            conflicts = shellAndShutdownUnits;
+            unitConfig.DefaultDependencies = false;
+            serviceConfig = {
+              ExecCondition = "${lib.getExe cfg.package} boot-in-progress";
+              ExecStartPre = "${lib.getExe cfg.package} save-console-state";
+              ExecStart = lib.getExe cfg.package;
+              ExecStopPost = "${lib.getExe cfg.package} restore-console-state --status-output unless-clean-exit";
+              StandardInput = "tty";
+              StandardOutput = "tty";
+              StandardError = "journal";
+              TTYPath = "/dev/tty12";
+              TTYReset = false;
+              TTYVTDisallocate = false;
+            };
+          };
         };
       })
     ]

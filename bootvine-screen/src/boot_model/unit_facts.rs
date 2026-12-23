@@ -128,6 +128,7 @@ pub enum JobType {
     Stop,
     Unknown,
     Start,
+    Restart,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -216,6 +217,7 @@ impl From<&str> for JobType {
     fn from(type_name: &str) -> Self {
         match type_name {
             "stop" => Self::Stop,
+            "restart" => Self::Restart,
             _ => Self::Start,
         }
     }

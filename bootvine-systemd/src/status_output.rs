@@ -64,6 +64,7 @@ pub(crate) async fn restore_status_after_watch<Failure: From<LinkError>>(
         Ok(StatusRelease::AtShutdown) => termination_or_boot_finish(&mut terminated)
             .await
             .map_err(LinkError::from)?,
+        Ok(StatusRelease::ByFollowingViewer) => {}
         Err(watch_error) => {
             async {
                 termination_or_boot_finish(&mut terminated).await?;

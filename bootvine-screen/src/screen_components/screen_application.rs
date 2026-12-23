@@ -12,7 +12,7 @@ use crate::{
             ConsoleClaim, ConsoleMessage, Foreground, ForegroundMove, Lending, OwnConsole,
             OwnTerminalPlacement, OwnTerminalSwitch, Refresh, TerminalSwitch,
         },
-        handover::{DisplayManager, Handover, HandoverMessage, ShellStart, WatchEnding},
+        handover::{ConsoleSuccessor, DisplayManager, Handover, HandoverMessage, WatchEnding},
         passphrase_input::KeyPress,
         password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
         prompt::{Prompt, PromptAction, PromptMessage},
@@ -38,7 +38,7 @@ pub enum Message {
     PasswordRequestsListed(Vec<PasswordRequest>),
     TerminalActivated(u16),
     OriginRead(BootOrigin),
-    ShellQueryAnswered(ShellStart),
+    ConsoleSuccessorAnswered(ConsoleSuccessor),
     DisplayManagerAnswered(DisplayManager),
     Terminated,
     Prompt(PromptMessage),
@@ -57,9 +57,10 @@ pub enum Command {
         file: PathBuf,
         answer: PasswordAnswer,
     },
-    AskShellStarting,
+    AskConsoleSuccessor,
     AskDisplayManagerState,
     StayInFront,
+    LeaveFrameToFollowingViewer,
     StepAside,
 }
 
@@ -105,12 +106,17 @@ impl Component for BootWatch {
                 self.boot_origin = origin;
                 Vec::new()
             }
-            Message::ShellQueryAnswered(ShellStart::Starting) => {
+            Message::ConsoleSuccessorAnswered(ConsoleSuccessor::Shell) => {
                 info!("a shell is starting, leaving the failures above it");
                 self.handover_state.settle_for_shell(now);
                 self.finish_when_settled()
             }
-            Message::ShellQueryAnswered(ShellStart::NotStarting) => {
+            Message::ConsoleSuccessorAnswered(ConsoleSuccessor::FollowingViewer) => {
+                info!("another viewer follows, leaving the last frame in front");
+                self.handover_state = Handover::Ended(WatchEnding::ViewerFollows);
+                vec![Command::LeaveFrameToFollowingViewer]
+            }
+            Message::ConsoleSuccessorAnswered(ConsoleSuccessor::EarlierTerminal) => {
                 self.handover_state = Handover::Ended(WatchEnding::ViewerLeft);
                 Vec::new()
             }
@@ -306,7 +312,7 @@ impl BootWatch {
                 Handover::Watching | Handover::HandingOver { .. }
             )
         {
-            return vec![Command::AskShellStarting];
+            return vec![Command::AskConsoleSuccessor];
         }
         self.handover_state = Handover::Ended(WatchEnding::ViewerLeft);
         Vec::new()

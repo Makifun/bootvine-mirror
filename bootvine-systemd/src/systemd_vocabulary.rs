@@ -2,6 +2,7 @@ use bootvine_screen::boot_model::ManagerVocabulary;
 
 pub(crate) const HANDOFF_UNIT: &str = "display-manager.service";
 pub(crate) const SHELL_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
+pub(crate) const VIEWER_UNIT: &str = "bootvine.service";
 const HOST_MILESTONES: [&str; 4] = [
     "sysinit.target",
     "basic.target",

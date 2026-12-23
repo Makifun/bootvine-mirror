@@ -10,7 +10,7 @@ use bootvine_screen::{
         Scope,
     },
     screen_components::{
-        handover::{DisplayManager, ShellStart, StatusRelease},
+        handover::{ConsoleSuccessor, DisplayManager, StatusRelease},
         password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
     },
 };
@@ -169,8 +169,8 @@ impl ServiceManager for OpenrcLink {
         ready(Err(io::ErrorKind::Unsupported.into()))
     }
 
-    fn shell_start(&self) -> impl Future<Output = Result<ShellStart, OpenrcError>> {
-        ready(Ok(ShellStart::NotStarting))
+    fn console_successor(&self) -> impl Future<Output = Result<ConsoleSuccessor, OpenrcError>> {
+        ready(Ok(ConsoleSuccessor::EarlierTerminal))
     }
 
     fn display_manager(&self) -> impl Future<Output = Result<DisplayManager, OpenrcError>> {

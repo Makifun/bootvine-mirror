@@ -152,7 +152,9 @@ impl BootTracker {
                 self.jobs.insert(id, unit.to_owned());
             }
         }
-        if kind == JobType::Start && self.root == Root::Awaiting(unit.to_owned()) {
+        if matches!(kind, JobType::Start | JobType::Restart)
+            && self.root == Root::Awaiting(unit.to_owned())
+        {
             self.root = Root::Queued(unit.to_owned());
         }
     }

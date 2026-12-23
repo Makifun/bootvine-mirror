@@ -10,7 +10,7 @@ use bootvine_screen::{
         RootRequest, RunRequest, Scope,
     },
     screen_components::{
-        handover::{DisplayManager, ShellStart, StatusRelease},
+        handover::{ConsoleSuccessor, DisplayManager, StatusRelease},
         password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
     },
 };
@@ -28,7 +28,7 @@ use crate::{
     switch_root::INITRD_RELEASE,
     systemd_bus::{BusConnection, StatusOutput, UnitLookup},
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
-    systemd_vocabulary::{HANDOFF_UNIT, SHELL_UNITS, systemd_vocabulary},
+    systemd_vocabulary::{HANDOFF_UNIT, SHELL_UNITS, VIEWER_UNIT, systemd_vocabulary},
 };
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -41,18 +41,24 @@ async fn queried_boot_progress() -> Result<BootProgress, LinkFailure> {
         .await
 }
 
-async fn queried_shell_start() -> Result<ShellStart, LinkFailure> {
+async fn queried_console_successor() -> Result<ConsoleSuccessor, LinkFailure> {
     let jobs = BusConnection::open(Scope::System)
         .await?
         .list_jobs()
         .await?;
-    let starting = jobs
-        .iter()
-        .any(|job| job.kind == JobType::Start && SHELL_UNITS.contains(&job.unit.as_str()));
-    Ok(if starting {
-        ShellStart::Starting
+    let shell_starting = jobs.iter().any(|job| {
+        matches!(job.kind, JobType::Start | JobType::Restart)
+            && SHELL_UNITS.contains(&job.unit.as_str())
+    });
+    let viewer_starting = jobs.iter().any(|job| {
+        matches!(job.kind, JobType::Start | JobType::Restart) && job.unit == VIEWER_UNIT
+    });
+    Ok(if shell_starting {
+        ConsoleSuccessor::Shell
+    } else if viewer_starting {
+        ConsoleSuccessor::FollowingViewer
     } else {
-        ShellStart::NotStarting
+        ConsoleSuccessor::EarlierTerminal
     })
 }
 
@@ -173,8 +179,8 @@ impl ServiceManager for SystemdLink {
         ready(send_answer(&answer))
     }
 
-    async fn shell_start(&self) -> Result<ShellStart, LinkError> {
-        Ok(queried_shell_start().await?)
+    async fn console_successor(&self) -> Result<ConsoleSuccessor, LinkError> {
+        Ok(queried_console_successor().await?)
     }
 
     async fn display_manager(&self) -> Result<DisplayManager, LinkError> {

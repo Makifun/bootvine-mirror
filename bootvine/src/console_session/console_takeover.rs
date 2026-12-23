@@ -1,4 +1,13 @@
-use std::{collections::HashSet, fs, io, mem, os::fd::BorrowedFd, rc::Rc};
+use std::{
+    collections::HashSet,
+    fs::{self, File, OpenOptions},
+    io, mem,
+    os::{
+        fd::{AsFd, BorrowedFd},
+        unix::fs::OpenOptionsExt,
+    },
+    rc::Rc,
+};
 
 use bootvine_screen::{
     boot_view::console_palette::{ConsoleLook, ConsolePalette},
@@ -6,17 +15,22 @@ use bootvine_screen::{
     screen_glyphs::Glyphs,
 };
 use rustix::{
+    fs::OFlags,
     io::Errno,
     stdio::stdin,
     termios::{LocalModes, OptionalActions, tcgetattr, tcsetattr, ttyname},
 };
 use tracing::{info, warn};
 
-use crate::console_session::virtual_console_ioctls::{
-    activate_virtual_console, active_virtual_console, console_unicode_pairs,
+use crate::console_session::{
+    resume_console::BOOTVINE_TERMINAL_NUMBER,
+    virtual_console_ioctls::{
+        activate_virtual_console, active_virtual_console, console_unicode_pairs,
+    },
 };
 
 pub(super) const VIRTUAL_TERMINAL_PREFIX: &str = "/dev/tty";
+const EARLIER_TERMINAL_RECORD: &str = "/run/bootvine/earlier-terminal";
 pub(crate) const KERNEL_PRINTK: &str = "/proc/sys/kernel/printk";
 const ALERTS_ONLY: &str = "1";
 const HIGHEST_LOW_GLYPH: u16 = 255;
@@ -186,10 +200,51 @@ pub(super) struct ForegroundVt {
     previous: u16,
 }
 
+pub(super) struct EarlierTerminal {
+    own_terminal: File,
+    earlier: u16,
+}
+
+pub(super) enum HostedReturn {
+    LeftToHost,
+    ToEarlierTerminal(EarlierTerminal),
+}
+
 pub(super) enum HeldTerminal {
     Holding(ForegroundVt),
-    Hosted,
+    Hosted(HostedReturn),
     StayingBehind,
+}
+
+impl HostedReturn {
+    pub(super) fn recorded() -> io::Result<Self> {
+        let recorded = match fs::read_to_string(EARLIER_TERMINAL_RECORD) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::LeftToHost),
+            read => read?,
+        };
+        fs::remove_file(EARLIER_TERMINAL_RECORD)?;
+        Ok(Self::ToEarlierTerminal(EarlierTerminal {
+            own_terminal: OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(OFlags::NOCTTY.bits().cast_signed())
+                .open(format!(
+                    "{VIRTUAL_TERMINAL_PREFIX}{BOOTVINE_TERMINAL_NUMBER}"
+                ))?,
+            earlier: recorded
+                .trim()
+                .parse()
+                .expect("bootvine recorded the earlier virtual console as a number"),
+        }))
+    }
+}
+
+impl Drop for EarlierTerminal {
+    fn drop(&mut self) {
+        if let Err(error) = activate_virtual_console(self.own_terminal.as_fd(), self.earlier) {
+            warn!(error = %error, vt = self.earlier, "could not switch back to the earlier virtual console");
+        }
+    }
 }
 
 impl ForegroundVt {
@@ -216,6 +271,12 @@ impl ForegroundVt {
     fn stay_switched(self) {
         mem::forget(self);
     }
+
+    fn leave_to_following_viewer(self) -> io::Result<()> {
+        fs::write(EARLIER_TERMINAL_RECORD, self.previous.to_string())?;
+        self.stay_switched();
+        Ok(())
+    }
 }
 
 pub(super) fn keep_raw_mode() {
@@ -233,7 +294,12 @@ impl HeldTerminal {
     pub(super) fn take(terminal: StdinTerminal) -> Self {
         let own = match terminal {
             StdinTerminal::VirtualConsole(own) => own,
-            StdinTerminal::OtherTerminal => return Self::Hosted,
+            StdinTerminal::OtherTerminal => {
+                return Self::Hosted(
+                    HostedReturn::recorded()
+                        .expect("the record of the earlier virtual console is readable"),
+                );
+            }
             StdinTerminal::NotATerminal => return Self::StayingBehind,
         };
         match ForegroundVt::take(own) {
@@ -243,11 +309,23 @@ impl HeldTerminal {
     }
 
     pub(super) fn stay_switched(&mut self) {
-        if !matches!(self, Self::Holding(_)) {
-            return;
+        match mem::replace(self, Self::StayingBehind) {
+            Self::Holding(foreground) => foreground.stay_switched(),
+            Self::Hosted(HostedReturn::ToEarlierTerminal(earlier_terminal)) => {
+                mem::forget(earlier_terminal);
+                *self = Self::Hosted(HostedReturn::LeftToHost);
+            }
+            kept @ (Self::Hosted(HostedReturn::LeftToHost) | Self::StayingBehind) => *self = kept,
         }
-        if let Self::Holding(foreground) = mem::replace(self, Self::StayingBehind) {
-            foreground.stay_switched();
+    }
+
+    pub(super) fn leave_to_following_viewer(&mut self) -> io::Result<()> {
+        match mem::replace(self, Self::StayingBehind) {
+            Self::Holding(foreground) => foreground.leave_to_following_viewer(),
+            kept @ (Self::Hosted(_) | Self::StayingBehind) => {
+                *self = kept;
+                Ok(())
+            }
         }
     }
 }

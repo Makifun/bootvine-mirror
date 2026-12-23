@@ -12,7 +12,7 @@ use bootvine_screen::{
         Scope,
     },
     screen_components::{
-        handover::{DisplayManager, ShellStart, StatusRelease},
+        handover::{ConsoleSuccessor, DisplayManager, StatusRelease},
         password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
     },
 };
@@ -81,7 +81,9 @@ pub trait ServiceManager: Clone + 'static {
 
     fn answer_password(&self, answer: PasswordAnswer) -> impl Future<Output = io::Result<()>>;
 
-    fn shell_start(&self) -> impl Future<Output = Result<ShellStart, Self::ManagerError>>;
+    fn console_successor(
+        &self,
+    ) -> impl Future<Output = Result<ConsoleSuccessor, Self::ManagerError>>;
 
     fn display_manager(&self) -> impl Future<Output = Result<DisplayManager, Self::ManagerError>>;
 

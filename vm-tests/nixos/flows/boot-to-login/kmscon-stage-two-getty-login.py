@@ -10,7 +10,8 @@ release_unit("initrd-hardware-probe")
 machine.switch_root()
 
 retry(lambda _: main_process_name("bootvine") == "kmscon", timeout_seconds=60)
-retry(lambda _: bootvine_reaches_front(timeout_seconds=1), timeout_seconds=30)
+assert_bootvine_in_front()
+assert "leaving the last frame in front" in bootvine_journal(), "the restarted viewer gave the console away"
 assert_kmscon_loaded_font("JetBrainsMono NFM")
 assert_glyph_tier("NerdFont")
 machine.screenshot("kmscon-stage-2")
