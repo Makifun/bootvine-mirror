@@ -199,6 +199,14 @@ impl BootTracker {
             .map_or(self.origin, |finished_phase| finished_phase.reached_at)
     }
 
+    pub(crate) fn running_phase_units_since(&self) -> Duration {
+        if self.finished_units_in_closed_phases == 0 {
+            self.phase_started_at()
+        } else {
+            self.phase_started_at() + SMALLEST_TIME_STEP
+        }
+    }
+
     pub(crate) fn finish_phase(&mut self, at: Duration, next_phase: Phase) {
         let started_at = self.phase_started_at();
         let reached_at = at.max(started_at);
@@ -208,11 +216,7 @@ impl BootTracker {
             .values()
             .filter(|record| matches!(UnitStatus::from(*record), UnitStatus::Finished { .. }))
             .count();
-        let finished_in_this_phase_since = if self.finished_units_in_closed_phases == 0 {
-            started_at
-        } else {
-            started_at + SMALLEST_TIME_STEP
-        };
+        let finished_in_this_phase_since = self.running_phase_units_since();
         self.finished_phase_trees.push(FinishedPhaseTree {
             phase: self.phase,
             tree_nodes: self.settled_forest(finished_in_this_phase_since),

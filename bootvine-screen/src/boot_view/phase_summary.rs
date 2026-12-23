@@ -10,13 +10,13 @@ use ratatui_core::{
 use ratatui_widgets::table::{Row, Table};
 
 use super::{
-    ELAPSED, RUNNING_ELAPSED,
+    RUNNING_ELAPSED,
     screen_spacing::{COLUMN_GAP_WIDTH, TEXT_ROW_HEIGHT, text_width},
     unit_count,
     unit_tree::{Columns, TIMEOUT_HEADER, TreeConnectors, UnitLabels},
 };
 use crate::{
-    boot_model::{BootProgress, BootTracker, Root, RunEnding},
+    boot_model::{BootTracker, Phase, Root, RunEnding},
     screen_glyphs::Glyphs,
     screen_settings::color_scheme::PhaseColors,
 };
@@ -37,40 +37,11 @@ pub(crate) struct CurrentPhaseRow {
     pub elapsed: Line<'static>,
 }
 
-struct Conclusion<'a> {
-    finished: &'static str,
-    took: Duration,
-    handed_to: &'a str,
-}
-
 impl PhaseSummary<'_> {
     pub(crate) fn height(&self) -> u16 {
         u16::try_from(self.state.finished_phases.len())
             .expect("a boot passes fewer phases than a terminal has rows")
             + TEXT_ROW_HEIGHT
-    }
-
-    fn conclusion(&self) -> Option<Conclusion<'_>> {
-        if let RunEnding::ManagerExited { at } = self.state.run_ending {
-            return Some(Conclusion {
-                finished: "Shutdown",
-                took: at
-                    .checked_sub(self.state.origin)
-                    .expect("reported timestamps are kept at or after the origin"),
-                handed_to: &self.state.shutdown_successor,
-            });
-        }
-        (self.state.progress() == BootProgress::Finished).then(|| Conclusion {
-            finished: "Boot",
-            took: self
-                .now
-                .checked_sub(self.state.origin)
-                .expect("the screen clock never runs behind a reported timestamp"),
-            handed_to: self
-                .state
-                .started_display_manager()
-                .unwrap_or("the console"),
-        })
     }
 
     fn finished_phase_cells(&self) -> Vec<FinishedPhaseCells> {
@@ -119,43 +90,38 @@ impl PhaseSummary<'_> {
             .collect()
     }
 
-    fn concluded_phase(&self, conclusion: &Conclusion) -> Line<'static> {
-        Line::from(vec![
-            TreeConnectors::from(self.glyphs.tree)
-                .last_branch
-                .fg(self.colors.branches),
-            format!(
-                "{} {} finished in {}",
-                self.glyphs.phase_done_mark,
-                conclusion.finished,
-                ELAPSED.unsigned_duration_to_string(&conclusion.took)
-            )
-            .fg(self.colors.finished_time)
-            .bold(),
-            format!(
-                " {} handing over to {}",
-                self.glyphs.separator, conclusion.handed_to
-            )
-            .fg(self.colors.current),
-        ])
-    }
-
     pub(crate) fn current_phase(&self) -> CurrentPhaseRow {
-        if let Some(conclusion) = self.conclusion() {
-            return CurrentPhaseRow {
-                label: self.concluded_phase(&conclusion),
-                kind: Line::default(),
-                description: Span::default(),
-                elapsed: Line::default(),
-            };
-        }
         let started_at = self.state.phase_started_at();
+        let shown_until = match self.state.run_ending {
+            RunEnding::ManagerExited { at } => at.max(started_at),
+            RunEnding::Ongoing | RunEnding::BootFinished => self.now,
+        };
         let elapsed = RUNNING_ELAPSED.unsigned_duration_to_string(
-            &self
-                .now
+            &shown_until
                 .checked_sub(started_at)
                 .expect("the screen clock never runs behind a reported timestamp"),
         );
+        let description = match (self.state.phase, self.state.run_ending) {
+            (_, RunEnding::ManagerExited { .. }) => {
+                format!("Handing over to {}", self.state.shutdown_successor)
+            }
+            (Phase::ConsoleHandover, RunEnding::Ongoing | RunEnding::BootFinished) => format!(
+                "Handing the console to {}",
+                self.state
+                    .started_display_manager()
+                    .unwrap_or("the login prompt")
+            ),
+            (
+                Phase::InitrdModuleLoading
+                | Phase::InitrdStartup
+                | Phase::RealRootSwitch
+                | Phase::StageTwoModuleLoading
+                | Phase::StageTwoStartup
+                | Phase::SystemShutdown
+                | Phase::UserSessionStartup,
+                RunEnding::Ongoing | RunEnding::BootFinished,
+            ) => self.state.phase.description().to_owned(),
+        };
         CurrentPhaseRow {
             label: Line::from(vec![
                 TreeConnectors::from(self.glyphs.tree)
@@ -173,7 +139,7 @@ impl PhaseSummary<'_> {
                 self.glyphs.icons.phase_icon(self.state.phase)
             ))
             .fg(self.colors.description),
-            description: self.state.phase.description().fg(self.colors.description),
+            description: description.fg(self.colors.description),
             elapsed: Line::from(elapsed).fg(self.colors.current).right_aligned(),
         }
     }

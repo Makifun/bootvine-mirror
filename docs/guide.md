@@ -32,17 +32,25 @@ From top to bottom:
    (otherwise the `PRETTY_NAME` from `os-release`), and the kernel. Once the
    boot has left the initrd, the total time since the kernel started sits on the
    right.
-2. **The phases**: a row for each finished [phase](architecture.md#phases),
-   such as `Initrd: systemd-modules-load`, `Initrd` and `Root switch`, with how long it
-   took, how many units finished in it, how many of them failed and what
-   happens in it. The phase still running is the last line, ending in
-   `Running`.
-3. **The tree** of units with a pending job. Each unit is nested under the unit
-   waiting on it, below the target the boot is heading for, such as
-   `graphical.target`:
+2. **The phases**: a row for each [phase](architecture.md#phases), in the
+   same columns as the units:
+   - the label, such as `Initrd: systemd-modules-load` (the part of the initrd
+     until `systemd-modules-load.service` has finished), `Initrd` and
+     `Root switch`, with how many units finished in the phase and how many of
+     them failed;
+   - `Phase` in the `Kind` column, what happens in the phase under
+     `Description`, and how long it took under `Running`;
+   - when rows are left over, a finished phase keeps the units that finished
+     in it below its row, the most recent phase first, cut with `… N more`;
+   - the phase still running is the last row, with its units below it. During
+     `Hand-over` its description names what the console is handed to.
+3. **The tree** of units with a pending job, below the running phase. Each
+   unit is nested under the unit waiting on it, below the target the boot is
+   heading for, such as `graphical.target`:
    - that target shows whether it is being worked on or reached, and each
      unit whether it is running, waiting, finished in
-     the last couple of seconds (`keep-finished-units-for`) or failed; the
+     the last couple of seconds of the running phase
+     (`keep-finished-units-for`) or failed; the
      marks are in [marks per font](#marks-per-font);
    - a failed unit in bold red broke or timed out; dimmed red failed only
      because a unit it needed did;

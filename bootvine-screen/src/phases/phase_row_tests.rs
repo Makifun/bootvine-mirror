@@ -243,9 +243,13 @@ fn a_finished_phase_keeps_its_units_below_its_row_on_a_tall_screen() {
         row_of("[√] udev") + 1,
         "drawn {rows:#?}"
     );
-    let short_rows = drawn_rows(&state, seconds(5), 16);
+    let short_rows = drawn_rows(&state, seconds(5), 8);
     assert!(
         short_rows.iter().all(|row| !row.contains("[√] udev")),
+        "drawn {short_rows:#?}"
+    );
+    assert!(
+        short_rows.iter().any(|row| row.contains("Root switch")),
         "drawn {short_rows:#?}"
     );
 }

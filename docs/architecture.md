@@ -266,7 +266,12 @@ Each finished phase leaves a row on screen and a bar on the timeline.
   `StageTwoStartup`.
 - When [another viewer follows](#a-viewer-that-follows), the leaving viewer
   writes its finished phases to `/run/bootvine/finished-phases.toml` and the
-  following one starts with those rows.
+  following one starts with those rows. The units of those phases are not
+  carried, so their rows have no units below them.
+- When a phase ends, the tracker keeps a snapshot of the units that finished
+  or failed in it (`FinishedPhaseTree`). The view draws it below the phase's
+  row while rows are left over, and the live tree only keeps units that
+  finished in the running phase.
 - On NixOS, `services.bootvine.phases.<phase>.terminal` chooses the virtual
   terminal or kmscon per phase; see
   [one terminal per phase](kmscon.md#one-terminal-per-phase).

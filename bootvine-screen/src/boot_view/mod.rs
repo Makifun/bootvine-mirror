@@ -297,7 +297,7 @@ pub fn project_boot(state: &BootTracker, timing: &Timing, now: Duration) -> Boot
     )]
     let keep_finished_after = now.saturating_sub(timing.keep_finished_units_for);
     BootProjection {
-        forest: state.waiting_forest(keep_finished_after),
+        forest: state.waiting_forest(keep_finished_after.max(state.running_phase_units_since())),
     }
 }
 
