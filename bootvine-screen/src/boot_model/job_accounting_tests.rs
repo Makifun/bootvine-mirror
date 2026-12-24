@@ -132,3 +132,22 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
     assert_eq!(labels(&forest), ["default.target"]);
     assert_eq!(labels(forest[0].child_nodes()), ["app", "sync"]);
 }
+
+#[test]
+fn a_unit_tracked_in_the_failed_state_is_recorded_as_failed() {
+    let mut state = BootTracker::new(Phase::InitrdStartup, &test_vocabulary());
+    state.track_unit(
+        facts("cryptsetup.service", &[]),
+        Activity {
+            state: ActiveState::Failed,
+            ..Activity::default()
+        },
+    );
+    state.queue_job(1, "cryptsetup.service", JobType::Start, Duration::ZERO);
+    let tally = state.tally();
+    assert_eq!((tally.waiting, tally.failed), (0, 1));
+    assert_eq!(state.failed.len(), 1);
+    assert_eq!(state.failed[0].unit, "cryptsetup.service");
+    state.switch_root(seconds(3));
+    assert_eq!(state.finished_phases[0].failed_units, 1);
+}

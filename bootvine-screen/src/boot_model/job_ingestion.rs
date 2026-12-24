@@ -1,4 +1,7 @@
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    time::Duration,
+};
 
 use super::{
     ActiveState, Activity, BootTracker, FailedUnit, FailureCause, FailureExplanation,
@@ -51,19 +54,18 @@ impl BootTracker {
     }
 
     pub fn track_unit(&mut self, facts: UnitFacts, activity: Activity) {
-        let record = self
-            .units
-            .entry(facts.name.clone())
-            .or_insert_with(|| UnitRecord {
-                facts: facts.clone(),
-                activity: Activity::default(),
-                progress: JobProgress::NoJob,
-            });
-        record.facts = facts;
-        record.activity = record.activity.merge(activity);
-        self.latest_report = activity
-            .reported_times()
-            .fold(self.latest_report, Duration::max);
+        let unit = facts.name.clone();
+        match self.units.entry(unit.clone()) {
+            Entry::Occupied(mut entry) => entry.get_mut().facts = facts,
+            Entry::Vacant(entry) => {
+                entry.insert(UnitRecord {
+                    facts,
+                    activity: Activity::default(),
+                    progress: JobProgress::NoJob,
+                });
+            }
+        }
+        self.update_activity(&unit, activity);
     }
 
     pub fn update_activity(&mut self, unit: &str, activity: Activity) {
