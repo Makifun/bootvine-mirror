@@ -182,9 +182,10 @@ boot.initrd.kernelModules = [ "nvidia" "nvidia_modeset" "nvidia_drm" ];
 ```
 
 `systemd-modules-load.service` loads these, which takes a few seconds for
-NVIDIA. Keep kmscon off the screen until it has finished, so kmscon starts on
-the card's display, and show the tree on the virtual terminal in the default
-look during that time:
+NVIDIA. kmscon has to stay off the screen until it has finished, so it starts
+on the card's display, with the tree on the virtual terminal in the default
+look during that time. When `boot.initrd.kernelModules` lists `nvidia_drm`
+the module chooses this by itself; for another driver loaded this way, set it:
 
 ```nix
 services.bootvine.phases.initrdModuleLoading.terminal = "virtual-terminal";
@@ -243,7 +244,7 @@ option, `"virtual-terminal"` or `"kmscon"`:
 
 | Option under `services.bootvine.phases` | Phase | Default |
 | --- | --- | --- |
-| `initrdModuleLoading.terminal` | the initrd until `systemd-modules-load.service` has finished | kmscon when `services.bootvine.kmscon.enable` |
+| `initrdModuleLoading.terminal` | the initrd until `systemd-modules-load.service` has finished | kmscon when `services.bootvine.kmscon.enable`, unless `boot.initrd.kernelModules` lists `nvidia_drm` |
 | `initrdStartup.terminal` | the rest of the initrd, through the switch to the real root | the same |
 | `stageTwoModuleLoading.terminal` | stage 2 until `systemd-modules-load.service` has finished | what `initrdStartup` has |
 | `stageTwoStartup.terminal` | the rest of stage 2, through the hand-over | kmscon when `services.bootvine.kmscon.enable` |

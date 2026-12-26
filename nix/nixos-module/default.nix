@@ -25,6 +25,7 @@ let
       ;
   };
   inherit (kmsconSettings) terminalIn bootPhases;
+  initrdLoadsNvidiaDisplayDriver = lib.elem "nvidia_drm" config.boot.initrd.kernelModules;
   terminalByKmsconDefault = if cfg.kmscon.enable then "kmscon" else "virtual-terminal";
   terminalByKmsconDefaultText = ''if config.services.bootvine.kmscon.enable then "kmscon" else "virtual-terminal"'';
   terminalOption =
@@ -122,9 +123,13 @@ in
 
     phases = {
       initrdModuleLoading.terminal = terminalOption {
-        default = terminalByKmsconDefault;
-        defaultText = terminalByKmsconDefaultText;
-        phaseDescription = "in the initrd until `systemd-modules-load.service` has finished. Choose `virtual-terminal` when the initrd loads a graphics driver, so kmscon starts on that driver's display";
+        default =
+          if cfg.kmscon.enable && !initrdLoadsNvidiaDisplayDriver then "kmscon" else "virtual-terminal";
+        defaultText = ''
+          if config.services.bootvine.kmscon.enable
+            && !(lib.elem "nvidia_drm" config.boot.initrd.kernelModules)
+          then "kmscon" else "virtual-terminal"'';
+        phaseDescription = "in the initrd until `systemd-modules-load.service` has finished. Choose `virtual-terminal` when the initrd loads a graphics driver, so kmscon starts on that driver's display; this is the default when `boot.initrd.kernelModules` lists `nvidia_drm`";
       };
       initrdStartup.terminal = terminalOption {
         default = terminalByKmsconDefault;
