@@ -13,6 +13,7 @@ assert_bootvine_in_front()
 assert "leaving the last frame in front" in bootvine_journal(), "the first viewer gave the console away"
 machine.wait_for_text("Slow hardware probe")
 machine.screenshot("kmscon-initrd")
+assert "Slow graphics driver" not in terminal_text(f"tty{BOOTVINE_TERMINAL}"), "the first viewer's frame stayed in the text of the virtual terminal"
 assert_kmscon_loaded_font("JetBrainsMono NFM")
 assert_glyph_tier("NerdFont")
 release_unit("initrd-hardware-probe")

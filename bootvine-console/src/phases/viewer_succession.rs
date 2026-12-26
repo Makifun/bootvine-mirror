@@ -6,6 +6,11 @@ use std::{
 
 use bootvine_screen::{boot_model::FinishedPhase, phases::viewer_succession::CarriedPhases};
 use bootvine_service_manager::console_session_error::ConsoleSessionError;
+use crossterm::{
+    cursor::MoveTo,
+    execute,
+    terminal::{Clear, ClearType},
+};
 use rustix::fs::OFlags;
 use tracing::warn;
 
@@ -57,14 +62,16 @@ impl HostedReturn {
             read => read?,
         };
         fs::remove_file(EARLIER_TERMINAL_RECORD)?;
+        let mut own_terminal = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(OFlags::NOCTTY.bits().cast_signed())
+            .open(format!(
+                "{VIRTUAL_TERMINAL_PREFIX}{BOOTVINE_TERMINAL_NUMBER}"
+            ))?;
+        execute!(own_terminal, Clear(ClearType::All), MoveTo(0, 0))?;
         Ok(Self::ToEarlierTerminal(EarlierTerminal {
-            own_terminal: OpenOptions::new()
-                .read(true)
-                .write(true)
-                .custom_flags(OFlags::NOCTTY.bits().cast_signed())
-                .open(format!(
-                    "{VIRTUAL_TERMINAL_PREFIX}{BOOTVINE_TERMINAL_NUMBER}"
-                ))?,
+            own_terminal,
             earlier: recorded
                 .trim()
                 .parse()

@@ -15,6 +15,7 @@ assert "leaving the last frame in front" in bootvine_journal(), "the restarted v
 assert_kmscon_loaded_font("JetBrainsMono NFM")
 assert_glyph_tier("NerdFont")
 machine.screenshot("kmscon-stage-2")
+assert "Slow hardware probe" not in terminal_text(f"tty{BOOTVINE_TERMINAL}"), "the first viewer's frame stayed in the text of the virtual terminal"
 
 wait_for_unit_state("bootvine", "inactive", timeout_seconds=60)
 journal = bootvine_journal()
