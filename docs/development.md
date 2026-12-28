@@ -136,6 +136,7 @@ journalctl -b -t bootvine -o json --output-fields=MESSAGE,HOST,RUN,FINISHED_PHAS
 | `cleared the earlier viewer's frame from the virtual terminal` | `VT` | the kmscon viewer took over |
 | `reached, handing the console over` | `UNIT` | the hand-over started |
 | `taking the console for the shutdown` | `VT`, `FROM` | `take-shutdown-console` switched terminals, before kmscon starts |
+| `the watch ended, staying until systemd reports the boot as finished` | | the viewer left the screen but keeps systemd's status output quiet |
 
 Every event of a viewer also carries `HOST` (`virtual-terminal` or
 `hosted-terminal`), `SCOPE` and `RUN`, so `journalctl -b HOST=hosted-terminal`

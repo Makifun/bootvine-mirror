@@ -9,6 +9,8 @@ use rustix::{
 const GIO_UNIMAP: Opcode = 0x4B66;
 const VT_GETSTATE: Opcode = 0x5603;
 const VT_ACTIVATE: Opcode = 0x5606;
+const KDSETMODE: Opcode = 0x4B3A;
+const KD_GRAPHICS: usize = 1;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -89,6 +91,14 @@ pub(super) fn console_unicode_pairs() -> Result<Vec<UnicodePair>, Errno> {
 pub(crate) fn active_virtual_console(terminal: BorrowedFd<'_>) -> Result<u16, Errno> {
     let state: VtState = unsafe { ioctl(terminal, Getter::<VT_GETSTATE, VtState>::new()) }?;
     Ok(state.active)
+}
+
+#[expect(
+    unsafe_code,
+    reason = "the virtual console ioctls have no safe binding in rustix"
+)]
+pub(crate) fn leave_drawing_to_display_server(terminal: BorrowedFd<'_>) -> Result<(), Errno> {
+    unsafe { ioctl(terminal, IntegerSetter::<KDSETMODE>::new_usize(KD_GRAPHICS)) }
 }
 
 #[expect(

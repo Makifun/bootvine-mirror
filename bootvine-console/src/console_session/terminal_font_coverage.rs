@@ -35,7 +35,7 @@ mod fontconfig_probe {
     use std::env;
 
     use bootvine_screen::screen_glyphs::Glyphs;
-    use tracing::debug;
+    use tracing::{debug, info};
 
     use super::{TERMINAL_FONT_VARIABLE, log_picked_glyphs};
     use crate::console_session::fontconfig_library::{
@@ -62,7 +62,7 @@ mod fontconfig_probe {
             debug!("no terminal font named, drawing the Unicode glyph set");
             return Ok(Glyphs::default());
         };
-        debug!(font = %font_name.display(), "reading which glyphs the terminal font covers");
+        info!(font = %font_name.display(), "reading which glyphs the terminal font covers");
         let library = match open_fontconfig_library()? {
             FontconfigLookup::Loaded(library) => library,
             FontconfigLookup::AbsentFromSearchPath => {

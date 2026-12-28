@@ -126,6 +126,7 @@ let
       {
         terminal.reset-env = false;
         mouse.enabled = false;
+        video.keep-mode = true;
       }
       (
         lib.mapAttrsToList (
@@ -149,7 +150,11 @@ let
       "--switchvt"
       "--oneshot"
       "--no-issue"
-    ];
+    ]
+    ++ lib.optional (lib.elem cfg.logLevel [
+      "debug"
+      "trace"
+    ]) "--verbose";
   };
   kmsconConfigSource =
     {

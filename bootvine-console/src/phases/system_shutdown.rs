@@ -6,9 +6,14 @@ use std::{
 
 use bootvine_screen::boot_model::{RootRequest, RunRequest, Scope};
 use bootvine_service_manager::{
-    console_session_error::ConsoleSessionError, service_manager::ServiceManager,
+    console_session_error::ConsoleSessionError, monotonic_clock::monotonic_now,
+    service_manager::ServiceManager,
 };
-use futures::{StreamExt, TryStreamExt, future::ready, stream::select};
+use futures::{
+    StreamExt, TryStreamExt,
+    future::{ready, try_join},
+    stream::select,
+};
 use rustix::{fs::OFlags, io::Errno, stdio::stdin};
 use tracing::{debug, info};
 
@@ -16,7 +21,9 @@ use crate::console_session::{
     console_takeover::{BOOTVINE_TERMINAL_NUMBER, StdinTerminal, VIRTUAL_TERMINAL_PREFIX},
     saved_console_state::{console_runtime, save_console_state},
     stream_sources::foreground_terminal_switches,
-    virtual_console_ioctls::{activate_virtual_console, active_virtual_console},
+    virtual_console_ioctls::{
+        activate_virtual_console, active_virtual_console, leave_drawing_to_display_server,
+    },
 };
 
 enum ForegroundEvent {
@@ -32,9 +39,24 @@ pub fn take_shutdown_console<Manager: ServiceManager>(
     service_manager: &Manager,
 ) -> Result<(), Manager::ManagerError> {
     save_console_state()?;
-    console_runtime()?.block_on(async {
+    let silenced_status_output = async {
+        let asked_at = monotonic_now();
         service_manager.silence_status_output().await?;
-        let own = match StdinTerminal::try_from(stdin()).map_err(console_errno)? {
+        debug!(
+            took_ms = u64::try_from(
+                monotonic_now()
+                    .checked_sub(asked_at)
+                    .expect("the monotonic clock moves forward")
+                    .as_millis()
+            )
+            .expect("the service manager answers within centuries"),
+            "silenced the status output of the service manager"
+        );
+        Ok(())
+    };
+    let console_in_front = async {
+        let stdin_terminal = StdinTerminal::try_from(stdin()).map_err(console_errno)?;
+        let own = match stdin_terminal {
             StdinTerminal::VirtualConsole(own) => own,
             StdinTerminal::NotATerminal => BOOTVINE_TERMINAL_NUMBER,
             StdinTerminal::OtherTerminal => return Ok(()),
@@ -72,6 +94,13 @@ pub fn take_shutdown_console<Manager: ServiceManager>(
             from = in_front,
             "taking the console for the shutdown"
         );
+        if stdin_terminal == StdinTerminal::NotATerminal {
+            leave_drawing_to_display_server(own_terminal.as_fd()).map_err(console_errno)?;
+            info!(
+                vt = own,
+                "left the frame of the earlier terminal on screen for the hosting terminal"
+            );
+        }
         activate_virtual_console(own_terminal.as_fd(), own).map_err(console_errno)?;
         select(activations, job_changes)
             .try_take_while(|foreground_event| {
@@ -87,5 +116,8 @@ pub fn take_shutdown_console<Manager: ServiceManager>(
                 )
             })
             .await
-    })
+    };
+    console_runtime()?
+        .block_on(try_join(silenced_status_output, console_in_front))
+        .map(|((), ())| ())
 }

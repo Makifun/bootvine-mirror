@@ -9,7 +9,7 @@ use bootvine_screen::{
 };
 use futures::{FutureExt, TryStreamExt, future::select};
 use tokio::signal::unix::{Signal as OsSignal, SignalKind, signal};
-use tracing::warn;
+use tracing::{info, warn};
 
 use crate::{
     link_error::{LinkError, LinkFailure},
@@ -40,6 +40,7 @@ enum StatusWatchEnding {
 }
 
 async fn termination_or_boot_finish(terminated: &mut OsSignal) -> Result<(), LinkFailure> {
+    info!("the watch ended, staying until systemd reports the boot as finished");
     let (ending, _) = select(
         pin!(terminated.recv().map(|_| StatusWatchEnding::Terminated)),
         pin!(boot_finish_or_lost_connection().map(StatusWatchEnding::BootFollowed)),
@@ -47,8 +48,14 @@ async fn termination_or_boot_finish(terminated: &mut OsSignal) -> Result<(), Lin
     .await
     .factor_first();
     match ending {
-        StatusWatchEnding::BootFollowed(followed) => followed,
-        StatusWatchEnding::Terminated => Ok(()),
+        StatusWatchEnding::BootFollowed(followed) => {
+            info!("the boot finished, leaving the status output of systemd quiet until shutdown");
+            followed
+        }
+        StatusWatchEnding::Terminated => {
+            info!("terminated while waiting for the boot to finish");
+            Ok(())
+        }
     }
 }
 

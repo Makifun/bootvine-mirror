@@ -253,6 +253,26 @@ option, `"virtual-terminal"` or `"kmscon"`:
 During one boot the terminal can change from the virtual terminal to kmscon,
 not back; the module rejects the other order.
 
+## Display mode at shutdown
+
+A monitor that changes mode goes black while it re-syncs, for several seconds
+on some. That happens at shutdown when the desktop runs another mode than the
+kernel console, for example 7680x2160 at 120 Hz against the monitor's preferred
+3840x1080.
+
+- **Bootvine keeps the mode.** `take-shutdown-console` puts bootvine's terminal
+  in graphics mode before bringing it forward, so the kernel console does not
+  restore its own mode, and the desktop's last frame stays on screen until
+  kmscon draws.
+- **kmscon keeps the mode.** On NixOS with the TOML config format, bootvine
+  sets `video.keep-mode = true`. On other distributions, set it in
+  `kmscon.toml` if your kmscon has the option.
+- **Text is smaller at a higher mode** unless kmscon scales the font; set the
+  font size for the shutdown unit if it is.
+
+If kmscon fails to start at shutdown, the desktop's last frame stays on screen
+until the machine powers off.
+
 ## Check
 
 After a reboot, see which glyphs bootvine picked:
