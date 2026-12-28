@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use tracing::info;
+use tracing::{debug, info};
 
 use crate::{
     boot_model::ConsolePrompt,
@@ -209,7 +209,7 @@ impl ConsoleClaim {
                 Foreground::Holding
             }
             (Foreground::Holding, OwnTerminalPlacement::Behind) => {
-                info!("the switch to the own console is still pending, asking again");
+                debug!("the switch to the own console is still pending, asking again");
                 Foreground::Switching
             }
             (_, OwnTerminalPlacement::InFront) => Foreground::Holding,

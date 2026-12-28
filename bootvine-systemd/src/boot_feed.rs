@@ -44,7 +44,7 @@ const RECONNECT_PATIENCE: Duration = Duration::from_secs(60);
 const JOURNAL_SETTLING_PATIENCE: Duration = Duration::from_secs(1);
 const LOG_LINES_KEPT: usize = 6;
 const JOURNAL_READ_PANICKED: &str = "reading the journal does not panic";
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum ConnectAttempt {
     First,
     Again,
@@ -214,11 +214,23 @@ impl BusFeed {
         &mut self,
         attempt: ConnectAttempt,
     ) -> Result<Vec<BootChange>, LinkFailure> {
+        let connecting_since = monotonic_now();
         let mut connection = BusConnection::open(self.tracker.scope).await?;
         let changes = self
             .tracker
             .start_watching(&mut connection, attempt)
             .await?;
+        info!(
+            attempt = ?attempt,
+            took_ms = u64::try_from(
+                monotonic_now()
+                    .checked_sub(connecting_since)
+                    .expect("the monotonic clock moves forward")
+                    .as_millis()
+            )
+            .expect("a connection opens within centuries"),
+            "connected to the system manager"
+        );
         self.link = Link::Connected(Box::new(connection));
         Ok(changes)
     }
@@ -247,7 +259,9 @@ impl BusFeed {
     fn lose_connection(&mut self) -> Vec<FeedBatch> {
         let at = monotonic_now();
         let tracker = &mut self.tracker;
-        match tracker.follow_root_switch() {
+        let root_switch = tracker.follow_root_switch();
+        info!("lost the connection to the system manager");
+        match root_switch {
             Err(error) => {
                 self.link = Link::Finished;
                 vec![Err(LinkFailure::from(error).into())]

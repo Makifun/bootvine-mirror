@@ -10,16 +10,24 @@ use bootvine_service_manager::{
     console_session_error::ConsoleSessionError, monotonic_clock::monotonic_now,
     service_manager::ServiceManager,
 };
-use tracing::{info, warn};
+use rustix::stdio::stdin;
+use tracing::{info, info_span, warn};
 
 use crate::{
     console_session::{
+        console_takeover::StdinTerminal,
         live_runtime::{LiveRuntime, LiveSettings, StartedScreen},
         saved_console_state::console_runtime,
         screen_loop::run_screen,
     },
     phases::{maintenance_shell::print_shell_summary, viewer_succession::record_finished_phases},
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DrawnFrames {
+    NoneYet,
+    Some,
+}
 
 pub struct Settings {
     pub scope: Scope,
@@ -34,6 +42,18 @@ pub fn run<Manager: ServiceManager>(
     service_manager: Manager,
     settings: &Settings,
 ) -> Result<(), Manager::ManagerError> {
+    let host = match StdinTerminal::try_from(stdin()) {
+        Ok(StdinTerminal::VirtualConsole(_)) => "virtual-terminal",
+        Ok(StdinTerminal::OtherTerminal) => "hosted-terminal",
+        Ok(StdinTerminal::NotATerminal) | Err(_) => "no-terminal",
+    };
+    let _viewer = info_span!(
+        "viewer",
+        host,
+        scope = ?settings.scope,
+        run = ?settings.request,
+    )
+    .entered();
     console_runtime()?.block_on(watch_with(service_manager, settings))
 }
 
@@ -93,14 +113,32 @@ async fn watch_on_console<Manager: ServiceManager>(
     )?;
     let mut terminal = ratatui::try_init().map_err(ConsoleSessionError::from)?;
     let inputs = runtime.inputs()?;
-    let forget_own_writes = runtime.own_writes_forgetter();
+    let mut forget_own_writes = runtime.own_writes_forgetter();
+    let viewer_started = monotonic_now();
+    let mut drawn_frames = DrawnFrames::NoneYet;
+    let frame_drawn = || {
+        if drawn_frames == DrawnFrames::NoneYet {
+            drawn_frames = DrawnFrames::Some;
+            info!(
+                took_ms = u64::try_from(
+                    monotonic_now()
+                        .checked_sub(viewer_started)
+                        .expect("the monotonic clock moves forward")
+                        .as_millis()
+                )
+                .expect("a viewer draws its first frame within centuries"),
+                "drew the first frame"
+            );
+        }
+        forget_own_writes();
+    };
     let outcome = run_screen(
         &mut model,
         inputs,
         |command| runtime.perform(command),
         |deadline, asker| abandoning_manager.password_abandoned(deadline, asker),
         monotonic_now,
-        forget_own_writes,
+        frame_drawn,
         &mut terminal,
     )
     .await;

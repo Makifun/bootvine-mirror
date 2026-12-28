@@ -3,6 +3,8 @@ use std::{
     time::Duration,
 };
 
+use tracing::info;
+
 use super::{
     ActiveState, Activity, BootTracker, FailedUnit, FailureCause, FailureExplanation,
     FinishedPhase, FinishedPhaseTree, FinishedRun, JobFailure, JobProgress, JobResult, JobType,
@@ -219,6 +221,20 @@ impl BootTracker {
             .filter(|record| matches!(UnitStatus::from(*record), UnitStatus::Finished { .. }))
             .count();
         let finished_in_this_phase_since = self.running_phase_units_since();
+        info!(
+            finished_phase = self.phase.label(),
+            next_phase = next_phase.label(),
+            took_ms = u64::try_from(
+                reached_at
+                    .checked_sub(started_at)
+                    .expect("a phase ends at or after its start")
+                    .as_millis()
+            )
+            .expect("a phase ends within centuries"),
+            units = finished_units - self.finished_units_in_closed_phases,
+            failed = self.failed.len() - self.failed_units_in_closed_phases,
+            "phase finished"
+        );
         self.finished_phase_trees.push(FinishedPhaseTree {
             phase: self.phase,
             tree_nodes: self.settled_forest(finished_in_this_phase_since),

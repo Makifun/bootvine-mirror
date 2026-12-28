@@ -12,7 +12,7 @@ use crossterm::{
     terminal::{Clear, ClearType},
 };
 use rustix::fs::OFlags;
-use tracing::warn;
+use tracing::{info, warn};
 
 use crate::console_session::{
     console_takeover::{
@@ -70,6 +70,10 @@ impl HostedReturn {
                 "{VIRTUAL_TERMINAL_PREFIX}{BOOTVINE_TERMINAL_NUMBER}"
             ))?;
         execute!(own_terminal, Clear(ClearType::All), MoveTo(0, 0))?;
+        info!(
+            vt = BOOTVINE_TERMINAL_NUMBER,
+            "cleared the earlier viewer's frame from the virtual terminal"
+        );
         Ok(Self::ToEarlierTerminal(EarlierTerminal {
             own_terminal,
             earlier: recorded

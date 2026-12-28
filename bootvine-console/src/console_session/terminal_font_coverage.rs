@@ -8,6 +8,8 @@ pub use fontconfig_probe::{
 #[cfg(not(feature = "fontconfig"))]
 pub type TerminalFontError = Infallible;
 use bootvine_screen::screen_glyphs::Glyphs;
+#[cfg(not(feature = "fontconfig"))]
+use tracing::debug;
 use tracing::info;
 
 const TERMINAL_FONT_VARIABLE: &str = "BOOTVINE_TERMINAL_FONT";
@@ -19,9 +21,9 @@ fn log_picked_glyphs(glyphs: &Glyphs) {
 #[cfg(not(feature = "fontconfig"))]
 pub(super) fn probe_hosted_terminal_glyphs() -> Glyphs {
     if let Some(font_name) = env::var_os(TERMINAL_FONT_VARIABLE) {
-        info!(font = %font_name.display(), "built without fontconfig, drawing the Unicode glyph set");
+        debug!(font = %font_name.display(), "built without fontconfig, drawing the Unicode glyph set");
     } else {
-        info!("no terminal font named, drawing the Unicode glyph set");
+        debug!("no terminal font named, drawing the Unicode glyph set");
     }
     let glyphs = Glyphs::default();
     log_picked_glyphs(&glyphs);
@@ -33,7 +35,7 @@ mod fontconfig_probe {
     use std::env;
 
     use bootvine_screen::screen_glyphs::Glyphs;
-    use tracing::info;
+    use tracing::debug;
 
     use super::{TERMINAL_FONT_VARIABLE, log_picked_glyphs};
     use crate::console_session::fontconfig_library::{
@@ -57,14 +59,16 @@ mod fontconfig_probe {
 
     fn terminal_font_glyphs() -> Result<Glyphs, GlyphProbeError> {
         let Some(font_name) = env::var_os(TERMINAL_FONT_VARIABLE) else {
-            info!("no terminal font named, drawing the Unicode glyph set");
+            debug!("no terminal font named, drawing the Unicode glyph set");
             return Ok(Glyphs::default());
         };
-        info!(font = %font_name.display(), "reading which glyphs the terminal font covers");
+        debug!(font = %font_name.display(), "reading which glyphs the terminal font covers");
         let library = match open_fontconfig_library()? {
             FontconfigLookup::Loaded(library) => library,
             FontconfigLookup::AbsentFromSearchPath => {
-                info!("no libfontconfig in the library search path, drawing the Unicode glyph set");
+                debug!(
+                    "no libfontconfig in the library search path, drawing the Unicode glyph set"
+                );
                 return Ok(Glyphs::default());
             }
         };

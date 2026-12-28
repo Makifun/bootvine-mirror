@@ -55,6 +55,7 @@ in
             before = shellAndShutdownUnits;
             conflicts = shellAndShutdownUnits;
             unitConfig.DefaultDependencies = false;
+            environment.BOOTVINE_LOG_LEVEL = cfg.logLevel;
             serviceConfig = {
               ExecCondition = "${lib.getExe cfg.package} boot-in-progress";
               ExecStartPre = "${lib.getExe cfg.package} save-console-state";

@@ -218,6 +218,11 @@ def bootvine_watched(phase):
     return "watching the boot" in machine.succeed(f"journalctl -b -u bootvine 'PHASE={phase}' -o cat")
 
 
+def logged_field_values(message, field):
+    listed = machine.succeed(f"journalctl -b {shlex.quote('MESSAGE=' + message)} -o cat --output-fields={field}")
+    return listed.splitlines()
+
+
 def terminal_text(terminal_name):
     terminal_number = terminal_name.removeprefix("tty")
     return machine.succeed(f"tr -cd '[:print:]' < /dev/vcs{terminal_number}")

@@ -10,6 +10,7 @@ use bootvine_service_manager::{
 };
 use futures::{StreamExt, TryStreamExt, future::ready, stream::select};
 use rustix::{fs::OFlags, io::Errno, stdio::stdin};
+use tracing::{debug, info};
 
 use crate::console_session::{
     console_takeover::{BOOTVINE_TERMINAL_NUMBER, StdinTerminal, VIRTUAL_TERMINAL_PREFIX},
@@ -58,9 +59,19 @@ pub fn take_shutdown_console<Manager: ServiceManager>(
                 .map(ForegroundEvent::TerminalActivated)
                 .map_err(|error| Manager::ManagerError::from(ConsoleSessionError::from(error)))
         });
-        if active_virtual_console(own_terminal.as_fd()).map_err(console_errno)? == own {
+        let in_front = active_virtual_console(own_terminal.as_fd()).map_err(console_errno)?;
+        if in_front == own {
+            debug!(
+                vt = own,
+                "the own console is already in front for the shutdown"
+            );
             return Ok(());
         }
+        info!(
+            vt = own,
+            from = in_front,
+            "taking the console for the shutdown"
+        );
         activate_virtual_console(own_terminal.as_fd(), own).map_err(console_errno)?;
         select(activations, job_changes)
             .try_take_while(|foreground_event| {

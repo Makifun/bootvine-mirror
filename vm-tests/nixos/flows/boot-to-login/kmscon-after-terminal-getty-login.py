@@ -26,6 +26,9 @@ wait_for_unit_state("bootvine", "inactive", timeout_seconds=60)
 journal = bootvine_journal()
 print(journal)
 assert "handing the console over" in journal, "never handed the console over"
+first_frame_hosts = logged_field_values("drew the first frame", "HOST")
+assert first_frame_hosts == ["virtual-terminal", "hosted-terminal"], f"other viewers drew: {first_frame_hosts}"
+assert "cleared the earlier viewer's frame" in journal, "the kmscon viewer never logged clearing the old frame"
 assert foreground_terminal() != f"tty{BOOTVINE_TERMINAL}", "kmscon kept the console without a display manager"
 machine.wait_until_tty_matches("1", "login: ")
 assert_start_after_boot_skipped("systemctl start sysinit.target")

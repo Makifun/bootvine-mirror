@@ -64,6 +64,19 @@ machine.wait_until_succeeds("pgrep -u sample-user bash", timeout=30)
 
 foreground = foreground_terminal()
 assert foreground != f"tty{BOOTVINE_TERMINAL}", "bootvine kept the console after handing it over"
+finished_phases = logged_field_values("phase finished", "FINISHED_PHASE")
+print(machine.succeed("journalctl -b -t bootvine -o short-monotonic --no-pager"))
+assert finished_phases == [
+    "Initrd: systemd-modules-load",
+    "Initrd",
+    "Root switch",
+    "Stage 2: systemd-modules-load",
+    "Stage 2",
+], f"the journal names other finished phases: {finished_phases}"
+assert logged_field_values("drew the first frame", "TOOK_MS"), "never logged its first frame"
+connection_attempts = logged_field_values("connected to the system manager", "ATTEMPT")
+assert connection_attempts == ["First", "Again"], f"logged other connections: {connection_attempts}"
+assert "lost the connection to the system manager" in bootvine_journal(), "never logged losing systemd at the root switch"
 assert_start_after_boot_skipped("systemctl restart bootvine")
 
 terminal_before_shutdown = foreground_terminal()

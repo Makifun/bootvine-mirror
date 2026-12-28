@@ -106,6 +106,50 @@ read a report from the serial console. They use `bootvine-static-systemd` or
 `bootvine-static-openrc`, since those images have no Nix store. To update one, change the release and hash of the image at
 the top of its `check.nix`; `nix build` prints the new hash after a mismatch.
 
+## Reading a boot from the journal
+
+Bootvine logs to the journal through
+[tracing-journald](https://docs.rs/tracing-journald), with the variable parts
+of each event as journal fields. One command lines its events up with the
+kernel's, kmscon's and PID 1's:
+
+```sh
+journalctl -b -o short-monotonic -t bootvine -t kmscon -t kernel -t systemd \
+  --grep 'bootvine|kmscon|fbcon|Console:|drm|Switching root|modules-load'
+```
+
+For the fields of bootvine's own events, ask for JSON:
+
+```sh
+journalctl -b -t bootvine -o json --output-fields=MESSAGE,HOST,RUN,FINISHED_PHASE,NEXT_PHASE,TOOK_MS,UNITS,FAILED,VT,FROM
+```
+
+| Message | Fields | Marks |
+| --- | --- | --- |
+| `starting bootvine` | `VERSION` | the process started |
+| `drew the first frame` | `TOOK_MS` | the end of the blank stretch before a viewer shows anything |
+| `connected to the system manager` | `ATTEMPT`, `TOOK_MS` | units can be listed; `Again` follows a root switch |
+| `watching the boot` | `UNIT`, `PHASE`, `PID`, `TRANSPORT` | the phase this viewer started in |
+| `phase finished` | `FINISHED_PHASE`, `NEXT_PHASE`, `TOOK_MS`, `UNITS`, `FAILED` | every phase boundary |
+| `lost the connection to the system manager` | | PID 1 re-executes at the root switch, or exits at shutdown |
+| `another viewer follows, leaving the last frame in front` | | the virtual-terminal viewer makes way for kmscon |
+| `cleared the earlier viewer's frame from the virtual terminal` | `VT` | the kmscon viewer took over |
+| `reached, handing the console over` | `UNIT` | the hand-over started |
+| `taking the console for the shutdown` | `VT`, `FROM` | `take-shutdown-console` switched terminals, before kmscon starts |
+
+Every event of a viewer also carries `HOST` (`virtual-terminal` or
+`hosted-terminal`), `SCOPE` and `RUN`, so `journalctl -b HOST=hosted-terminal`
+lists only the kmscon viewer.
+
+- **Level**: `BOOTVINE_LOG_LEVEL` in the unit's environment (`error`, `warn`,
+  `info`, `debug`, `trace`; `info` when unset). On NixOS set
+  `services.bootvine.logLevel`. `debug` adds the terminal font probe, each
+  attempt to reach systemd and the handling of password prompts.
+- **Root switch**: between the moment PID 1 moves `/run` and the moment
+  bootvine enters the new root, the journal socket is out of reach and events
+  are dropped. Bootvine therefore logs the lost connection only after it has
+  entered the new root.
+
 ## Repository tasks
 
 Run them from the repository root inside the dev shell (direnv, or `nix develop`).

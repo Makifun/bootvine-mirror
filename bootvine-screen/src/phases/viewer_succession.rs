@@ -35,6 +35,13 @@ impl BootTracker {
             .into_iter()
             .filter(|finished_phase| finished_phase.phase < starting_phase)
             .collect();
+        if let Some(last_carried) = self.finished_phases.last() {
+            info!(
+                count = self.finished_phases.len(),
+                last_phase = last_carried.phase.label(),
+                "carried phases from the earlier viewer"
+            );
+        }
         let root_switch_left_open = self
             .finished_phases
             .last()

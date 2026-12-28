@@ -1,4 +1,12 @@
-use std::{fmt::Display, io::ErrorKind, panic, path::PathBuf, process::ExitCode, time::Duration};
+use std::{
+    env::{self, VarError},
+    fmt::Display,
+    io::ErrorKind,
+    panic,
+    path::PathBuf,
+    process::ExitCode,
+    time::Duration,
+};
 
 #[cfg(feature = "fontconfig")]
 use bootvine_console::console_session::initrd_font_files::{CopyFontFilesOptions, copy_font_files};
@@ -33,7 +41,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use jiff::fmt::friendly::SpanParser;
 use ser_nix::Error as NixError;
 use toml::ser::Error as TomlError;
-use tracing::{error, info};
+use tracing::{error, info, info_span};
 use tracing_subscriber::{filter::LevelFilter, layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Parser)]
@@ -206,16 +214,34 @@ pub fn run_command_line<Manager: ServiceManager + Default>() -> ExitCode {
                 ExitCode::from(255)
             }
         },
-        Some(Command::OpenResumeConsole) => report_outcome(open_resume_console()),
-        Some(Command::CloseResumeConsole) => report_outcome(close_resume_console()),
-        Some(Command::SaveConsoleState) => report_outcome(save_console_state()),
+        Some(Command::OpenResumeConsole) => {
+            log_to_journal();
+            let _helper = info_span!("open_resume_console").entered();
+            report_outcome(open_resume_console())
+        }
+        Some(Command::CloseResumeConsole) => {
+            log_to_journal();
+            let _helper = info_span!("close_resume_console").entered();
+            report_outcome(close_resume_console())
+        }
+        Some(Command::SaveConsoleState) => {
+            log_to_journal();
+            let _helper = info_span!("save_console_state").entered();
+            report_outcome(save_console_state())
+        }
         Some(Command::TakeShutdownConsole) => {
+            log_to_journal();
+            let _helper = info_span!("take_shutdown_console").entered();
             report_outcome(take_shutdown_console(&service_manager))
         }
-        Some(Command::RestoreConsoleState(options)) => report_outcome(restore_console_state(
-            &service_manager,
-            options.status_output,
-        )),
+        Some(Command::RestoreConsoleState(options)) => {
+            log_to_journal();
+            let _helper = info_span!("restore_console_state").entered();
+            report_outcome(restore_console_state(
+                &service_manager,
+                options.status_output,
+            ))
+        }
         #[cfg(feature = "fontconfig")]
         Some(Command::CopyFontFiles(options)) => report_outcome(copy_font_files(&options)),
         None => watch_boot(service_manager, cli.watch),
@@ -261,17 +287,37 @@ fn render_defaults(format: DefaultsFormat) -> Result<String, DefaultsError> {
     })
 }
 
+const LOG_LEVEL_VARIABLE: &str = "BOOTVINE_LOG_LEVEL";
+
+fn log_to_journal() {
+    let level = match env::var(LOG_LEVEL_VARIABLE) {
+        Ok(named_level) => named_level.parse().unwrap_or_else(|error| {
+            eprintln!("bootvine: {LOG_LEVEL_VARIABLE}={named_level}: {error}, logging at info");
+            LevelFilter::INFO
+        }),
+        Err(VarError::NotPresent) => LevelFilter::INFO,
+        Err(VarError::NotUnicode(named_level)) => {
+            eprintln!(
+                "bootvine: {LOG_LEVEL_VARIABLE}={} is not a level, logging at info",
+                named_level.display()
+            );
+            LevelFilter::INFO
+        }
+    };
+    match tracing_journald::layer() {
+        Ok(journal_layer) => tracing_subscriber::registry()
+            .with(journal_layer.with_field_prefix(None))
+            .with(level)
+            .init(),
+        Err(error) => eprintln!("bootvine: cannot log to the journal: {error}"),
+    }
+}
+
 fn watch_boot<Manager: ServiceManager>(
     service_manager: Manager,
     options: WatchOptions,
 ) -> ExitCode {
-    match tracing_journald::layer() {
-        Ok(journal_layer) => tracing_subscriber::registry()
-            .with(journal_layer.with_field_prefix(None))
-            .with(LevelFilter::INFO)
-            .init(),
-        Err(error) => eprintln!("bootvine: cannot log to the journal: {error}"),
-    }
+    log_to_journal();
     let default_panic_hook = panic::take_hook();
     panic::set_hook(Box::new(move |panic_info| {
         error!(panic = %panic_info, "the viewer panicked");

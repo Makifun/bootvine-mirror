@@ -22,7 +22,7 @@ use futures::{
     stream::{self, select},
 };
 use rustix::stdio::stdin;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 use crate::{
     console_session::{
@@ -52,7 +52,7 @@ enum ConsoleContents {
 impl ConsoleContents {
     fn open_for_terminal(stdin_terminal: StdinTerminal) -> Self {
         let StdinTerminal::VirtualConsole(console_number) = stdin_terminal else {
-            info!("not on a virtual console, not watching for writes by other programs");
+            debug!("not on a virtual console, not watching for writes by other programs");
             return Self::Unwatched;
         };
         Self::Watched(

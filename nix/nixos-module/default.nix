@@ -86,6 +86,24 @@ in
       description = "The bootvine package, which ships the systemd unit.";
     };
 
+    logLevel = lib.mkOption {
+      type = lib.types.enum [
+        "error"
+        "warn"
+        "info"
+        "debug"
+        "trace"
+      ];
+      default = "info";
+      example = "debug";
+      description = ''
+        The least severe level bootvine writes to the journal, in the initrd
+        and the real root. `debug` adds the steps of probing the terminal
+        font, each attempt to reach systemd and the handling of password
+        prompts.
+      '';
+    };
+
     settings = lib.mkOption {
       inherit (settingsFormat) type;
       default = { };
@@ -189,14 +207,23 @@ in
 
         systemd = {
           packages = [ cfg.package ];
-          services.bootvine.wantedBy = [ "sysinit.target" ];
-          services.bootvine-shutdown.wantedBy = [ "shutdown.target" ];
+          services.bootvine = {
+            wantedBy = [ "sysinit.target" ];
+            environment.BOOTVINE_LOG_LEVEL = cfg.logLevel;
+          };
+          services.bootvine-shutdown = {
+            wantedBy = [ "shutdown.target" ];
+            environment.BOOTVINE_LOG_LEVEL = cfg.logLevel;
+          };
         };
 
         boot.initrd.systemd = {
           packages = [ cfg.package ];
           storePaths = [ (lib.getExe cfg.package) ];
-          services.bootvine.wantedBy = [ "sysinit.target" ];
+          services.bootvine = {
+            wantedBy = [ "sysinit.target" ];
+            environment.BOOTVINE_LOG_LEVEL = cfg.logLevel;
+          };
           contents."/etc/bootvine.toml" = lib.mkIf hasSettings { source = configFile; };
         };
       }
