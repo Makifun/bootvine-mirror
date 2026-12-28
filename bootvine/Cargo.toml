@@ -9,7 +9,7 @@ name = "bootvine"
 readme = "../README.md"
 repository = "https://codeberg.org/wvhulle/bootvine"
 rust-version = "1.95"
-version = "0.5.0"
+version = "0.6.0"
 
 [lints]
 workspace = true
@@ -22,10 +22,10 @@ systemd = ["dep:bootvine-systemd"]
 
 [dependencies]
 bootvine-console = { version = "0.1.0", path = "../bootvine-console", default-features = false }
-bootvine-openrc = { version = "0.4.0", path = "../bootvine-openrc", optional = true }
-bootvine-screen = { version = "0.5.0", path = "../bootvine-screen" }
-bootvine-service-manager = { version = "0.5.0", path = "../bootvine-service-manager" }
-bootvine-systemd = { version = "0.4.0", path = "../bootvine-systemd", optional = true }
+bootvine-openrc = { version = "0.5.0", path = "../bootvine-openrc", optional = true }
+bootvine-screen = { version = "0.6.0", path = "../bootvine-screen" }
+bootvine-service-manager = { version = "0.6.0", path = "../bootvine-service-manager" }
+bootvine-systemd = { version = "0.5.0", path = "../bootvine-systemd", optional = true }
 clap = { version = "4.6.7", default-features = false, features = [
   "std",
   "derive",

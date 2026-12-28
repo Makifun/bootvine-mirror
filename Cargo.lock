@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "bootvine"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "bootvine-console",
  "bootvine-openrc",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "bootvine-openrc"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "bootvine-screen",
  "bootvine-service-manager",
@@ -166,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "bootvine-screen"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "futures-core",
  "heck",
@@ -186,7 +186,7 @@ dependencies = [
 
 [[package]]
 name = "bootvine-service-manager"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "bootvine-screen",
  "clap",
@@ -198,7 +198,7 @@ dependencies = [
 
 [[package]]
 name = "bootvine-systemd"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "bootvine-screen",
  "bootvine-service-manager",

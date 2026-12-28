@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0](https://codeberg.org/wvhulle/bootvine/compare/v0.5.0...v0.6.0) - 2026-12-28
+
+### Added
+
+- [**breaking**] drop milestones and show more phases
+- log every phase boundary and viewer step to the journal, with a log level
+
+### Changed
+
+- *(screen)* rename boot model types and drop single-use wrappers
+- refactor use mod.rs
+
+### Fixed
+
+- remove black screen on tty switch in stage 2
+
+### Other
+
+- require exhaustive enum matches
+
 ## [0.5.0](https://codeberg.org/wvhulle/bootvine/compare/v0.4.0...v0.5.0) - 2026-12-16
 
 ### Added
