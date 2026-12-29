@@ -1,7 +1,7 @@
 # Guide
 
 What bootvine shows on the console, part by part, with the recordings that go
-with each. The GIFs come from the [scripted demos](#scripted-demos); the WebP
+with each. The GIFs come from the [sample runs](#preview-in-your-terminal); the WebP
 animations are real boots of the [sample machines](#sample-machines), recorded
 by their [VM checks](development.md#tests).
 
@@ -24,7 +24,7 @@ what differs.
 
 <img src="https://codeberg.org/wvhulle/bootvine/raw/branch/recordings/boot-on-vt.gif" width="691" alt="A boot through the initrd into stage 2, with one failed unit, in the kernel console's look">
 
-_`boot-on-vt` demo · the kernel console's look, with Terminus's glyphs and 16 colours._
+_`bootvine preview boot --sample --look virtual-terminal` · the kernel console's look, with Terminus's glyphs and 16 colours._
 
 From top to bottom:
 
@@ -199,7 +199,7 @@ switch to a blank terminal for the load; the same lines then appear there.
 
 <img src="https://codeberg.org/wvhulle/bootvine/raw/branch/recordings/shutdown-on-vt.gif" width="691" alt="A poweroff: units stopping under the targets waiting on them">
 
-_`shutdown-on-vt` demo · the kernel console's look, with Terminus's glyphs and 16 colours._
+_`bootvine preview shutdown --sample --look virtual-terminal` · the kernel console's look, with Terminus's glyphs and 16 colours._
 
 On a poweroff, reboot or halt the tree turns around:
 
@@ -277,24 +277,30 @@ the same loop that draws the screen.
 
 Neither of these touches your system's boot.
 
-### Scripted demos
+### Preview in your terminal
 
-Play a scripted boot, poweroff and passphrase prompt in your terminal, with
-[Rust](https://www.rust-lang.org/tools/install) installed:
+`bootvine preview` draws a boot or shutdown in the terminal it runs in, with
+your settings:
 
 ```sh
-git clone https://codeberg.org/wvhulle/bootvine.git
-cd bootvine
-cargo run --example boot-on-vt
-cargo run --example shutdown-on-vt
-cargo run --example luks-unlock-on-vt
+bootvine preview boot                  # this machine's last boot, from the journal
+bootvine preview shutdown              # the shutdown before it
+bootvine preview boot --sample         # an invented boot, on any machine
+sudo bootvine preview shutdown --on-console
 ```
 
-`q` quits. The encrypted root unlocks with the passphrase `demo`; `Esc` quits
-while it asks. These are the scenarios the animations above were recorded
-from. The `-on-vt` examples draw the kernel console's look. If your terminal
-uses a Nerd Font "Mono" variant, run `boot-on-kmscon`, `shutdown-on-kmscon` or
-`luks-unlock-on-kmscon` to see the [kmscon](kmscon.md) look instead.
+`--sample` plays the scenarios the animations above were recorded from, and
+`--look virtual-terminal` or `--look kmscon` picks the console to imitate.
+`--on-console` shows the shutdown on the real console and returns.
+`bootvine preview --help` describes what a replay can and cannot show, and
+every option.
+
+Without bootvine installed, with [Rust](https://www.rust-lang.org/tools/install):
+
+```sh
+cargo install bootvine
+bootvine preview boot --sample
+```
 
 ### Sample machines
 

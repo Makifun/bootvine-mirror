@@ -545,7 +545,7 @@ clocks; the time arrives with the message.
 A runtime carries out commands and merges the inputs that run the whole time,
 such as the boot feed and the keys, into two streams: one whose items can fail
 and one whose items cannot. The live runtime does it with syscalls and the bus;
-the scripted demos have their own runtime that plays a script through the same
+the sample runs have their own runtime that plays a script through the same
 messages. An error in a stream ends the loop, which returns it.
 A command's result comes back as a message, such as `AskConsoleSuccessor`
 answered by `ConsoleSuccessorAnswered`.

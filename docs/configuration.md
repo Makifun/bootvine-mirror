@@ -281,6 +281,11 @@ bootvine runs, systemd prints a line for every unit. With
 failed and slow units before bootvine takes over. `quiet` implies it, and the
 NixOS module sets it.
 
+## Trying settings without rebooting
+
+`bootvine preview boot --config <file>` replays the last boot with the settings
+of that file; `bootvine preview --help` lists what else it can do.
+
 ## Running it by hand
 
 The units run bootvine with its defaults. Run by hand, it takes these options:

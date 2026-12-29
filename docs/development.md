@@ -9,7 +9,8 @@
 | `bootvine-screen/` | the screen as data and pure functions |
 | `bootvine-service-manager/` | the `ServiceManager` traits the init crates implement and the `BootTimeline` trait, with the types and errors it shares and the install and health procedures written against it |
 | `bootvine-systemd/`, `bootvine-openrc/` | the systemd and OpenRC sides |
-| `scripted-demos/` | the scripted demos and the VHS tapes that record them |
+| `bootvine-sample-runs/` | the invented sample runs behind `bootvine preview --sample`, an optional feature of `bootvine` |
+| `recording-tapes/` | the VHS tapes that record the sample runs |
 | `vm-tests/` | the VM checks: `nixos/` with sample machines, the flows that run on them and shared features and helpers, and `distributions/` for other distributions |
 | `tasks/` | repository tasks as Nushell scripts, run from the dev shell with `nu tasks/<file>.nu <task>` |
 | `flake-modules/` | the flake, one [flake-parts](https://flake.parts) module per feature; every file here is loaded |
@@ -53,7 +54,8 @@ See the [code style](style.md) for the conventions these enforce.
 | What | Command |
 | --- | --- |
 | Unit tests | `cargo test --workspace` |
-| Scripted demos | `cargo run --example boot-on-vt` (also `shutdown-`, `luks-unlock-`, each `-on-vt` or `-on-kmscon`) |
+| Sample runs | `cargo run -- preview boot --sample` (also `shutdown`, `--sample=encrypted-root`, `--look virtual-terminal` or `kmscon`) |
+| Your own last boot | `cargo run -- preview boot`; see `--help` |
 | A sample machine in a window | `nix run .#sample-vm-<machine>` |
 | One VM check | `nix build .#checks.x86_64-linux.vm-<flow>-on-<machine>` |
 | A group of VM checks | `nu tasks/vm-checks.nu run <group>`, with `quick`, `desktop`, `power`, `distributions` or `all` |

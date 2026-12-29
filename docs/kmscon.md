@@ -255,6 +255,11 @@ not back; the module rejects the other order.
 
 ## Display mode at shutdown
 
+`sudo bootvine preview shutdown --on-console` runs the same console take-over
+and the same kmscon as a shutdown and then returns to the desktop, so what
+follows can be checked without shutting down; see
+[Preview in your terminal](guide.md#preview-in-your-terminal).
+
 A monitor that changes mode goes black while it re-syncs, for several seconds
 on some. That happens at shutdown when the desktop runs another mode than the
 kernel console, for example 7680x2160 at 120 Hz against the monitor's preferred
