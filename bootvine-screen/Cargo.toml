@@ -1,24 +1,21 @@
 [package]
 categories = ["command-line-utilities", "os::linux-apis"]
 description = "The boot screen of bootvine as data and pure functions: model, messages, commands, subscriptions, update and view"
-edition = "2024"
-include = ["/src", "/LICENSE"]
+edition.workspace = true
 keywords = ["systemd", "boot", "initrd", "tui", "console"]
-license = "GPL-3.0-or-later"
+license.workspace = true
 name = "bootvine-screen"
 readme = "../README.md"
-repository = "https://codeberg.org/wvhulle/bootvine"
-rust-version = "1.91"
-version = "0.6.0"
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
 
 [lints]
 workspace = true
 
 [dependencies]
-bootvine-service-manager = { version = "0.6.0", path = "../bootvine-service-manager" }
+bootvine-service-manager = { path = "../bootvine-service-manager" }
 derive-where = "1.7.0"
-futures-core = { version = "0.3.34", default-features = false }
-heck = "0.5.0"
 jiff = { version = "0.2.38", default-features = false, features = [
   "serde",
   "std",

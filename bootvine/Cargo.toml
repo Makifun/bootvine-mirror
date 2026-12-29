@@ -1,15 +1,14 @@
 [package]
 categories = ["command-line-utilities", "os::linux-apis"]
 description = "Boot and shutdown progress for systemd or OpenRC on the console, with each job nested under the units waiting on it"
-edition = "2024"
-include = ["/src", "/LICENSE"]
+edition.workspace = true
 keywords = ["systemd", "boot", "initrd", "tui", "console"]
-license = "GPL-3.0-or-later"
+license.workspace = true
 name = "bootvine"
 readme = "../README.md"
-repository = "https://codeberg.org/wvhulle/bootvine"
-rust-version = "1.95"
-version = "0.6.0"
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
 
 [lints]
 workspace = true
@@ -23,12 +22,12 @@ sample-runs = ["dep:bootvine-sample-runs"]
 systemd = ["dep:bootvine-systemd"]
 
 [dependencies]
-bootvine-console = { version = "0.1.0", path = "../bootvine-console", default-features = false }
-bootvine-openrc = { version = "0.5.0", path = "../bootvine-openrc", optional = true }
-bootvine-sample-runs = { version = "0.1.0", path = "../bootvine-sample-runs", optional = true }
-bootvine-screen = { version = "0.6.0", path = "../bootvine-screen" }
-bootvine-service-manager = { version = "0.6.0", path = "../bootvine-service-manager" }
-bootvine-systemd = { version = "0.5.0", path = "../bootvine-systemd", optional = true }
+bootvine-console = { path = "../bootvine-console", default-features = false }
+bootvine-openrc = { path = "../bootvine-openrc", optional = true }
+bootvine-sample-runs = { path = "../bootvine-sample-runs", optional = true }
+bootvine-screen = { path = "../bootvine-screen" }
+bootvine-service-manager = { path = "../bootvine-service-manager" }
+bootvine-systemd = { path = "../bootvine-systemd", optional = true }
 clap = { version = "4.6.7", default-features = false, features = [
   "std",
   "derive",
@@ -45,4 +44,7 @@ thiserror = "2.0.12"
 toml = { version = "1.1.8", features = ["preserve_order"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-journald = "0.3.2"
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = [
+  "registry",
+  "std",
+] }

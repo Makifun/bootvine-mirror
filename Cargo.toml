@@ -1,6 +1,21 @@
 [workspace]
-members = ["bootvine", "bootvine-console", "bootvine-openrc", "bootvine-screen", "bootvine-service-manager", "bootvine-systemd", "bootvine-sample-runs"]
+members = [
+  "bootvine",
+  "bootvine-console",
+  "bootvine-openrc",
+  "bootvine-screen",
+  "bootvine-service-manager",
+  "bootvine-systemd",
+  "bootvine-sample-runs",
+]
 resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "GNU General Public License v3.0"
+repository = "https://codeberg.org/wvhulle/bootvine"
+rust-version = "1.95"
+version = "0.6.0"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -1,15 +1,16 @@
 [package]
 categories = ["os::linux-apis"]
 description = "The ServiceManager trait that bootvine's init system crates implement, with the install, health and error types it shares"
-edition = "2024"
-include = ["/src", "/LICENSE"]
+edition.workspace = true
 keywords = ["systemd", "openrc", "boot", "init", "console"]
-license = "GPL-3.0-or-later"
+license.workspace = true
+
 name = "bootvine-service-manager"
 readme = "../README.md"
-repository = "https://codeberg.org/wvhulle/bootvine"
-rust-version = "1.91"
-version = "0.6.0"
+repository.workspace = true
+
+rust-version.workspace = true
+version.workspace = true
 
 [lints]
 workspace = true

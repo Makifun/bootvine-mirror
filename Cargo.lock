@@ -131,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "bootvine-console"
-version = "0.1.0"
+version = "0.6.0"
 dependencies = [
  "bootvine-screen",
  "bootvine-service-manager",
@@ -153,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "bootvine-openrc"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "bootvine-screen",
  "bootvine-service-manager",
@@ -169,7 +169,7 @@ dependencies = [
 
 [[package]]
 name = "bootvine-sample-runs"
-version = "0.1.0"
+version = "0.6.0"
 dependencies = [
  "bootvine-console",
  "bootvine-screen",
@@ -178,7 +178,6 @@ dependencies = [
  "futures",
  "ratatui",
  "tokio",
- "zeroize",
 ]
 
 [[package]]
@@ -188,8 +187,6 @@ dependencies = [
  "bootvine-service-manager",
  "derive-where",
  "futures",
- "futures-core",
- "heck",
  "jiff",
  "nf-icons",
  "petgraph",
@@ -219,7 +216,7 @@ dependencies = [
 
 [[package]]
 name = "bootvine-systemd"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "bootvine-screen",
  "bootvine-service-manager",
@@ -348,21 +345,20 @@ dependencies = [
 
 [[package]]
 name = "const-random"
-version = "0.1.18"
+version = "0.1.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "87e00182fe74b066627d63b85fd550ac2998d4b0bd86bfed477a0ae4c7c71359"
+checksum = "d38d4bb3e79c716fd0330d8da84171b0135e59e01076e99f22b75a64c56e952c"
 dependencies = [
  "const-random-macro",
 ]
 
 [[package]]
 name = "const-random-macro"
-version = "0.1.16"
+version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f9d839f2a20b0aee515dc581a6172f2321f96cab76c1a38a4c584a194955390e"
+checksum = "d66bb491e9fc48cb3fed9d57df886880a751d540d645ebc86b6d9d35b8fa8457"
 dependencies = [
- "getrandom 0.2.17",
- "once_cell",
+ "getrandom 0.4.3",
  "tiny-keccak",
 ]
 

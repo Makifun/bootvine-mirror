@@ -1,22 +1,24 @@
 [package]
 categories = ["os::linux-apis"]
 description = "The systemd side of bootvine: the job feed over systemd's private socket, journal lines, the password agent and the switch to the real root"
-edition = "2024"
-include = ["/src", "/system-files", "/LICENSE"]
+edition.workspace = true
 keywords = ["systemd", "boot", "initrd", "tui", "console"]
-license = "GPL-3.0-or-later"
+license.workspace = true
 name = "bootvine-systemd"
 readme = "../README.md"
-repository = "https://codeberg.org/wvhulle/bootvine"
-rust-version = "1.95"
-version = "0.5.0"
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
 
 [lints]
 workspace = true
 
+[package.metadata.cargo-machete]
+ignored = ["rust-ini"]
+
 [dependencies]
-bootvine-screen = { version = "0.6.0", path = "../bootvine-screen" }
-bootvine-service-manager = { version = "0.6.0", path = "../bootvine-service-manager" }
+bootvine-screen = { path = "../bootvine-screen" }
+bootvine-service-manager = { path = "../bootvine-service-manager" }
 futures = { version = "0.3.34", default-features = false, features = [
   "std",
   "async-await",
@@ -44,6 +46,12 @@ tokio = { version = "1.54.0", default-features = false, features = [
 ] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 unicode_names2_macros = "4.0.0"
-zbus = { version = "6.3.0", default-features = false, features = ["tokio", "p2p"] }
-zbus_systemd = { version = "0.26201.0", default-features = false, features = ["systemd1", "zbus-async-tokio"] }
+zbus = { version = "6.3.0", default-features = false, features = [
+  "tokio",
+  "p2p",
+] }
+zbus_systemd = { version = "0.26201.0", default-features = false, features = [
+  "systemd1",
+  "zbus-async-tokio",
+] }
 zeroize = "1.9.1"
