@@ -161,9 +161,18 @@ fn labels_of_earlier_versions_still_name_a_phase() {
 }
 
 fn drawn_rows(state: &BootTracker<TestTimeline>, now: Duration, screen_height: u16) -> Vec<String> {
+    drawn_rows_on_width(state, now, screen_height, 120)
+}
+
+fn drawn_rows_on_width(
+    state: &BootTracker<TestTimeline>,
+    now: Duration,
+    screen_height: u16,
+    screen_width: u16,
+) -> Vec<String> {
     let mut boot_screen = BootScreen::new(state.clone(), Timing::default(), now);
     boot_screen.project(now);
-    let area = Rect::new(0, 0, 120, screen_height);
+    let area = Rect::new(0, 0, screen_width, screen_height);
     let mut drawn = Buffer::empty(area);
     BootView {
         boot_tracker: &boot_screen.boot_tracker,
@@ -292,5 +301,26 @@ fn the_header_shows_what_the_service_manager_reports_about_itself() {
     assert!(
         reported[0].contains("SystemState=starting NJobs=1"),
         "drawn {reported:#?}"
+    );
+}
+
+#[test]
+fn a_wide_screen_shows_the_job_type_in_the_words_of_the_service_manager() {
+    let mut state = BootTracker::<TestTimeline>::new(Phase::StageTwoStartup);
+    queue_unit(&mut state, waiting("app.service", &[]), seconds(1));
+    let narrow_rows = drawn_rows(&state, seconds(2), 12);
+    assert!(
+        !narrow_rows.iter().any(|row| row.contains("State")),
+        "drawn {narrow_rows:#?}"
+    );
+    let rows = drawn_rows_on_width(&state, seconds(2), 12, 200);
+    let unit_row = rows
+        .iter()
+        .find(|row| row.contains("app"))
+        .unwrap_or_else(|| panic!("a row for app, drawn {rows:#?}"));
+    assert!(unit_row.contains("Service   start"), "drawn {rows:#?}");
+    assert!(
+        rows.iter().any(|row| row.contains("State")),
+        "drawn {rows:#?}"
     );
 }

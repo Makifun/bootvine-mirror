@@ -1,6 +1,6 @@
 use std::iter::successors;
 
-use crate::boot_model::{BootTreeNode, BootvineUnitRole, UnitStatus};
+use crate::boot_model::{BootTreeNode, BootvineUnitRole, BootvineUnitStatus};
 
 const MIN_FOLDED_LINKS: usize = 2;
 
@@ -73,7 +73,7 @@ impl BootTreeNode {
     fn running_path(&self) -> RunningPath {
         match self {
             Self::Unit {
-                unit_status: UnitStatus::Running { .. } | UnitStatus::Failed(_),
+                unit_status: BootvineUnitStatus::Running { .. } | BootvineUnitStatus::Failed(_),
                 ..
             } => RunningPath::LeadsThere,
             Self::RootTarget { child_nodes, .. } | Self::Unit { child_nodes, .. } => child_nodes
@@ -121,7 +121,7 @@ impl BootTreeNode {
     fn chain_role(&self) -> ChainRole {
         match self {
             Self::Unit {
-                unit_status: UnitStatus::Waiting,
+                unit_status: BootvineUnitStatus::Waiting,
                 child_nodes,
                 ..
             } if child_nodes.len() == 1 => ChainRole::Link,

@@ -13,10 +13,10 @@ use super::{
     Activity, BootTracker, BootvineBootEnd, BootvineDisplayHandover, BootvineEarlierPhases,
     BootvineJobDirection, BootvineManagerReport, BootvineOwnPhase, BootvinePhase,
     BootvinePhaseDrawing, BootvineRootSwitchMark, BootvineUnitProgress, BootvineUnitRole,
-    BootvineUnwaitedUnits, FailedUnit, FailureCause, FailureExplanation, FinishedPhase,
-    FinishedPhaseTree, FinishedRun, JobFailure, JobProgress, JournalExcerpt, JournalLines,
-    PendingJob, Root, RunEnding, RunOutcome, Tally, TransitionTime, UnitFacts, UnitRecord,
-    UnitStatus, unit_facts::display_label,
+    BootvineUnitStatus, BootvineUnwaitedUnits, FailedUnit, FailureCause, FailureExplanation,
+    FinishedPhase, FinishedPhaseTree, FinishedRun, JobFailure, JobProgress, JournalExcerpt,
+    JournalLines, PendingJob, Root, RunEnding, RunOutcome, Tally, TransitionTime, UnitFacts,
+    UnitRecord, unit_facts::display_label,
 };
 use crate::{
     phases::console_handover::DisplayHandoff, screen_glyphs::nerd_icons::CONSOLE_HANDOVER_ICON,
@@ -204,11 +204,11 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
             at,
         };
         let label = display_label(&record.facts);
-        let unit_status = UnitStatus::from(&*record);
+        let unit_status = BootvineUnitStatus::from(&*record);
         let direction = Timeline::Manager::job_direction(job.job_type);
         let run_started = record.transition_started(direction);
         let unit_role = Timeline::Manager::unit_drawing(&record.facts.name).role;
-        if let UnitStatus::Failed(failure) = unit_status {
+        if let BootvineUnitStatus::Failed(failure) = unit_status {
             self.record_failure(unit, label.clone(), failure);
         }
         if let TransitionTime::At(started_at) = run_started
@@ -221,11 +221,11 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
                 started_at,
                 finished_at: at,
                 outcome: match unit_status {
-                    UnitStatus::Failed(_) => RunOutcome::Failed,
-                    UnitStatus::Waiting
-                    | UnitStatus::Running { .. }
-                    | UnitStatus::Finished { .. }
-                    | UnitStatus::NoJob => RunOutcome::Ended,
+                    BootvineUnitStatus::Failed(_) => RunOutcome::Failed,
+                    BootvineUnitStatus::Waiting
+                    | BootvineUnitStatus::Running { .. }
+                    | BootvineUnitStatus::Finished { .. }
+                    | BootvineUnitStatus::NoJob => RunOutcome::Ended,
                 },
             });
         }
@@ -284,7 +284,12 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
         let finished_units = self
             .units
             .values()
-            .filter(|record| matches!(UnitStatus::from(*record), UnitStatus::Finished { .. }))
+            .filter(|record| {
+                matches!(
+                    BootvineUnitStatus::from(*record),
+                    BootvineUnitStatus::Finished { .. }
+                )
+            })
             .count();
         let finished_in_this_phase_since = self.running_phase_units_since();
         info!(
@@ -335,11 +340,11 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
             ..Tally::default()
         };
         self.units.values().fold(carried, |mut tally, record| {
-            match UnitStatus::from(record) {
-                UnitStatus::Running { .. } => tally.running += 1,
-                UnitStatus::Waiting => tally.waiting += 1,
-                UnitStatus::Finished { .. } => tally.done += 1,
-                UnitStatus::Failed(_) | UnitStatus::NoJob => {}
+            match BootvineUnitStatus::from(record) {
+                BootvineUnitStatus::Running { .. } => tally.running += 1,
+                BootvineUnitStatus::Waiting => tally.waiting += 1,
+                BootvineUnitStatus::Finished { .. } => tally.done += 1,
+                BootvineUnitStatus::Failed(_) | BootvineUnitStatus::NoJob => {}
             }
             tally
         })

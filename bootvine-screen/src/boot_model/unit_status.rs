@@ -1,14 +1,14 @@
-use std::time::Duration;
+use std::{iter::once, time::Duration};
 
 use bootvine_service_manager::{boot_timeline::BootTimeline, service_manager::UnitVocabulary};
 
 use super::{
     BootvineJobDirection, BootvineJobEnding, BootvineUnitProgress, JobFailure, JobProgress,
-    PendingJob, RunDeadline, TransitionTime, UnitRecord,
+    PendingJob, RunDeadline, TransitionTime, UnitRecord, UnitStateReport,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnitStatus {
+pub enum BootvineUnitStatus {
     Waiting,
     Running {
         queued_at: Duration,
@@ -33,7 +33,25 @@ impl<Timeline: BootTimeline> UnitRecord<Timeline> {
         }
     }
 
-    fn running_status(&self, job: PendingJob<Timeline>) -> UnitStatus {
+    pub(super) fn manager_words(&self) -> Vec<String> {
+        let state_word = match self.activity.state {
+            UnitStateReport::Reported(state) => vec![state.to_string()],
+            UnitStateReport::Unreported => Vec::new(),
+        };
+        let mut words: Vec<String> = match self.progress {
+            JobProgress::NoJob => state_word,
+            JobProgress::Pending(pending_job) => once(pending_job.job_type.to_string())
+                .chain(state_word)
+                .collect(),
+            JobProgress::Removed {
+                job_type, result, ..
+            } => vec![job_type.to_string(), result.to_string()],
+        };
+        words.dedup();
+        words
+    }
+
+    fn running_status(&self, job: PendingJob<Timeline>) -> BootvineUnitStatus {
         let direction = Timeline::Manager::job_direction(job.job_type);
         let since = match self.transition_started(direction) {
             TransitionTime::At(started_at) => started_at,
@@ -44,7 +62,7 @@ impl<Timeline: BootTimeline> UnitRecord<Timeline> {
             BootvineJobDirection::Stop => timeouts.stop,
             BootvineJobDirection::Start | BootvineJobDirection::Unknown => timeouts.start,
         };
-        UnitStatus::Running {
+        BootvineUnitStatus::Running {
             queued_at: job.queued_at,
             since,
             deadline: transition_limit
@@ -55,7 +73,7 @@ impl<Timeline: BootTimeline> UnitRecord<Timeline> {
     }
 }
 
-impl<Timeline: BootTimeline> From<&UnitRecord<Timeline>> for UnitStatus {
+impl<Timeline: BootTimeline> From<&UnitRecord<Timeline>> for BootvineUnitStatus {
     fn from(record: &UnitRecord<Timeline>) -> Self {
         match (record.progress, record.activity.state.progress()) {
             (JobProgress::NoJob, _) => Self::NoJob,

@@ -3,7 +3,7 @@ use std::{cmp::Ordering, collections::HashMap, time::Duration};
 use bootvine_service_manager::boot_timeline::{BootTimeline, UnitNameOf};
 use petgraph::graph::DiGraph;
 
-use super::{BootTracker, BootvineJobEnding, TransitionTime, UnitRecord, UnitStatus};
+use super::{BootTracker, BootvineJobEnding, BootvineUnitStatus, TransitionTime, UnitRecord};
 
 pub(super) type WaitingGraph<'units, Timeline> = DiGraph<&'units UnitNameOf<Timeline>, ()>;
 
@@ -16,17 +16,19 @@ pub(super) enum SiblingRank {
 
 impl<Timeline: BootTimeline> From<&UnitRecord<Timeline>> for SiblingRank {
     fn from(record: &UnitRecord<Timeline>) -> Self {
-        match UnitStatus::from(record) {
-            UnitStatus::Running { since, .. } => Self::RunningSince(since),
-            UnitStatus::Finished {
+        match BootvineUnitStatus::from(record) {
+            BootvineUnitStatus::Running { since, .. } => Self::RunningSince(since),
+            BootvineUnitStatus::Finished {
                 ending: BootvineJobEnding::Done,
                 at,
             } => Self::RunningSince(match record.activity.inactive_exit {
                 TransitionTime::At(started_at) => started_at,
                 TransitionTime::Unreported => at,
             }),
-            UnitStatus::Failed(_) => Self::Failed,
-            UnitStatus::Waiting | UnitStatus::Finished { .. } | UnitStatus::NoJob => Self::Waiting,
+            BootvineUnitStatus::Failed(_) => Self::Failed,
+            BootvineUnitStatus::Waiting
+            | BootvineUnitStatus::Finished { .. }
+            | BootvineUnitStatus::NoJob => Self::Waiting,
         }
     }
 }
@@ -47,14 +49,16 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
         let mut drawn_units: Vec<&UnitNameOf<Timeline>> = self
             .units
             .iter()
-            .filter(|(name, record)| match UnitStatus::from(*record) {
-                UnitStatus::Waiting | UnitStatus::Running { .. } | UnitStatus::Failed(_) => true,
-                UnitStatus::Finished {
+            .filter(|(name, record)| match BootvineUnitStatus::from(*record) {
+                BootvineUnitStatus::Waiting
+                | BootvineUnitStatus::Running { .. }
+                | BootvineUnitStatus::Failed(_) => true,
+                BootvineUnitStatus::Finished {
                     ending: BootvineJobEnding::Done,
                     at,
                 } => at >= finished_since || root_target == Some(*name),
-                UnitStatus::Finished { .. } => root_target == Some(*name),
-                UnitStatus::NoJob => false,
+                BootvineUnitStatus::Finished { .. } => root_target == Some(*name),
+                BootvineUnitStatus::NoJob => false,
             })
             .map(|(name, _)| name)
             .collect();

@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{
+    fmt::{self, Display, Formatter},
+    time::Duration,
+};
 
 use derive_where::derive_where;
 
@@ -194,4 +197,36 @@ pub struct BootvineUnitMilestone<Manager: UnitVocabulary> {
 pub enum BootvineTrackedUnits {
     Kept,
     Forgotten,
+}
+
+impl Display for BootvineUnitProgress {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::NotStarted => "not started",
+            Self::Starting => "starting",
+            Self::Started => "started",
+            Self::Changing => "changing",
+            Self::Failed => "failed",
+        })
+    }
+}
+
+impl Display for BootvineJobDirection {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Start => "start",
+            Self::Stop => "stop",
+            Self::Unknown => "unknown",
+        })
+    }
+}
+
+impl Display for BootvineJobEnding {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Done => "done",
+            Self::Dropped => "dropped",
+            Self::Failed(_) => "failed",
+        })
+    }
 }

@@ -21,8 +21,8 @@ use petgraph::{
 };
 
 use super::{
-    BootTracker, BootvinePhase, BootvineUnitDrawing, BootvineUnitRole, BootvineUnwaitedUnits,
-    UnitDescription, UnitFacts, UnitStatus,
+    BootTracker, BootvinePhase, BootvineUnitDrawing, BootvineUnitRole, BootvineUnitStatus,
+    BootvineUnwaitedUnits, UnitDescription, UnitRecord,
     unit_facts::{display_label, shown_description},
     waiting_graph::WaitingGraph,
 };
@@ -37,6 +37,7 @@ struct NestingEdge {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnitSummary {
     pub display_label: String,
+    pub state_words: String,
     pub unit_description: UnitDescription,
     pub drawing: BootvineUnitDrawing,
 }
@@ -56,7 +57,7 @@ pub enum BootTreeNode {
     },
     Unit {
         unit: UnitSummary,
-        unit_status: UnitStatus,
+        unit_status: BootvineUnitStatus,
         folded_chain: Vec<String>,
         child_nodes: Vec<BootTreeNode>,
     },
@@ -82,7 +83,8 @@ impl BootTreeNode {
             }],
             Self::Unit {
                 unit,
-                unit_status: unit_status @ (UnitStatus::Finished { .. } | UnitStatus::Failed(_)),
+                unit_status:
+                    unit_status @ (BootvineUnitStatus::Finished { .. } | BootvineUnitStatus::Failed(_)),
                 folded_chain,
                 child_nodes,
             } => vec![Self::Unit {
@@ -97,7 +99,10 @@ impl BootTreeNode {
                 ..
             }
             | Self::Unit {
-                unit_status: UnitStatus::Waiting | UnitStatus::Running { .. } | UnitStatus::NoJob,
+                unit_status:
+                    BootvineUnitStatus::Waiting
+                    | BootvineUnitStatus::Running { .. }
+                    | BootvineUnitStatus::NoJob,
                 child_nodes,
                 ..
             } => settled_forest(child_nodes),
@@ -112,12 +117,13 @@ fn settled_forest(forest: Vec<BootTreeNode>) -> Vec<BootTreeNode> {
         .collect()
 }
 
-impl<Manager: UnitVocabulary> From<&UnitFacts<Manager>> for UnitSummary {
-    fn from(facts: &UnitFacts<Manager>) -> Self {
+impl<Timeline: BootTimeline> From<&UnitRecord<Timeline>> for UnitSummary {
+    fn from(record: &UnitRecord<Timeline>) -> Self {
         Self {
-            display_label: display_label(facts),
-            unit_description: shown_description(facts),
-            drawing: Manager::unit_drawing(&facts.name),
+            display_label: display_label(&record.facts),
+            state_words: record.manager_words().join(": "),
+            unit_description: shown_description(&record.facts),
+            drawing: Timeline::Manager::unit_drawing(&record.facts.name),
         }
     }
 }
@@ -263,8 +269,8 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
         let mut child_units = children_of.get(unit).cloned().unwrap_or_default();
         child_units.sort_by(|left, right| self.sibling_order(left, right));
         BootTreeNode::Unit {
-            unit: UnitSummary::from(&record.facts),
-            unit_status: UnitStatus::from(record),
+            unit: UnitSummary::from(record),
+            unit_status: BootvineUnitStatus::from(record),
             folded_chain: Vec::new(),
             child_nodes: child_units
                 .into_iter()
@@ -297,7 +303,7 @@ enum FinishedLeafRoots {
 fn drawn_root(node: BootTreeNode) -> Option<BootTreeNode> {
     match &node {
         BootTreeNode::Unit {
-            unit_status: UnitStatus::Finished { .. } | UnitStatus::NoJob,
+            unit_status: BootvineUnitStatus::Finished { .. } | BootvineUnitStatus::NoJob,
             child_nodes,
             ..
         } if child_nodes.is_empty() => None,
@@ -315,10 +321,12 @@ fn marked_root_target(node: BootTreeNode) -> BootTreeNode {
         } if unit.drawing.role == BootvineUnitRole::Milestone => BootTreeNode::RootTarget {
             target: unit,
             target_progress: match unit_status {
-                UnitStatus::Finished { .. } | UnitStatus::NoJob => RootTargetProgress::Reached,
-                UnitStatus::Waiting | UnitStatus::Running { .. } | UnitStatus::Failed(_) => {
-                    RootTargetProgress::Current
+                BootvineUnitStatus::Finished { .. } | BootvineUnitStatus::NoJob => {
+                    RootTargetProgress::Reached
                 }
+                BootvineUnitStatus::Waiting
+                | BootvineUnitStatus::Running { .. }
+                | BootvineUnitStatus::Failed(_) => RootTargetProgress::Current,
             },
             child_nodes,
         },

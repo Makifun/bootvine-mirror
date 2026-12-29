@@ -23,8 +23,8 @@ use super::{
 };
 use crate::{
     boot_model::{
-        BootTracker, BootTreeNode, BootvineKindTag, BootvineUnitRole, JobFailure,
-        RootTargetProgress, RunDeadline, UnitDescription, UnitStatus, UnitSummary,
+        BootTracker, BootTreeNode, BootvineKindTag, BootvineUnitRole, BootvineUnitStatus,
+        JobFailure, RootTargetProgress, RunDeadline, UnitDescription, UnitSummary,
     },
     screen_glyphs::{Glyphs, UnitMarkers},
     screen_settings::color_scheme::TreeColors,
@@ -50,6 +50,8 @@ impl From<&line::Set<'_>> for TreeConnectors {
 const SPINNER_STEP: Duration = Duration::from_millis(100);
 const LABEL_SHARE: u16 = 3;
 const DESCRIPTION_SHARE: u16 = 2;
+const STATE_COLUMN_WIDTH: u16 = 20;
+const NARROWEST_SCREEN_WITH_STATES: u16 = 180;
 const SHOW_TIMEOUT_AFTER: Duration = Duration::from_secs(5);
 const UNITS_TRUNK: &str = "      ";
 
@@ -156,12 +158,19 @@ pub(crate) struct Columns {
     pub(super) constraints: Vec<Constraint>,
     label: u16,
     annotations: AnnotationColumns,
+    state: StateColumn,
     timeout: TimeoutColumn,
 }
 
 #[derive(Clone, Copy)]
 enum AnnotationColumns {
     Shown { description_width: u16 },
+    Hidden,
+}
+
+#[derive(Clone, Copy)]
+enum StateColumn {
+    Shown,
     Hidden,
 }
 
@@ -190,6 +199,7 @@ fn label_only_columns(width: u16, timeout: TimeoutColumn) -> Columns {
         label: solved[0].width,
         constraints,
         annotations: AnnotationColumns::Hidden,
+        state: StateColumn::Hidden,
         timeout,
     }
 }
@@ -210,20 +220,26 @@ impl Columns {
 }
 
 fn annotated_columns(width: u16, timeout: TimeoutColumn) -> Columns {
+    let (state, state_constraint, description_index) = if width >= NARROWEST_SCREEN_WITH_STATES {
+        (StateColumn::Shown, vec![Length(STATE_COLUMN_WIDTH)], 3)
+    } else {
+        (StateColumn::Hidden, Vec::new(), 2)
+    };
     let constraints = with_trailing_columns(
-        vec![
-            Fill(LABEL_SHARE),
-            Length(ANNOTATION_COLUMN_WIDTH),
-            Fill(DESCRIPTION_SHARE),
-        ],
+        [Fill(LABEL_SHARE), Length(ANNOTATION_COLUMN_WIDTH)]
+            .into_iter()
+            .chain(state_constraint)
+            .chain(once(Fill(DESCRIPTION_SHARE)))
+            .collect(),
         timeout,
     );
     let solved = solved_widths(&constraints, width);
     Columns {
         label: solved[0].width,
         annotations: AnnotationColumns::Shown {
-            description_width: solved[2].width,
+            description_width: solved[description_index].width,
         },
+        state,
         constraints,
         timeout,
     }
@@ -320,6 +336,7 @@ impl UnitTree<'_> {
         Row::new(columns.shown([
             self.phase.label.clone(),
             self.phase.kind.clone(),
+            Line::default(),
             Line::from(Span::styled(
                 columns.fitted_description(&self.phase.description.content, self.glyphs.ellipsis),
                 self.phase.description.style,
@@ -332,7 +349,7 @@ impl UnitTree<'_> {
     fn run_timeout(&self, node: &BootTreeNode) -> RunTimeout {
         let BootTreeNode::Unit {
             unit_status:
-                UnitStatus::Running {
+                BootvineUnitStatus::Running {
                     since,
                     deadline: RunDeadline::At(deadline),
                     ..
@@ -414,16 +431,18 @@ impl UnitTree<'_> {
         }
     }
 
-    fn unit_label_style(&self, unit: &UnitSummary, unit_status: UnitStatus) -> Style {
+    fn unit_label_style(&self, unit: &UnitSummary, unit_status: BootvineUnitStatus) -> Style {
         match unit_status {
-            UnitStatus::Failed(failure) if failure != JobFailure::Dependency => {
+            BootvineUnitStatus::Failed(failure) if failure != JobFailure::Dependency => {
                 Style::from(self.colors.failed_unit).bold()
             }
-            UnitStatus::Failed(_) => Style::from(self.colors.failed_unit).dim(),
+            BootvineUnitStatus::Failed(_) => Style::from(self.colors.failed_unit).dim(),
             _ if unit.drawing.role == BootvineUnitRole::Milestone => self.colors.target.into(),
-            UnitStatus::Running { .. } => self.colors.running_unit.into(),
-            UnitStatus::Waiting => self.colors.waiting_unit.into(),
-            UnitStatus::Finished { .. } | UnitStatus::NoJob => self.colors.finished_unit.into(),
+            BootvineUnitStatus::Running { .. } => self.colors.running_unit.into(),
+            BootvineUnitStatus::Waiting => self.colors.waiting_unit.into(),
+            BootvineUnitStatus::Finished { .. } | BootvineUnitStatus::NoJob => {
+                self.colors.finished_unit.into()
+            }
         }
     }
 
@@ -445,24 +464,24 @@ impl UnitTree<'_> {
         }
     }
 
-    fn unit_marker(&self, unit: &UnitSummary, unit_status: UnitStatus) -> Span<'static> {
+    fn unit_marker(&self, unit: &UnitSummary, unit_status: BootvineUnitStatus) -> Span<'static> {
         let framed = |mark: &str| match self.glyphs.unit_markers {
             UnitMarkers::Bare { .. } => format!("{mark} "),
             UnitMarkers::Bracketed => format!("[{mark}] "),
         };
         match unit_status {
-            UnitStatus::Failed(_) => framed(self.glyphs.failed).fg(self.colors.failed_unit),
+            BootvineUnitStatus::Failed(_) => framed(self.glyphs.failed).fg(self.colors.failed_unit),
             _ if unit.drawing.role == BootvineUnitRole::Milestone => Span::default(),
-            UnitStatus::Running { .. } => {
+            BootvineUnitStatus::Running { .. } => {
                 framed(spinner_at(self.now, self.glyphs.spinner)).fg(self.colors.running_marker)
             }
-            UnitStatus::Waiting => match self.glyphs.unit_markers {
+            BootvineUnitStatus::Waiting => match self.glyphs.unit_markers {
                 UnitMarkers::Bare { waiting } => {
                     format!("{waiting} ").fg(self.colors.waiting_marker)
                 }
                 UnitMarkers::Bracketed => "[ ] ".fg(self.colors.waiting_marker),
             },
-            UnitStatus::Finished { .. } | UnitStatus::NoJob => {
+            BootvineUnitStatus::Finished { .. } | BootvineUnitStatus::NoJob => {
                 framed(self.glyphs.done).fg(self.colors.finished_marker)
             }
         }
@@ -529,7 +548,7 @@ impl UnitTree<'_> {
         };
         let timer = match node {
             BootTreeNode::Unit {
-                unit_status: UnitStatus::Running { since, .. },
+                unit_status: BootvineUnitStatus::Running { since, .. },
                 ..
             } if self
                 .now
@@ -567,6 +586,7 @@ impl UnitTree<'_> {
                     ANNOTATION_COLUMN_WIDTH,
                 ))
                 .fg(self.colors.columns),
+                Line::from(annotation(&summary.state_words, STATE_COLUMN_WIDTH)).style(style),
                 match (&summary.unit_description, columns.annotations) {
                     (
                         UnitDescription::Text(description),
@@ -585,10 +605,13 @@ impl UnitTree<'_> {
 }
 
 impl Columns {
-    pub(super) fn shown<Cell>(&self, cells: [Cell; 5]) -> impl Iterator<Item = Cell> {
-        let [label, kind, description, running, timeout] = cells;
+    pub(super) fn shown<Cell>(&self, cells: [Cell; 6]) -> impl Iterator<Item = Cell> {
+        let [label, kind, state, description, running, timeout] = cells;
         let annotations = match self.annotations {
-            AnnotationColumns::Shown { .. } => vec![kind, description],
+            AnnotationColumns::Shown { .. } => match self.state {
+                StateColumn::Shown => vec![kind, state, description],
+                StateColumn::Hidden => vec![kind, description],
+            },
             AnnotationColumns::Hidden => Vec::new(),
         };
         let timeouts = match self.timeout {

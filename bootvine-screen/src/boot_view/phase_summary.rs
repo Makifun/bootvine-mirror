@@ -174,6 +174,7 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
                 format!("{:<phase_name_width$}{unit_name}", "Phase").fg(self.colors.description),
             ]),
             column_name("Kind"),
+            column_name("State"),
             column_name("Description"),
             column_name("Running").right_aligned(),
             column_name(TIMEOUT_HEADER).right_aligned(),
@@ -194,6 +195,7 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
                         cells.units_end,
                     ]),
                     Line::from(cells.kind),
+                    Line::default(),
                     Line::from(
                         Span::styled(
                             columns.fitted_description(

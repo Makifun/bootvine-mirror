@@ -38,7 +38,7 @@ use serde::{Deserialize, Serialize};
 
 pub use self::{
     forest_layout::{BootTreeNode, FinishedPhaseTree, RootTargetProgress, UnitSummary},
-    unit_status::UnitStatus,
+    unit_status::BootvineUnitStatus,
 };
 use crate::phases::console_handover::DisplayHandoff;
 

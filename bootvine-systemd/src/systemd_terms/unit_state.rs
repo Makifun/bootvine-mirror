@@ -1,3 +1,5 @@
+use std::fmt::{self, Display, Formatter};
+
 use bootvine_screen::screen_glyphs::nerd_icons::{
     AUTOMOUNT_ICON, DEVICE_ICON, MOUNT_ICON, PATH_ICON, SCOPE_ICON, SERVICE_ICON, SLICE_ICON,
     SOCKET_ICON, SWAP_ICON, TARGET_ICON, TIMER_ICON,
@@ -302,5 +304,58 @@ impl From<&str> for JobType {
             "nop" => Self::Nop,
             _ => Self::Unknown,
         }
+    }
+}
+
+impl Display for ActiveState {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Active => "active",
+            Self::Reloading => "reloading",
+            Self::Inactive => "inactive",
+            Self::Failed => "failed",
+            Self::Activating => "activating",
+            Self::Deactivating => "deactivating",
+            Self::Maintenance => "maintenance",
+            Self::Refreshing => "refreshing",
+        })
+    }
+}
+
+impl Display for JobType {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Start => "start",
+            Self::VerifyActive => "verify-active",
+            Self::Stop => "stop",
+            Self::Reload => "reload",
+            Self::ReloadOrStart => "reload-or-start",
+            Self::Restart => "restart",
+            Self::TryRestart => "try-restart",
+            Self::TryReload => "try-reload",
+            Self::Nop => "nop",
+            Self::Unknown => "unknown",
+        })
+    }
+}
+
+impl Display for JobResult {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Done => "done",
+            Self::Canceled => "canceled",
+            Self::Timeout => "timeout",
+            Self::Failed => "failed",
+            Self::Dependency => "dependency",
+            Self::Skipped => "skipped",
+            Self::Invalid => "invalid",
+            Self::Assert => "assert",
+            Self::Unsupported => "unsupported",
+            Self::Collected => "collected",
+            Self::Once => "once",
+            Self::Frozen => "frozen",
+            Self::Concurrency => "concurrency",
+            Self::Unknown => "unknown",
+        })
     }
 }

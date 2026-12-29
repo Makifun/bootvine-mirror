@@ -41,7 +41,7 @@ use self::{
 use crate::{
     boot_model::{
         BootTracker, BootTreeNode, BootvineManagerReport, BootvineRootSwitchMark, BootvineUnitRole,
-        JobFailure, UnitStatus, boot_origin::BootOrigin,
+        BootvineUnitStatus, JobFailure, boot_origin::BootOrigin,
     },
     screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
@@ -134,7 +134,7 @@ impl<Timeline: BootTimeline> BootView<'_, Timeline> {
                 BootTreeNode::Unit {
                     unit,
                     unit_status:
-                        UnitStatus::Running {
+                        BootvineUnitStatus::Running {
                             queued_at, since, ..
                         },
                     ..

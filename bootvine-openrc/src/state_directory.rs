@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    fmt::{self, Display, Formatter},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -196,4 +197,10 @@ pub(crate) fn state_changes(
         .into_event_stream([0_u8; INOTIFY_BUFFER])?
         .ready_chunks(EVENTS_PER_REFRESH)
         .map(|events| events.into_iter().try_for_each(|event| event.map(drop))))
+}
+
+impl Display for ServiceState {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.directory_name())
+    }
 }
