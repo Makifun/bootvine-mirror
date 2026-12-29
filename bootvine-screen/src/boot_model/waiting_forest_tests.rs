@@ -1,7 +1,10 @@
 use std::{iter::once, time::Duration};
 
-use super::{BootTracker, BootTreeNode, JobResult, Phase};
-use crate::boot_test_fixtures::{queued_boot, waiting};
+use super::{BootTracker, BootTreeNode, Phase};
+use crate::{
+    boot_model::BootvineJobEnding,
+    boot_test_fixtures::{TestManager, queued_boot, waiting},
+};
 
 fn outline_lines(nodes: &[BootTreeNode], depth: usize) -> Vec<String> {
     nodes
@@ -22,7 +25,7 @@ fn outline_lines(nodes: &[BootTreeNode], depth: usize) -> Vec<String> {
         .collect()
 }
 
-fn outline(state: &BootTracker, finished_since: Duration) -> Vec<String> {
+fn outline(state: &BootTracker<TestManager>, finished_since: Duration) -> Vec<String> {
     outline_lines(&state.waiting_forest(finished_since), 0)
 }
 
@@ -113,7 +116,7 @@ fn a_finished_target_below_the_root_is_dropped_after_the_cutoff() {
             waiting("app.service", &[]),
         ],
     );
-    state.finish_job(2, JobResult::Done, Duration::from_secs(1));
+    state.finish_job(2, BootvineJobEnding::Done, Duration::from_secs(1));
     assert_eq!(
         outline(&state, Duration::from_secs(5)),
         ["multi-user.target Current", "  basic.target", "    app"]
@@ -130,7 +133,7 @@ fn a_recently_finished_unit_stays_under_its_waiter_until_the_cutoff() {
             waiting("app.service", &[]),
         ],
     );
-    state.finish_job(2, JobResult::Done, Duration::from_secs(10));
+    state.finish_job(2, BootvineJobEnding::Done, Duration::from_secs(10));
     assert_eq!(
         outline(&state, Duration::from_secs(5)),
         ["multi-user.target Current", "  app"]
@@ -207,8 +210,8 @@ fn the_root_target_is_marked_reached_once_its_job_finished() {
         outline(&state, Duration::ZERO),
         ["multi-user.target Current", "  app"]
     );
-    state.finish_job(2, JobResult::Done, Duration::from_secs(1));
-    state.finish_job(1, JobResult::Done, Duration::from_secs(2));
+    state.finish_job(2, BootvineJobEnding::Done, Duration::from_secs(1));
+    state.finish_job(1, BootvineJobEnding::Done, Duration::from_secs(2));
     assert_eq!(
         outline(&state, Duration::ZERO),
         ["multi-user.target Reached", "  app"]

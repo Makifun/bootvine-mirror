@@ -1,5 +1,6 @@
 use std::{iter::once, time::Duration};
 
+use bootvine_service_manager::service_manager::ServiceManager;
 use ratatui_core::{
     buffer::Buffer,
     layout::{
@@ -22,8 +23,8 @@ use super::{
 };
 use crate::{
     boot_model::{
-        BootTracker, BootTreeNode, JobFailure, RootTargetProgress, RunDeadline, UnitDescription,
-        UnitKind, UnitStatus, UnitSummary,
+        BootTracker, BootTreeNode, BootvineKindTag, BootvineUnitRole, JobFailure,
+        RootTargetProgress, RunDeadline, UnitDescription, UnitStatus, UnitSummary,
     },
     screen_glyphs::{Glyphs, UnitMarkers},
     screen_settings::color_scheme::TreeColors,
@@ -74,8 +75,8 @@ pub(super) struct EarlierPhase<'a> {
 }
 
 impl<'a> EarlierPhase<'a> {
-    pub(super) fn within_spare_rows(
-        boot_tracker: &'a BootTracker,
+    pub(super) fn within_spare_rows<Manager: ServiceManager>(
+        boot_tracker: &'a BootTracker<Manager>,
         phase_rows: Vec<Row<'static>>,
         mut spare_rows: usize,
     ) -> Vec<Self> {
@@ -419,7 +420,7 @@ impl UnitTree<'_> {
                 Style::from(self.colors.failed_unit).bold()
             }
             UnitStatus::Failed(_) => Style::from(self.colors.failed_unit).dim(),
-            _ if unit.unit_kind == UnitKind::Target => self.colors.target.into(),
+            _ if unit.drawing.role == BootvineUnitRole::Milestone => self.colors.target.into(),
             UnitStatus::Running { .. } => self.colors.running_unit.into(),
             UnitStatus::Waiting => self.colors.waiting_unit.into(),
             UnitStatus::Finished { .. } | UnitStatus::NoJob => self.colors.finished_unit.into(),
@@ -451,7 +452,7 @@ impl UnitTree<'_> {
         };
         match unit_status {
             UnitStatus::Failed(_) => framed(self.glyphs.failed).fg(self.colors.failed_unit),
-            _ if unit.unit_kind == UnitKind::Target => Span::default(),
+            _ if unit.drawing.role == BootvineUnitRole::Milestone => Span::default(),
             UnitStatus::Running { .. } => {
                 framed(spinner_at(self.now, self.glyphs.spinner)).fg(self.colors.running_marker)
             }
@@ -557,9 +558,12 @@ impl UnitTree<'_> {
                     ),
                 ]),
                 Line::from(annotation(
-                    &summary.unit_kind.tag().map_or_else(String::new, |tag| {
-                        format!("{}{tag}", self.glyphs.icons.kind_icon(summary.unit_kind))
-                    }),
+                    &match summary.drawing.kind_tag {
+                        BootvineKindTag::Tagged { word, nerd_icon } => {
+                            format!("{}{word}", self.glyphs.icons.shown(nerd_icon))
+                        }
+                        BootvineKindTag::Untagged => String::new(),
+                    },
                     ANNOTATION_COLUMN_WIDTH,
                 ))
                 .fg(self.colors.columns),

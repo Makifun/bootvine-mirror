@@ -169,6 +169,8 @@ name = "bootvine-screen"
 version = "0.6.0"
 dependencies = [
  "bootvine-service-manager",
+ "derive-where",
+ "futures",
  "futures-core",
  "heck",
  "jiff",
@@ -189,6 +191,7 @@ dependencies = [
 name = "bootvine-service-manager"
 version = "0.6.0"
 dependencies = [
+ "derive-where",
  "futures-core",
  "serde",
  "thiserror 2.0.21",
@@ -516,6 +519,17 @@ name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e9de72ce2ad1f90dc62fa25f0f430ef85eb4b0d8fa0be4f30373bc40a21d28e"
+
+[[package]]
+name = "derive-where"
+version = "1.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e2b94854e8576378ccda7c8de8a66ed8b4e8acbd2c50ec3418ea6c8aaf4b567"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
 
 [[package]]
 name = "derive_more"

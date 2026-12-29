@@ -1,6 +1,6 @@
 use std::os::fd::OwnedFd;
 
-use bootvine_screen::boot_model::{Phase, UnitName};
+use bootvine_screen::boot_model::Phase;
 use rustix::{
     fs::{Mode, OFlags, open},
     io::Errno,
@@ -8,7 +8,7 @@ use rustix::{
 };
 use tracing::warn;
 
-use crate::{boot_feed::BootTracker, link_error::LinkFailure};
+use crate::{boot_feed::BootTracker, link_error::LinkFailure, systemd_terms::UnitName};
 
 const SYSROOT: &str = "/sysroot";
 const SWITCH_ROOT_UNIT: &str = "initrd-switch-root.service";

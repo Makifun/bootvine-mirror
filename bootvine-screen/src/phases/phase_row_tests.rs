@@ -4,9 +4,9 @@ use ratatui_core::{buffer::Buffer, layout::Rect, widgets::Widget};
 
 use crate::{
     boot_model::{
-        BootChange, BootTracker, FinishedPhase, JobResult, Phase, UnitName, boot_origin::BootOrigin,
+        BootChange, BootTracker, BootvineJobEnding, FinishedPhase, Phase, boot_origin::BootOrigin,
     },
-    boot_test_fixtures::{queue_unit, test_vocabulary, waiting},
+    boot_test_fixtures::{TestManager, queue_unit, test_vocabulary, waiting},
     boot_view::{BootView, ScreenLook, ShownPrompt},
     phases::viewer_succession::CarriedPhases,
     screen_components::boot_screen::BootScreen,
@@ -20,7 +20,7 @@ fn seconds(count: u64) -> Duration {
     Duration::from_secs(count)
 }
 
-fn finished_labels(state: &BootTracker) -> Vec<&'static str> {
+fn finished_labels(state: &BootTracker<TestManager>) -> Vec<&'static str> {
     state
         .finished_phases
         .iter()
@@ -28,19 +28,19 @@ fn finished_labels(state: &BootTracker) -> Vec<&'static str> {
         .collect()
 }
 
-fn initrd_until_real_root() -> BootTracker {
+fn initrd_until_real_root() -> BootTracker<TestManager> {
     let mut state = BootTracker::new(Phase::InitrdModuleLoading, &test_vocabulary());
     queue_unit(&mut state, 1, waiting(MODULE_LOADER, &[]), Duration::ZERO);
     queue_unit(&mut state, 2, waiting("udev.service", &[]), Duration::ZERO);
     state.apply(vec![BootChange::FinishJob {
         id: 1,
-        result: JobResult::Done,
+        result: BootvineJobEnding::Done,
         at: seconds(1),
     }]);
     state.apply(vec![
         BootChange::FinishJob {
             id: 2,
-            result: JobResult::Done,
+            result: BootvineJobEnding::Done,
             at: seconds(2),
         },
         BootChange::SwitchRoot { at: seconds(3) },
@@ -56,7 +56,7 @@ fn module_loading_ends_when_the_loader_finishes() {
     assert_eq!(state.phase, Phase::InitrdModuleLoading);
     state.apply(vec![BootChange::FinishJob {
         id: 1,
-        result: JobResult::Done,
+        result: BootvineJobEnding::Done,
         at: seconds(1),
     }]);
     assert_eq!(state.phase, Phase::InitrdStartup);
@@ -138,7 +138,7 @@ fn labels_of_earlier_versions_still_name_a_phase() {
     );
 }
 
-fn drawn_rows(state: &BootTracker, now: Duration, screen_height: u16) -> Vec<String> {
+fn drawn_rows(state: &BootTracker<TestManager>, now: Duration, screen_height: u16) -> Vec<String> {
     let mut boot_screen = BootScreen::new(state.clone(), Timing::default(), now);
     boot_screen.project(now);
     let area = Rect::new(0, 0, 120, screen_height);
@@ -176,7 +176,7 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
         seconds(4),
     );
     queue_unit(&mut state, 4, waiting("app.service", &[]), seconds(4));
-    state.set_root(UnitName::from("multi-user.target"));
+    state.set_root(String::from("multi-user.target"));
     let rows = drawn_rows(&state, seconds(5), 16);
     let column_of = |row_text: &str, cell_text: &str| {
         rows.iter()

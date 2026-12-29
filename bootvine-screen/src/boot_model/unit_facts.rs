@@ -1,20 +1,26 @@
-use bootvine_service_manager::unit_facts::{UnitDescription, UnitFacts, UnitKind};
+use bootvine_service_manager::{
+    service_manager::ServiceManager,
+    unit_facts::{BootvineLabelSource, UnitDescription, UnitFacts},
+};
 
-fn description_label(facts: &UnitFacts) -> Option<&String> {
-    match (&facts.description, facts.kind) {
-        (
-            UnitDescription::Text(description),
-            UnitKind::Device | UnitKind::Mount | UnitKind::Swap | UnitKind::Automount,
-        ) => Some(description),
-        _ => None,
+fn description_label<Manager: ServiceManager>(facts: &UnitFacts<Manager>) -> Option<&String> {
+    match (
+        &facts.description,
+        Manager::unit_drawing(&facts.name).label_source,
+    ) {
+        (UnitDescription::Text(description), BootvineLabelSource::Description) => Some(description),
+        (UnitDescription::Missing, BootvineLabelSource::Description)
+        | (_, BootvineLabelSource::Name) => None,
     }
 }
 
-pub(super) fn display_label(facts: &UnitFacts) -> String {
-    description_label(facts).map_or_else(|| facts.name.short_label(), Clone::clone)
+pub(super) fn display_label<Manager: ServiceManager>(facts: &UnitFacts<Manager>) -> String {
+    description_label(facts).map_or_else(|| Manager::unit_label(&facts.name), Clone::clone)
 }
 
-pub(super) fn shown_description(facts: &UnitFacts) -> UnitDescription {
+pub(super) fn shown_description<Manager: ServiceManager>(
+    facts: &UnitFacts<Manager>,
+) -> UnitDescription {
     let UnitDescription::Text(description) = &facts.description else {
         return UnitDescription::Missing;
     };

@@ -3,22 +3,23 @@ use std::{
     time::Duration,
 };
 
+use bootvine_service_manager::service_manager::ServiceManager;
 use tracing::info;
 
 use super::{
-    ActiveState, Activity, BootTracker, FailedUnit, FailureCause, FailureExplanation,
-    FinishedPhase, FinishedPhaseTree, FinishedRun, JobFailure, JobProgress, JobResult, JobType,
-    JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding, RunOutcome, Tally,
-    TransitionTime, UnitFacts, UnitKind, UnitName, UnitRecord, UnitStatus,
+    Activity, BootTracker, BootvineJobDirection, BootvineUnitProgress, BootvineUnitRole,
+    FailedUnit, FailureCause, FailureExplanation, FinishedPhase, FinishedPhaseTree, FinishedRun,
+    JobFailure, JobProgress, JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding,
+    RunOutcome, Tally, TransitionTime, UnitFacts, UnitRecord, UnitStatus,
     unit_facts::display_label,
 };
 use crate::phases::console_handover::DisplayHandoff;
 
 const SMALLEST_TIME_STEP: Duration = Duration::from_nanos(1);
 
-impl BootTracker {
+impl<Manager: ServiceManager> BootTracker<Manager> {
     #[must_use]
-    pub fn new(phase: Phase, vocabulary: &ManagerVocabulary) -> Self {
+    pub fn new(phase: Phase, vocabulary: &ManagerVocabulary<Manager>) -> Self {
         let handoff = match phase {
             Phase::InitrdModuleLoading
             | Phase::InitrdStartup
@@ -50,13 +51,13 @@ impl BootTracker {
         }
     }
 
-    pub fn set_root(&mut self, root: UnitName) {
+    pub fn set_root(&mut self, root: Manager::UnitName) {
         if self.root.unit() != Some(&root) {
             self.root = Root::Awaiting(root);
         }
     }
 
-    pub fn track_unit(&mut self, facts: UnitFacts, activity: Activity) {
+    pub fn track_unit(&mut self, facts: UnitFacts<Manager>, activity: Activity<Manager>) {
         let unit = facts.name.clone();
         match self.units.entry(unit.clone()) {
             Entry::Occupied(mut entry) => entry.get_mut().facts = facts,
@@ -71,7 +72,7 @@ impl BootTracker {
         self.update_activity(&unit, activity);
     }
 
-    pub fn update_activity(&mut self, unit: &UnitName, activity: Activity) {
+    pub fn update_activity(&mut self, unit: &Manager::UnitName, activity: Activity<Manager>) {
         let Some(record) = self.units.get_mut(unit) else {
             return;
         };
@@ -79,13 +80,13 @@ impl BootTracker {
         self.latest_report = activity
             .reported_times()
             .fold(self.latest_report, Duration::max);
-        if activity.state == ActiveState::Failed {
+        if activity.state.progress() == BootvineUnitProgress::Failed {
             let label = display_label(&record.facts);
             self.record_failure(unit, label, JobFailure::Failed);
         }
     }
 
-    fn record_failure(&mut self, unit: &UnitName, label: String, failure: JobFailure) {
+    fn record_failure(&mut self, unit: &Manager::UnitName, label: String, failure: JobFailure) {
         match self.failed.iter_mut().find(|failed| failed.unit == *unit) {
             Some(known) if failure != JobFailure::Failed => known.failure = failure,
             Some(_) => {}
@@ -98,7 +99,7 @@ impl BootTracker {
         }
     }
 
-    pub fn reason_failure(&mut self, unit: &UnitName, reason: String) {
+    pub fn reason_failure(&mut self, unit: &Manager::UnitName, reason: String) {
         if let Some(failed) = self.failed.iter_mut().find(|failed| {
             failed.unit == *unit && failed.explanation == FailureExplanation::Unexplained
         }) {
@@ -106,7 +107,7 @@ impl BootTracker {
         }
     }
 
-    pub fn explain_failure(&mut self, unit: &UnitName, cause: FailureCause) {
+    pub fn explain_failure(&mut self, unit: &Manager::UnitName, cause: FailureCause) {
         if let Some(failed) = self.failed.iter_mut().find(|failed| failed.unit == *unit) {
             failed.explanation = FailureExplanation::Explained(cause);
         }
@@ -124,7 +125,13 @@ impl BootTracker {
         }
     }
 
-    pub fn queue_job(&mut self, id: u32, unit: &UnitName, kind: JobType, at: Duration) {
+    pub fn queue_job(
+        &mut self,
+        id: u32,
+        unit: &Manager::UnitName,
+        kind: Manager::JobType,
+        at: Duration,
+    ) {
         match self.jobs.get(&id) {
             Some(tracked) if tracked != unit => return,
             Some(_) => {}
@@ -144,14 +151,14 @@ impl BootTracker {
                 self.jobs.insert(id, unit.clone());
             }
         }
-        if matches!(kind, JobType::Start | JobType::Restart)
+        if Manager::job_direction(kind) == BootvineJobDirection::Start
             && self.root == Root::Awaiting(unit.clone())
         {
             self.root = Root::Queued(unit.clone());
         }
     }
 
-    pub fn finish_job(&mut self, id: u32, result: JobResult, at: Duration) {
+    pub fn finish_job(&mut self, id: u32, result: Manager::JobResult, at: Duration) {
         self.latest_report = self.latest_report.max(at);
         let Some(unit) = self.jobs.remove(&id) else {
             return;
@@ -172,15 +179,16 @@ impl BootTracker {
         };
         let label = display_label(&record.facts);
         let unit_status = UnitStatus::from(&*record);
-        let run_started = record.transition_started(job.job_type);
-        let unit_kind = record.facts.kind;
+        let direction = Manager::job_direction(job.job_type);
+        let run_started = record.transition_started(direction);
+        let unit_role = Manager::unit_drawing(&record.facts.name).role;
         if let UnitStatus::Failed(failure) = unit_status {
             self.record_failure(&unit, label.clone(), failure);
         }
         if let TransitionTime::At(started_at) = run_started
-            && job.job_type != JobType::Unknown
+            && direction != BootvineJobDirection::Unknown
             && (self.origin..=at).contains(&started_at)
-            && unit_kind != UnitKind::Target
+            && unit_role == BootvineUnitRole::Work
         {
             self.finished_runs.push(FinishedRun {
                 label,

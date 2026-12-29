@@ -5,10 +5,7 @@ use std::{
 };
 
 use bootvine_screen::{
-    boot_model::{
-        BootChange, BootProgress, ConsolePrompt, ManagerVocabulary, Phase, RootRequest, RunRequest,
-        Scope,
-    },
+    boot_model::{BootProgress, ConsolePrompt, Phase, RunRequest, Scope},
     phases::{console_handover::DisplayManager, viewer_succession::ConsoleSuccessor},
     screen_components::{
         password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
@@ -18,6 +15,9 @@ use bootvine_screen::{
 use bootvine_service_manager::{
     init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
     service_manager::ServiceManager,
+    unit_facts::{
+        BootvineJobDirection, BootvineJobEnding, BootvineUnitDrawing, BootvineUnitProgress,
+    },
 };
 use futures::{FutureExt, Stream, StreamExt, stream};
 
@@ -32,6 +32,9 @@ use crate::{
     status_output::{change_status_output, restore_status_after_watch},
     systemd_bus::{BusConnection, StatusOutput},
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
+    systemd_terms::{
+        ActiveState, BootChange, JobResult, JobType, ManagerVocabulary, RootRequest, UnitName,
+    },
     systemd_vocabulary::systemd_vocabulary,
 };
 
@@ -49,6 +52,34 @@ impl ServiceManager for SystemdLink {
     type ManagerError = LinkError;
     type InstallError = SystemdInstallError;
     type HealthFinding = SystemdHealthFinding;
+    type UnitName = UnitName;
+    type UnitState = ActiveState;
+    type JobType = JobType;
+    type JobResult = JobResult;
+
+    fn named_unit(written_name: &str) -> UnitName {
+        UnitName::from(written_name)
+    }
+
+    fn unit_label(unit: &UnitName) -> String {
+        unit.short_label()
+    }
+
+    fn unit_drawing(unit: &UnitName) -> BootvineUnitDrawing {
+        BootvineUnitDrawing::from(unit.kind())
+    }
+
+    fn unit_progress(state: ActiveState) -> BootvineUnitProgress {
+        BootvineUnitProgress::from(state)
+    }
+
+    fn job_direction(job_type: JobType) -> BootvineJobDirection {
+        BootvineJobDirection::from(job_type)
+    }
+
+    fn job_ending(result: JobResult) -> BootvineJobEnding {
+        BootvineJobEnding::from(result)
+    }
 
     fn packaged_files(&self, prefix: &Path, binary_path: &str) -> Vec<PackagedFile> {
         systemd_install::packaged_files(prefix, binary_path)

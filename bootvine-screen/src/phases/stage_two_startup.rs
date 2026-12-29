@@ -1,11 +1,13 @@
+use bootvine_service_manager::service_manager::ServiceManager;
+
 use crate::{
     boot_model::{
-        ActiveState, BootProgress, BootTracker, JobProgress, Phase, Root, RunEnding, UnitName,
+        BootProgress, BootTracker, BootvineUnitProgress, JobProgress, Phase, Root, RunEnding,
     },
     phases::console_handover::DisplayHandoff,
 };
 
-impl BootTracker {
+impl<Manager: ServiceManager> BootTracker<Manager> {
     #[must_use]
     pub fn progress(&self) -> BootProgress {
         let (Phase::StageTwoModuleLoading
@@ -31,17 +33,16 @@ impl BootTracker {
     }
 
     #[must_use]
-    pub fn started_display_manager(&self) -> Option<&UnitName> {
+    pub fn started_display_manager(&self) -> Option<&Manager::UnitName> {
         let DisplayHandoff::ToUnit(unit) = &self.handoff else {
             return None;
         };
-        match self.units.get(unit)?.activity.state {
-            ActiveState::Unknown | ActiveState::Inactive => None,
-            ActiveState::Activating
-            | ActiveState::Active
-            | ActiveState::Deactivating
-            | ActiveState::Reloading
-            | ActiveState::Failed => Some(unit),
+        match self.units.get(unit)?.activity.state.progress() {
+            BootvineUnitProgress::NotStarted => None,
+            BootvineUnitProgress::Starting
+            | BootvineUnitProgress::Started
+            | BootvineUnitProgress::Changing
+            | BootvineUnitProgress::Failed => Some(unit),
         }
     }
 }

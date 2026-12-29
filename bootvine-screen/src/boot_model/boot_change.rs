@@ -1,20 +1,22 @@
 use std::time::Duration;
 
+use bootvine_service_manager::service_manager::ServiceManager;
+
 use super::{BootChange, BootTracker, RunEnding};
 use crate::phases::console_handover::DisplayHandoff;
 
-impl BootTracker {
+impl<Manager: ServiceManager> BootTracker<Manager> {
     #[must_use]
     pub fn screen_clock(&self, now: Duration) -> Duration {
         now.max(self.latest_report)
     }
 
-    pub fn apply(&mut self, changes: Vec<BootChange>) {
+    pub fn apply(&mut self, changes: Vec<BootChange<Manager>>) {
         changes.into_iter().for_each(|change| self.update(change));
         self.follow_module_loading();
     }
 
-    pub fn update(&mut self, change: BootChange) {
+    pub fn update(&mut self, change: BootChange<Manager>) {
         match change {
             BootChange::TrackUnit { facts, activity } => self.track_unit(facts, activity),
             BootChange::UpdateActivity { unit, activity } => self.update_activity(&unit, activity),

@@ -10,6 +10,7 @@ use bootvine_screen::screen_components::{
     console_claim::{ConsoleMessage, MarkerPresence},
     screen_application::Message,
 };
+use bootvine_service_manager::service_manager::ServiceManager;
 use crossterm::{
     Command,
     cursor::MoveTo,
@@ -214,7 +215,8 @@ fn directory_changes(directory: &str) -> io::Result<impl Stream<Item = io::Resul
         .map(|event| event.map(drop)))
 }
 
-pub fn resume_marker_inputs() -> io::Result<Option<impl Stream<Item = io::Result<Message>>>> {
+pub fn resume_marker_inputs<Manager: ServiceManager>()
+-> io::Result<Option<impl Stream<Item = io::Result<Message<Manager>>>>> {
     let changes = match directory_changes(BOOTVINE_RUNTIME_DIRECTORY) {
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
             info!(

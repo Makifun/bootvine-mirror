@@ -555,6 +555,17 @@ code in `bootvine` returns `Manager::ManagerError` or `Manager::InstallError`:
   screen runs.
 - **Plain calls** for what is known at once: the vocabulary, the starting
   phase, whether a prompt shows right now.
+- **Associated types** for the init system's own terms: `UnitName`,
+  `UnitState`, `JobType` and `JobResult`. systemd fills them with its unit
+  names, `ActiveState`, job types and job results; OpenRC with a service or
+  runlevel and its service states. The screen's model, messages and views
+  take the manager as a type parameter and store these values as they are.
+- **Associated functions** for what the shared model must know about those
+  terms: a unit's label and how it is drawn (`unit_label`, `unit_drawing`),
+  how far a unit state is (`unit_progress`), which way a job goes
+  (`job_direction`) and how it ended (`job_ending`). Their answers are the
+  `Bootvine…` enums, the only vocabulary the tree, tally and phases reason
+  with.
 
 Errors are the link's own `ManagerError`, also for a lost boot feed. No stream
 or future is boxed and no channel lies between them: the loop pins the merged

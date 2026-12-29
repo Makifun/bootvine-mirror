@@ -15,6 +15,7 @@ version = "0.6.0"
 workspace = true
 
 [dependencies]
+derive-where = "1.7.0"
 futures-core = { version = "0.3.34", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.12"

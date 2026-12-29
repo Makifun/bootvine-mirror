@@ -1,6 +1,6 @@
 mod glyph_set;
 mod glyph_tier;
-mod nerd_icons;
+pub mod nerd_icons;
 #[cfg(test)]
 pub(crate) mod reference_fonts;
 mod tier_glyph_sets;

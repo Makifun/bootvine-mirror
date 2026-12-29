@@ -14,6 +14,7 @@ mod waiting_graph;
 
 use std::{collections::HashMap, time::Duration};
 
+use bootvine_service_manager::service_manager::ServiceManager;
 pub use bootvine_service_manager::{
     boot_change::{BootChange, FailureCause, JournalExcerpt, JournalLine, LineSeverity},
     boot_phase::{
@@ -21,11 +22,12 @@ pub use bootvine_service_manager::{
     },
     manager_vocabulary::ManagerVocabulary,
     unit_facts::{
-        ActiveState, Activity, JobResult, JobType, RunDeadline, TimeLimit, TransitionTime,
-        UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
+        Activity, BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
+        BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole, JobFailure, RunDeadline,
+        TimeLimit, TransitionTime, UnitDescription, UnitFacts, UnitStateReport, UnitTimeouts,
     },
-    unit_name::UnitName,
 };
+use derive_where::derive_where;
 use serde::{Deserialize, Serialize};
 
 pub use self::{
@@ -34,18 +36,11 @@ pub use self::{
 };
 use crate::phases::{console_handover::DisplayHandoff, kernel_module_loading::ModuleLoading};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct PendingJob {
+#[derive_where(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PendingJob<Manager: ServiceManager> {
     id: u32,
     queued_at: Duration,
-    job_type: JobType,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JobFailure {
-    Failed,
-    Timeout,
-    Dependency,
+    job_type: Manager::JobType,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,30 +50,30 @@ pub enum FailureExplanation {
     Explained(FailureCause),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FailedUnit {
-    pub unit: UnitName,
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub struct FailedUnit<Manager: ServiceManager> {
+    pub unit: Manager::UnitName,
     pub label: String,
     pub failure: JobFailure,
     pub explanation: FailureExplanation,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum JobProgress {
+#[derive_where(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum JobProgress<Manager: ServiceManager> {
     NoJob,
-    Pending(PendingJob),
+    Pending(PendingJob<Manager>),
     Removed {
-        job_type: JobType,
-        result: JobResult,
+        job_type: Manager::JobType,
+        result: Manager::JobResult,
         at: Duration,
     },
 }
 
-#[derive(Clone, Debug)]
-pub(crate) struct UnitRecord {
-    pub(crate) facts: UnitFacts,
-    pub(crate) activity: Activity,
-    pub(crate) progress: JobProgress,
+#[derive_where(Clone, Debug)]
+pub(crate) struct UnitRecord<Manager: ServiceManager> {
+    pub(crate) facts: UnitFacts<Manager>,
+    pub(crate) activity: Activity<Manager>,
+    pub(crate) progress: JobProgress<Manager>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -125,16 +120,16 @@ pub struct FinishedPhase {
     pub reached_at: Duration,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Root {
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub enum Root<Manager: ServiceManager> {
     Unresolved,
-    Awaiting(UnitName),
-    Queued(UnitName),
+    Awaiting(Manager::UnitName),
+    Queued(Manager::UnitName),
 }
 
-impl Root {
+impl<Manager: ServiceManager> Root<Manager> {
     #[must_use]
-    pub fn unit(&self) -> Option<&UnitName> {
+    pub fn unit(&self) -> Option<&Manager::UnitName> {
         match self {
             Self::Unresolved => None,
             Self::Awaiting(unit) | Self::Queued(unit) => Some(unit),
@@ -142,24 +137,24 @@ impl Root {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct BootTracker {
+#[derive_where(Clone, Debug)]
+pub struct BootTracker<Manager: ServiceManager> {
     pub phase: Phase,
     pub origin: Duration,
-    pub root: Root,
-    pub failed: Vec<FailedUnit>,
+    pub root: Root<Manager>,
+    pub failed: Vec<FailedUnit<Manager>>,
     pub finished_phases: Vec<FinishedPhase>,
     pub finished_phase_trees: Vec<FinishedPhaseTree>,
     pub finished_runs: Vec<FinishedRun>,
-    pub handoff: DisplayHandoff,
+    pub handoff: DisplayHandoff<Manager>,
     pub run_ending: RunEnding,
     pub shutdown_successor: String,
-    pub(crate) module_loading: ModuleLoading,
+    pub(crate) module_loading: ModuleLoading<Manager>,
     pub(crate) finished_units_in_earlier_roots: usize,
     pub(crate) finished_units_in_closed_phases: usize,
     pub(crate) failed_units_in_closed_phases: usize,
-    pub(crate) shell_units: Vec<UnitName>,
-    pub(crate) units: HashMap<UnitName, UnitRecord>,
-    pub(crate) jobs: HashMap<u32, UnitName>,
+    pub(crate) shell_units: Vec<Manager::UnitName>,
+    pub(crate) units: HashMap<Manager::UnitName, UnitRecord<Manager>>,
+    pub(crate) jobs: HashMap<u32, Manager::UnitName>,
     pub(crate) latest_report: Duration,
 }

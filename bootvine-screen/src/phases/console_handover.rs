@@ -1,10 +1,12 @@
 use std::time::Duration;
 
 pub use bootvine_service_manager::console_answers::DisplayManager;
+use bootvine_service_manager::service_manager::ServiceManager;
+use derive_where::derive_where;
 use tracing::info;
 
 use crate::{
-    boot_model::{BootProgress, BootTracker, Phase, UnitName},
+    boot_model::{BootProgress, BootTracker, Phase},
     screen_components::{
         console_claim::{Foreground, OwnConsole, OwnTerminalPlacement, Refresh, TerminalSwitch},
         screen_application::{BootWatch, Command},
@@ -13,14 +15,19 @@ use crate::{
     screen_settings::config_file::Timing,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum DisplayHandoff {
-    ToUnit(UnitName),
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub enum DisplayHandoff<Manager: ServiceManager> {
+    ToUnit(Manager::UnitName),
     NotExpected,
 }
 
 impl WatchProgress {
-    fn follow_boot(&mut self, boot: &BootTracker, timing: &Timing, now: Duration) {
+    fn follow_boot<Manager: ServiceManager>(
+        &mut self,
+        boot: &BootTracker<Manager>,
+        timing: &Timing,
+        now: Duration,
+    ) {
         if !matches!(self, Self::Watching) {
             return;
         }
@@ -43,7 +50,7 @@ impl WatchProgress {
     }
 }
 
-impl BootTracker {
+impl<Manager: ServiceManager> BootTracker<Manager> {
     pub(crate) fn enter_console_handover(&mut self, at: Duration) {
         if matches!(
             self.phase,
@@ -54,7 +61,7 @@ impl BootTracker {
     }
 }
 
-impl BootWatch {
+impl<Manager: ServiceManager> BootWatch<Manager> {
     pub(crate) fn hand_console_over_when_reached(&mut self, now: Duration) {
         self.watch_progress.follow_boot(
             &self.boot_screen.boot_tracker,

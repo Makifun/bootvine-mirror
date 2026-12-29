@@ -1,11 +1,9 @@
-use bootvine_screen::{
-    boot_model::{ManagerVocabulary, UnitName},
-    phases::kernel_module_loading::ModuleLoading,
-};
-
-use crate::phases::{
-    console_handover::HANDOFF_UNIT, kernel_module_loading::MODULE_LOADING_UNIT,
-    maintenance_shell::SHELL_UNITS, system_shutdown::SHUTDOWN_SUCCESSOR,
+use crate::{
+    phases::{
+        console_handover::HANDOFF_UNIT, kernel_module_loading::MODULE_LOADING_UNIT,
+        maintenance_shell::SHELL_UNITS, system_shutdown::SHUTDOWN_SUCCESSOR,
+    },
+    systemd_terms::{ManagerVocabulary, ModuleLoading, UnitName},
 };
 
 #[must_use]

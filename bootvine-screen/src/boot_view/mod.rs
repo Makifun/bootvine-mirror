@@ -1,3 +1,4 @@
+use bootvine_service_manager::service_manager::ServiceManager;
 pub mod console_palette;
 mod failure_panel;
 pub(crate) mod phase_summary;
@@ -39,7 +40,8 @@ use self::{
 };
 use crate::{
     boot_model::{
-        BootTracker, BootTreeNode, JobFailure, Phase, UnitKind, UnitStatus, boot_origin::BootOrigin,
+        BootTracker, BootTreeNode, BootvineUnitRole, JobFailure, Phase, UnitStatus,
+        boot_origin::BootOrigin,
     },
     screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
@@ -60,8 +62,8 @@ const WHOLE_UNITS: SpanPrinter = SpanPrinter::new()
     .designator(Designator::Compact)
     .spacing(Spacing::None);
 
-pub struct BootView<'a> {
-    pub boot_tracker: &'a BootTracker,
+pub struct BootView<'a, Manager: ServiceManager> {
+    pub boot_tracker: &'a BootTracker<Manager>,
     pub boot_projection: &'a BootProjection,
     pub screen_timing: &'a Timing,
     pub screen_look: ScreenLook,
@@ -75,10 +77,10 @@ pub struct ScreenLook {
     pub glyph_table: Rc<Glyphs>,
 }
 
-pub(crate) fn failures_with_own_cause<'a>(
-    state: &'a BootTracker,
+pub(crate) fn failures_with_own_cause<'a, Manager: ServiceManager>(
+    state: &'a BootTracker<Manager>,
     look: &'a ScreenLook,
-) -> FailurePanel<'a> {
+) -> FailurePanel<'a, Manager> {
     FailurePanel {
         newest_first: state
             .failed
@@ -91,7 +93,7 @@ pub(crate) fn failures_with_own_cause<'a>(
     }
 }
 
-impl BootView<'_> {
+impl<Manager: ServiceManager> BootView<'_, Manager> {
     pub fn paint(self, palette: console_palette::ConsolePalette, buffer: &mut Buffer) {
         let area = buffer.area;
         self.render(area, buffer);
@@ -108,7 +110,7 @@ impl BootView<'_> {
                             queued_at, since, ..
                         },
                     ..
-                } if unit.unit_kind != UnitKind::Target => Some(RunningRun {
+                } if unit.drawing.role == BootvineUnitRole::Work => Some(RunningRun {
                     label: &unit.display_label,
                     queued_at: *queued_at,
                     since: *since,
@@ -146,7 +148,7 @@ impl BootView<'_> {
     }
 }
 
-impl Widget for BootView<'_> {
+impl<Manager: ServiceManager> Widget for BootView<'_, Manager> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let forest = &self.boot_projection.forest;
         let pending_count = BootTreeNode::depth_first(forest).count();
@@ -290,7 +292,11 @@ pub struct BootProjection {
 }
 
 #[must_use]
-pub fn project_boot(state: &BootTracker, timing: &Timing, now: Duration) -> BootProjection {
+pub fn project_boot<Manager: ServiceManager>(
+    state: &BootTracker<Manager>,
+    timing: &Timing,
+    now: Duration,
+) -> BootProjection {
     #[expect(
         clippy::disallowed_methods,
         reason = "early in boot, before the keep window has passed, every finished unit is still kept"

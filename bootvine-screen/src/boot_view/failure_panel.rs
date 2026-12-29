@@ -1,3 +1,4 @@
+use bootvine_service_manager::service_manager::ServiceManager;
 use ratatui_core::{
     buffer::Buffer,
     layout::{
@@ -23,8 +24,8 @@ use crate::{
     screen_settings::color_scheme::FailureColors,
 };
 
-pub(crate) struct FailurePanel<'a> {
-    pub newest_first: Vec<&'a FailedUnit>,
+pub(crate) struct FailurePanel<'a, Manager: ServiceManager> {
+    pub newest_first: Vec<&'a FailedUnit<Manager>>,
     pub colors: &'a FailureColors,
     pub glyphs: &'a Glyphs,
 }
@@ -42,8 +43,8 @@ enum TellingLine<'a> {
     Unexplained,
 }
 
-struct ShownFailures<'a> {
-    shown: Vec<&'a FailedUnit>,
+struct ShownFailures<'a, Manager: ServiceManager> {
+    shown: Vec<&'a FailedUnit<Manager>>,
     hidden_failures: usize,
 }
 
@@ -63,7 +64,7 @@ fn most_severe_line(lines: &[JournalLine]) -> Option<&JournalLine> {
         .or_else(|| lines.last())
 }
 
-fn telling_line(failed: &FailedUnit) -> TellingLine<'_> {
+fn telling_line<Manager: ServiceManager>(failed: &FailedUnit<Manager>) -> TellingLine<'_> {
     match &failed.explanation {
         FailureExplanation::Explained(FailureCause {
             reason,
@@ -88,7 +89,7 @@ fn suffix_reason<'a>(telling: &TellingLine<'a>) -> &'a str {
     }
 }
 
-impl<'a> FailurePanel<'a> {
+impl<'a, Manager: ServiceManager> FailurePanel<'a, Manager> {
     pub(crate) fn height(&self) -> u16 {
         if self.newest_first.is_empty() {
             return 0;
@@ -102,7 +103,7 @@ impl<'a> FailurePanel<'a> {
             + TEXT_ROW_HEIGHT
     }
 
-    fn failures_within(&self, area: Rect) -> ShownFailures<'a> {
+    fn failures_within(&self, area: Rect) -> ShownFailures<'a, Manager> {
         let table_room = if self.newest_first.len() > usize::from(area.height) {
             let [table_room, _] =
                 area.layout(&Layout::vertical([Fill(1), Length(TEXT_ROW_HEIGHT)]));
@@ -110,7 +111,7 @@ impl<'a> FailurePanel<'a> {
         } else {
             area
         };
-        let shown: Vec<&FailedUnit> = self
+        let shown: Vec<&FailedUnit<Manager>> = self
             .newest_first
             .iter()
             .copied()
@@ -122,7 +123,7 @@ impl<'a> FailurePanel<'a> {
         }
     }
 
-    fn column_widths(&self, shown: &[&FailedUnit], width: u16) -> ColumnWidths {
+    fn column_widths(&self, shown: &[&FailedUnit<Manager>], width: u16) -> ColumnWidths {
         let widest_label = shown
             .iter()
             .map(|failed| text_width(&failed.label))
@@ -149,7 +150,7 @@ impl<'a> FailurePanel<'a> {
         }
     }
 
-    fn table_row(&self, failed: &FailedUnit, widths: &ColumnWidths) -> Row<'static> {
+    fn table_row(&self, failed: &FailedUnit<Manager>, widths: &ColumnWidths) -> Row<'static> {
         let fitted = |text: &str, width: u16| fit_width(text, width, self.glyphs.ellipsis);
         let telling = telling_line(failed);
         let telling_cell = match &telling {
@@ -208,7 +209,7 @@ impl<'a> FailurePanel<'a> {
     }
 }
 
-impl Widget for FailurePanel<'_> {
+impl<Manager: ServiceManager> Widget for FailurePanel<'_, Manager> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = rule(
             self.colors.rule,
@@ -225,7 +226,7 @@ impl Widget for FailurePanel<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boot_model::{JobFailure, UnitName};
+    use crate::{boot_model::JobFailure, boot_test_fixtures::TestManager};
 
     fn journal_line(severity: LineSeverity, text: &str) -> JournalLine {
         JournalLine {
@@ -234,9 +235,9 @@ mod tests {
         }
     }
 
-    fn explained(label: &str, lines: Vec<JournalLine>) -> FailedUnit {
+    fn explained(label: &str, lines: Vec<JournalLine>) -> FailedUnit<TestManager> {
         FailedUnit {
-            unit: UnitName::from(format!("{label}.service")),
+            unit: format!("{label}.service"),
             label: label.to_owned(),
             failure: JobFailure::Failed,
             explanation: FailureExplanation::Explained(FailureCause {
@@ -246,7 +247,7 @@ mod tests {
         }
     }
 
-    fn told(failed: &FailedUnit) -> &str {
+    fn told(failed: &FailedUnit<TestManager>) -> &str {
         match telling_line(failed) {
             TellingLine::Journal { line, .. } => &line.text,
             TellingLine::UnreadableJournal { .. } => UNREADABLE_JOURNAL,

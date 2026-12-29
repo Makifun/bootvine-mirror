@@ -1,5 +1,8 @@
 use std::{fmt::Debug, hash::Hash, path::PathBuf, rc::Rc, time::Duration};
 
+use bootvine_service_manager::service_manager::ServiceManager;
+use derive_where::derive_where;
+
 use crate::{
     boot_model::{BootChange, BootProgress, Scope, boot_origin::BootOrigin},
     boot_view::{BootView, ScreenLook},
@@ -22,8 +25,8 @@ use crate::{
     screen_settings::color_scheme::Colors,
 };
 
-pub struct BootWatch {
-    pub boot_screen: BootScreen,
+pub struct BootWatch<Manager: ServiceManager> {
+    pub boot_screen: BootScreen<Manager>,
     pub boot_origin: BootOrigin,
     pub screen_colors: Colors,
     pub watch_scope: Scope,
@@ -32,9 +35,9 @@ pub struct BootWatch {
     pub watch_progress: WatchProgress,
 }
 
-#[derive(Debug)]
-pub enum Message {
-    Boot(Vec<BootChange>),
+#[derive_where(Debug)]
+pub enum Message<Manager: ServiceManager> {
+    Boot(Vec<BootChange<Manager>>),
     Tick,
     KeyPressed(KeyPress),
     PasswordRequestsListed(Vec<PasswordRequest>),
@@ -84,17 +87,17 @@ const _: () = {
     let _ = diffable::<Subscription>;
 };
 
-pub enum ScreenView<'a> {
-    Boot(BootView<'a>),
-    ShellSummary(ShellHandoverSummary<'a>),
+pub enum ScreenView<'a, Manager: ServiceManager> {
+    Boot(BootView<'a, Manager>),
+    ShellSummary(ShellHandoverSummary<'a, Manager>),
     Unchanged,
 }
 
-impl Component for BootWatch {
-    type Message = Message;
+impl<Manager: ServiceManager> Component for BootWatch<Manager> {
+    type Message = Message<Manager>;
     type Action = Vec<Command>;
 
-    fn update(&mut self, message: Message, now: Duration) -> Vec<Command> {
+    fn update(&mut self, message: Message<Manager>, now: Duration) -> Vec<Command> {
         match message {
             Message::Boot(changes) => self.follow_boot_changes(changes, now),
             Message::Tick => {
@@ -127,10 +130,10 @@ impl Component for BootWatch {
     }
 }
 
-impl Viewed for BootWatch {
-    type View<'view> = ScreenView<'view>;
+impl<Manager: ServiceManager> Viewed for BootWatch<Manager> {
+    type View<'view> = ScreenView<'view, Manager>;
 
-    fn view(&self, now: Duration) -> ScreenView<'_> {
+    fn view(&self, now: Duration) -> ScreenView<'_, Manager> {
         let now = self.boot_screen.boot_tracker.screen_clock(now);
         let look = ScreenLook {
             screen_colors: self.screen_colors,
@@ -166,7 +169,7 @@ impl Viewed for BootWatch {
     }
 }
 
-impl BootWatch {
+impl<Manager: ServiceManager> BootWatch<Manager> {
     #[must_use]
     pub fn subscriptions(&self) -> Vec<Subscription> {
         let animating = matches!(
@@ -181,7 +184,11 @@ impl BootWatch {
             .collect()
     }
 
-    fn follow_boot_changes(&mut self, changes: Vec<BootChange>, now: Duration) -> Vec<Command> {
+    fn follow_boot_changes(
+        &mut self,
+        changes: Vec<BootChange<Manager>>,
+        now: Duration,
+    ) -> Vec<Command> {
         let origin = match self
             .boot_screen
             .update(BootScreenMessage::Changed(changes), now)

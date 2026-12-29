@@ -6,8 +6,7 @@ use std::{
 };
 
 use bootvine_screen::boot_model::{
-    ActiveState, Activity, BootChange, JobResult, JobType, Phase, TransitionTime, UnitDescription,
-    UnitFacts, UnitKind, UnitName, UnitTimeouts,
+    Phase, TransitionTime, UnitDescription, UnitStateReport, UnitTimeouts,
 };
 use futures::{Stream, StreamExt, TryStreamExt, stream};
 
@@ -15,6 +14,7 @@ use crate::{
     dependency_tree::{DependencyTree, ServiceOrdering},
     monotonic_clock::monotonic_now,
     openrc_error::OpenrcError,
+    openrc_terms::{Activity, BootChange, OpenrcUnit, UnitFacts},
     openrc_vocabulary::milestone_runlevels,
     state_directory::{
         OpenrcPaths, Runlevel, RunlevelChange, ServiceState, StateSnapshot, entry_names,
@@ -46,48 +46,45 @@ pub(crate) struct BootFeed {
     dependency_tree: DependencyTree,
     milestone_runlevels: &'static [&'static str],
     tracked_services: HashSet<String>,
-    queued_jobs: HashMap<String, u32>,
+    queued_jobs: HashMap<OpenrcUnit, u32>,
     next_job: u32,
     previous_snapshot: StateSnapshot,
     completion: BootCompletion,
 }
 
-fn unit_facts(name: &str, kind: UnitKind, ordering: ServiceOrdering) -> UnitFacts {
+fn unit_facts(unit: OpenrcUnit, after: Vec<OpenrcUnit>, before: Vec<OpenrcUnit>) -> UnitFacts {
     UnitFacts {
-        name: UnitName::from(name),
-        kind,
+        name: unit,
         description: UnitDescription::Missing,
-        after: ordering.after.into_iter().map(UnitName::from).collect(),
-        before: ordering.before.into_iter().map(UnitName::from).collect(),
+        after,
+        before,
         timeouts: UnitTimeouts::default(),
     }
 }
 
+fn services(names: Vec<String>) -> impl Iterator<Item = OpenrcUnit> {
+    names.into_iter().map(OpenrcUnit::Service)
+}
+
 fn activity_entering(state: ServiceState, at: Duration) -> Activity {
+    let entered = Activity {
+        state: UnitStateReport::Reported(state),
+        ..Activity::default()
+    };
     match state {
         ServiceState::Starting => Activity {
-            state: ActiveState::Activating,
             inactive_exit: TransitionTime::At(at),
-            ..Activity::default()
+            ..entered
         },
         ServiceState::Started | ServiceState::Inactive => Activity {
-            state: ActiveState::Active,
             active_enter: TransitionTime::At(at),
-            ..Activity::default()
-        },
-        ServiceState::Stopping => Activity {
-            state: ActiveState::Deactivating,
-            ..Activity::default()
+            ..entered
         },
         ServiceState::Stopped => Activity {
-            state: ActiveState::Inactive,
             active_exit: TransitionTime::At(at),
-            ..Activity::default()
+            ..entered
         },
-        ServiceState::Failed => Activity {
-            state: ActiveState::Failed,
-            ..Activity::default()
-        },
+        ServiceState::Stopping | ServiceState::Failed => entered,
     }
 }
 
@@ -160,64 +157,64 @@ impl BootFeed {
             .expect("every phase has a runlevel to reach");
         let runlevel_units = milestone_runlevels.iter().scan(
             Vec::new(),
-            move |earlier_runlevels: &mut Vec<String>, runlevel| {
-                let after = runlevel_members(runlevel)
-                    .into_iter()
+            move |earlier_runlevels: &mut Vec<OpenrcUnit>, runlevel| {
+                let after = services(runlevel_members(runlevel))
                     .chain(earlier_runlevels.clone())
                     .collect();
-                earlier_runlevels.push((*runlevel).to_owned());
+                let runlevel_unit = OpenrcUnit::Runlevel((*runlevel).to_owned());
+                earlier_runlevels.push(runlevel_unit.clone());
                 Some(BootChange::TrackUnit {
-                    facts: unit_facts(
-                        runlevel,
-                        UnitKind::Target,
-                        ServiceOrdering {
-                            after,
-                            before: Vec::new(),
-                        },
-                    ),
+                    facts: unit_facts(runlevel_unit, after, Vec::new()),
                     activity: Activity::default(),
                 })
             },
         );
-        let runlevel_jobs = milestone_runlevels
-            .iter()
-            .map(|runlevel| self.queue(runlevel, JobType::Start, at));
+        let runlevel_jobs = milestone_runlevels.iter().map(|runlevel| {
+            self.queue(
+                OpenrcUnit::Runlevel((*runlevel).to_owned()),
+                ServiceState::Starting,
+                at,
+            )
+        });
         [BootChange::SetOrigin(Duration::ZERO)]
             .into_iter()
             .chain(runlevel_units)
-            .chain([BootChange::SetRoot(UnitName::from(*root_runlevel))])
+            .chain([BootChange::SetRoot(OpenrcUnit::Runlevel(
+                (*root_runlevel).to_owned(),
+            ))])
             .chain(runlevel_jobs)
             .collect()
     }
 
-    fn queue(&mut self, unit: &str, kind: JobType, at: Duration) -> BootChange {
+    fn queue(&mut self, unit: OpenrcUnit, kind: ServiceState, at: Duration) -> BootChange {
         let id = self.next_job;
         self.next_job += 1;
-        self.queued_jobs.insert(unit.to_owned(), id);
-        BootChange::QueueJob {
-            id,
-            unit: UnitName::from(unit),
-            kind,
-            at,
-        }
+        self.queued_jobs.insert(unit.clone(), id);
+        BootChange::QueueJob { id, unit, kind, at }
     }
 
-    fn finish(&mut self, unit: &str, result: JobResult, at: Duration) -> Option<BootChange> {
+    fn finish(
+        &mut self,
+        unit: &OpenrcUnit,
+        result: ServiceState,
+        at: Duration,
+    ) -> Option<BootChange> {
         let id = self.queued_jobs.remove(unit)?;
         Some(BootChange::FinishJob { id, result, at })
     }
 
     fn track(&mut self, service: &str) -> Option<BootChange> {
-        self.tracked_services
-            .insert(service.to_owned())
-            .then(|| BootChange::TrackUnit {
+        self.tracked_services.insert(service.to_owned()).then(|| {
+            let ServiceOrdering { after, before } = self.dependency_tree.service_ordering(service);
+            BootChange::TrackUnit {
                 facts: unit_facts(
-                    service,
-                    UnitKind::Service,
-                    self.dependency_tree.service_ordering(service),
+                    OpenrcUnit::Service(service.to_owned()),
+                    services(after).collect(),
+                    services(before).collect(),
                 ),
                 activity: Activity::default(),
-            })
+            }
+        })
     }
 
     fn service_moved(
@@ -227,21 +224,21 @@ impl BootFeed {
         at: Duration,
     ) -> Vec<BootChange> {
         let tracked_change = self.track(service);
+        let unit = OpenrcUnit::Service(service.to_owned());
         let job_change = match state {
-            ServiceState::Starting if !self.queued_jobs.contains_key(service) => {
-                Some(self.queue(service, JobType::Start, at))
+            ServiceState::Starting | ServiceState::Stopping
+                if !self.queued_jobs.contains_key(&unit) =>
+            {
+                Some(self.queue(unit.clone(), state, at))
             }
-            ServiceState::Stopping if !self.queued_jobs.contains_key(service) => {
-                Some(self.queue(service, JobType::Stop, at))
-            }
-            ServiceState::Started | ServiceState::Inactive | ServiceState::Stopped => {
-                self.finish(service, JobResult::Done, at)
-            }
-            ServiceState::Failed => self.finish(service, JobResult::Failed, at),
+            ServiceState::Started
+            | ServiceState::Inactive
+            | ServiceState::Stopped
+            | ServiceState::Failed => self.finish(&unit, state, at),
             ServiceState::Starting | ServiceState::Stopping => None,
         };
         let activity_change = BootChange::UpdateActivity {
-            unit: UnitName::from(service),
+            unit,
             activity: activity_entering(state, at),
         };
         tracked_change
@@ -259,7 +256,13 @@ impl BootFeed {
                 runlevel_progress(milestone_runlevels, runlevel, snapshot)
                     == RunlevelProgress::Reached
             })
-            .filter_map(|runlevel| self.finish(runlevel, JobResult::Done, at))
+            .filter_map(|runlevel| {
+                self.finish(
+                    &OpenrcUnit::Runlevel((*runlevel).to_owned()),
+                    ServiceState::Started,
+                    at,
+                )
+            })
             .collect()
     }
 
@@ -392,11 +395,14 @@ mod tests {
         process,
     };
 
-    use bootvine_screen::boot_model::{BootProgress, BootTracker};
+    use bootvine_screen::boot_model::{self, BootProgress};
+
+    type BootTracker = boot_model::BootTracker<OpenrcLink>;
     use tokio::{runtime::Builder, time::timeout};
 
     use super::*;
     use crate::{
+        openrc_link::OpenrcLink,
         openrc_vocabulary::openrc_vocabulary,
         state_directory::{ListedService, services_by_name},
     };
@@ -462,7 +468,9 @@ mod tests {
         let mut feed = BootFeed::new(DependencyTree::default(), Phase::StageTwoStartup);
         let changes = feed.opening_changes(|_| Vec::new(), Duration::from_millis(1));
         assert_eq!(queued_units(&changes), BOOT_RUNLEVEL_NAMES);
-        assert!(changes.contains(&BootChange::SetRoot(UnitName::from("default"))));
+        assert!(changes.contains(&BootChange::SetRoot(OpenrcUnit::Runlevel(
+            "default".to_owned()
+        ))));
     }
 
     const BOOT_RUNLEVEL_NAMES: [&str; 3] = ["sysinit", "boot", "default"];
@@ -495,7 +503,7 @@ mod tests {
             state
                 .failed
                 .iter()
-                .any(|failed| failed.unit == UnitName::from("broken"))
+                .any(|failed| failed.unit == OpenrcUnit::Service("broken".to_owned()))
         );
     }
 

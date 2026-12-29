@@ -1,9 +1,11 @@
 use std::time::Duration;
 
 pub use bootvine_service_manager::manager_vocabulary::ModuleLoading;
+use bootvine_service_manager::service_manager::ServiceManager;
 
 use crate::boot_model::{
-    ActiveState, BootTracker, Phase, Root, RunEnding, TransitionTime, UnitRecord, UnitStatus,
+    BootTracker, BootvineUnitProgress, Phase, Root, RunEnding, TransitionTime, UnitRecord,
+    UnitStatus,
 };
 
 enum ModuleLoadingProgress {
@@ -12,26 +14,23 @@ enum ModuleLoadingProgress {
     SettledBeforeWatching,
 }
 
-impl BootTracker {
-    fn loader_progress(&self, loader: &UnitRecord) -> ModuleLoadingProgress {
-        match (UnitStatus::from(loader), loader.activity.state) {
+impl<Manager: ServiceManager> BootTracker<Manager> {
+    fn loader_progress(&self, loader: &UnitRecord<Manager>) -> ModuleLoadingProgress {
+        match (UnitStatus::from(loader), loader.activity.state.progress()) {
             (UnitStatus::Waiting | UnitStatus::Running { .. }, _)
-            | (UnitStatus::NoJob, ActiveState::Activating) => ModuleLoadingProgress::Loading,
+            | (UnitStatus::NoJob, BootvineUnitProgress::Starting) => ModuleLoadingProgress::Loading,
             (UnitStatus::Finished { at, .. }, _) => ModuleLoadingProgress::SettledAt(at),
             (UnitStatus::Failed(_), _) => ModuleLoadingProgress::SettledAt(self.latest_report),
             (
                 UnitStatus::NoJob,
-                ActiveState::Active
-                | ActiveState::Reloading
-                | ActiveState::Deactivating
-                | ActiveState::Failed,
+                BootvineUnitProgress::Started
+                | BootvineUnitProgress::Changing
+                | BootvineUnitProgress::Failed,
             ) => match loader.activity.active_enter {
                 TransitionTime::At(entered_at) => ModuleLoadingProgress::SettledAt(entered_at),
                 TransitionTime::Unreported => ModuleLoadingProgress::SettledBeforeWatching,
             },
-            (UnitStatus::NoJob, ActiveState::Inactive | ActiveState::Unknown) => {
-                self.progress_without_loader()
-            }
+            (UnitStatus::NoJob, BootvineUnitProgress::NotStarted) => self.progress_without_loader(),
         }
     }
 

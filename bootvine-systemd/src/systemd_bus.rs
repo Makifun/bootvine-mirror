@@ -8,9 +8,7 @@ use std::{
     time::Duration,
 };
 
-use bootvine_screen::boot_model::{
-    Activity, BootProgress, JobResult, JobType, Scope, UnitFacts, UnitName,
-};
+use bootvine_screen::boot_model::{BootProgress, Scope};
 use futures::{FutureExt, Stream, StreamExt, future::select};
 use serde::Serialize;
 use tokio::{net::UnixStream, time::timeout};
@@ -26,6 +24,7 @@ use crate::{
     failure_reason::FailureReason,
     link_error::LinkFailure,
     private_socket::SystemdPrivateSocket,
+    systemd_terms::{Activity, JobResult, JobType, UnitFacts, UnitName},
     unit_properties::{
         UnitKindProperties, UnitProperties, kind_interface, unit_facts_from, unit_id,
     },

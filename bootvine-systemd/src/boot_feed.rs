@@ -8,9 +8,9 @@ use std::{
 };
 
 use bootvine_screen::boot_model::{
-    ActiveState, Activity, BootChange, BootProgress, FailureCause, JobResult, JobType,
-    JournalExcerpt, Phase, RootRequest, Scope, UnitDescription, UnitFacts, UnitName, UnitTimeouts,
+    BootProgress, FailureCause, JournalExcerpt, Phase, Scope, UnitDescription, UnitTimeouts,
 };
+use bootvine_service_manager::unit_facts::UnitStateReport;
 use futures::{FutureExt, Stream, StreamExt, future::select, stream, stream::FuturesUnordered};
 use tokio::{
     task::{JoinHandle, spawn_blocking},
@@ -34,6 +34,9 @@ use crate::{
     },
     systemd_bus::{
         BusConnection, FetchedUnit, JobListing, Signal, SignalBatch, StatusOutput, UnitLookup,
+    },
+    systemd_terms::{
+        ActiveState, Activity, BootChange, JobResult, JobType, RootRequest, UnitFacts, UnitName,
     },
 };
 
@@ -537,15 +540,21 @@ impl BootTracker {
 
     fn follow_failed_state(&mut self, unit: &UnitName, activity: Activity) -> FailedStateChange {
         match activity.state {
-            ActiveState::Failed if self.units_in_failed_state.insert(unit.clone()) => {
+            UnitStateReport::Reported(ActiveState::Failed)
+                if self.units_in_failed_state.insert(unit.clone()) =>
+            {
                 FailedStateChange::Entered
             }
-            ActiveState::Failed | ActiveState::Unknown => FailedStateChange::NotEntered,
-            ActiveState::Activating
-            | ActiveState::Active
-            | ActiveState::Deactivating
-            | ActiveState::Reloading
-            | ActiveState::Inactive => {
+            UnitStateReport::Reported(ActiveState::Failed) | UnitStateReport::Unreported => {
+                FailedStateChange::NotEntered
+            }
+            UnitStateReport::Reported(
+                ActiveState::Activating
+                | ActiveState::Active
+                | ActiveState::Deactivating
+                | ActiveState::Reloading
+                | ActiveState::Inactive,
+            ) => {
                 self.units_in_failed_state.remove(unit);
                 FailedStateChange::NotEntered
             }
@@ -585,7 +594,6 @@ impl BootTracker {
         let UnitLookup::Loaded(fetched) = connection.load_unit(unit).await? else {
             return Ok(TrackedUnit::New {
                 facts: Box::new(UnitFacts {
-                    kind: unit.kind(),
                     name: unit.clone(),
                     description: UnitDescription::Missing,
                     after: Vec::new(),

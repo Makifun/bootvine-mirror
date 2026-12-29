@@ -1,10 +1,10 @@
-use bootvine_screen::{
-    boot_model::{JobType, Scope, UnitName},
-    phases::viewer_succession::ConsoleSuccessor,
-};
+use bootvine_screen::{boot_model::Scope, phases::viewer_succession::ConsoleSuccessor};
 
 use crate::{
-    link_error::LinkFailure, phases::maintenance_shell::SHELL_UNITS, systemd_bus::BusConnection,
+    link_error::LinkFailure,
+    phases::maintenance_shell::SHELL_UNITS,
+    systemd_bus::BusConnection,
+    systemd_terms::{JobType, UnitName},
 };
 
 const VIEWER_UNIT: &str = "bootvine.service";

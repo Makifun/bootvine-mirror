@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use bootvine_service_manager::service_manager::ServiceManager;
 use ratatui_core::{
     buffer::Buffer,
     layout::Rect,
@@ -23,8 +24,8 @@ use crate::{
 
 const AWAITING_MANAGER: &str = "waiting for the system manager";
 
-pub(crate) struct PhaseSummary<'a> {
-    pub state: &'a BootTracker,
+pub(crate) struct PhaseSummary<'a, Manager: ServiceManager> {
+    pub state: &'a BootTracker<Manager>,
     pub now: Duration,
     pub colors: &'a PhaseColors,
     pub glyphs: &'a Glyphs,
@@ -37,7 +38,7 @@ pub(crate) struct CurrentPhaseRow {
     pub elapsed: Line<'static>,
 }
 
-impl PhaseSummary<'_> {
+impl<Manager: ServiceManager> PhaseSummary<'_, Manager> {
     pub(crate) fn height(&self) -> u16 {
         u16::try_from(self.state.finished_phases.len())
             .expect("a boot passes fewer phases than a terminal has rows")
@@ -145,7 +146,7 @@ impl PhaseSummary<'_> {
     }
 }
 
-impl PhaseSummary<'_> {
+impl<Manager: ServiceManager> PhaseSummary<'_, Manager> {
     pub(crate) fn column_names(&self, columns: &Columns, unit_labels: UnitLabels) -> Row<'static> {
         let column_name = |name: &'static str| Line::from(name).fg(self.colors.description);
         let phase_indent = text_width(&TreeConnectors::from(self.glyphs.tree).branch);

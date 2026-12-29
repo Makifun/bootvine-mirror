@@ -1,10 +1,11 @@
 use std::time::Duration;
 
 use bootvine_screen::boot_model::{
-    ActiveState, Activity, TimeLimit, TransitionTime, UnitDescription, UnitFacts, UnitKind,
-    UnitName, UnitTimeouts,
+    TimeLimit, TransitionTime, UnitDescription, UnitStateReport, UnitTimeouts,
 };
 use zbus::{DeserializeDict, Type};
+
+use crate::systemd_terms::{ActiveState, Activity, UnitFacts, UnitKind, UnitName};
 
 const SERVICE_INTERFACE: &str = "org.freedesktop.systemd1.Service";
 const MOUNT_INTERFACE: &str = "org.freedesktop.systemd1.Mount";
@@ -111,7 +112,6 @@ pub(crate) fn unit_facts_from(
 ) -> UnitFacts {
     let id = unit_id(name, &properties);
     UnitFacts {
-        kind: id.kind(),
         timeouts: timeouts_from(id.kind(), &properties, kind_properties),
         name: id,
         description: match properties.description.as_deref() {
@@ -129,7 +129,9 @@ impl From<&UnitProperties> for Activity {
             state: properties
                 .active_state
                 .as_deref()
-                .map_or(ActiveState::Unknown, ActiveState::from),
+                .map_or(UnitStateReport::Unreported, |state_name| {
+                    UnitStateReport::Reported(ActiveState::from(state_name))
+                }),
             inactive_exit: properties
                 .inactive_exit_timestamp_monotonic
                 .map_or(TransitionTime::Unreported, transition_time),

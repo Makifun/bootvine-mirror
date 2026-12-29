@@ -16,6 +16,7 @@ workspace = true
 
 [dependencies]
 bootvine-service-manager = { version = "0.6.0", path = "../bootvine-service-manager" }
+derive-where = "1.7.0"
 futures-core = { version = "0.3.34", default-features = false }
 heck = "0.5.0"
 jiff = { version = "0.2.38", default-features = false, features = [
@@ -38,3 +39,6 @@ unicode-truncate = "2.0.1"
 unicode-width = "0.2.2"
 unicode_names2_macros = "4.0.0"
 zeroize = "1.9.1"
+
+[dev-dependencies]
+futures = { version = "0.3.34", default-features = false, features = ["std"] }

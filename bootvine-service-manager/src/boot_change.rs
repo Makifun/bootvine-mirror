@@ -1,8 +1,10 @@
 use std::time::Duration;
 
+use derive_where::derive_where;
+
 use crate::{
-    unit_facts::{Activity, JobResult, JobType, UnitFacts},
-    unit_name::UnitName,
+    service_manager::ServiceManager,
+    unit_facts::{Activity, UnitFacts},
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,37 +32,37 @@ pub enum LineSeverity {
     Other,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum BootChange {
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub enum BootChange<Manager: ServiceManager> {
     TrackUnit {
-        facts: UnitFacts,
-        activity: Activity,
+        facts: UnitFacts<Manager>,
+        activity: Activity<Manager>,
     },
     UpdateActivity {
-        unit: UnitName,
-        activity: Activity,
+        unit: Manager::UnitName,
+        activity: Activity<Manager>,
     },
     QueueJob {
         id: u32,
-        unit: UnitName,
-        kind: JobType,
+        unit: Manager::UnitName,
+        kind: Manager::JobType,
         at: Duration,
     },
     FinishJob {
         id: u32,
-        result: JobResult,
+        result: Manager::JobResult,
         at: Duration,
     },
     ReasonFailure {
-        unit: UnitName,
+        unit: Manager::UnitName,
         reason: String,
     },
     ExplainFailure {
-        unit: UnitName,
+        unit: Manager::UnitName,
         cause: FailureCause,
     },
-    SetRoot(UnitName),
-    SetHandoff(UnitName),
+    SetRoot(Manager::UnitName),
+    SetHandoff(Manager::UnitName),
     SetOrigin(Duration),
     SwitchRoot {
         at: Duration,

@@ -64,10 +64,11 @@ impl ConsoleContents {
 
 pub struct StartedScreen<Manager: ServiceManager> {
     pub runtime: LiveRuntime<Manager>,
-    pub model: BootWatch,
+    pub model: BootWatch<Manager>,
 }
 
-type ManagerMessages<Manager> = Result<Vec<Message>, <Manager as ServiceManager>::ManagerError>;
+type ManagerMessages<Manager> =
+    Result<Vec<Message<Manager>>, <Manager as ServiceManager>::ManagerError>;
 
 #[cfg_attr(not(feature = "fontconfig"), must_use)]
 pub fn hosted_console_look() -> Result<ConsoleLook, TerminalFontError> {
@@ -88,10 +89,10 @@ pub fn hosted_console_look() -> Result<ConsoleLook, TerminalFontError> {
     })
 }
 
-pub struct LiveSettings {
+pub struct LiveSettings<Manager: ServiceManager> {
     pub scope: Scope,
     pub phase: Phase,
-    pub target: RootRequest,
+    pub target: RootRequest<Manager>,
     pub colors: Colors,
     pub timing: Timing,
     pub hosted_look: ConsoleLook,
@@ -101,7 +102,7 @@ pub struct LiveRuntime<Manager: ServiceManager> {
     service_manager: Manager,
     scope: Scope,
     phase: Phase,
-    target: RootRequest,
+    target: RootRequest<Manager>,
     stdin_terminal: StdinTerminal,
     held_terminal: HeldTerminal,
     kernel: KernelConsole,
@@ -157,7 +158,7 @@ async fn ask_manager<Manager: ServiceManager>(
 impl<Manager: ServiceManager> LiveRuntime<Manager> {
     pub fn start(
         service_manager: Manager,
-        settings: LiveSettings,
+        settings: LiveSettings<Manager>,
     ) -> Result<StartedScreen<Manager>, Manager::ManagerError> {
         let stdin_terminal = StdinTerminal::try_from(stdin())
             .expect("naming the terminal on stdin fails only when there is none");
@@ -233,7 +234,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
     pub fn perform(
         &mut self,
         command: Command,
-    ) -> Performed<impl Future<Output = ManagerMessages<Manager>> + use<Manager>> {
+    ) -> Performed<Manager, impl Future<Output = ManagerMessages<Manager>> + use<Manager>> {
         let ask = |request| ask_manager(self.service_manager.clone(), request);
         match command {
             Command::TakeForeground => {
@@ -297,7 +298,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
     ) -> Result<
         ScreenInputs<
             impl Stream<Item = ManagerMessages<Manager>> + use<Manager>,
-            impl Stream<Item = Message> + use<Manager>,
+            impl Stream<Item = Message<Manager>> + use<Manager>,
         >,
         ConsoleSessionError,
     > {

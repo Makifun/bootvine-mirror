@@ -1,7 +1,8 @@
 use std::{
     error::Error,
-    fmt::Display,
+    fmt::{Debug, Display},
     future::Future,
+    hash::Hash,
     io,
     path::{Path, PathBuf},
 };
@@ -17,12 +18,31 @@ use crate::{
     install_error::InstallError,
     manager_vocabulary::ManagerVocabulary,
     password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
+    unit_facts::{
+        BootvineJobDirection, BootvineJobEnding, BootvineUnitDrawing, BootvineUnitProgress,
+    },
 };
 
 pub trait ServiceManager: Clone + 'static {
     type ManagerError: Error + From<ConsoleSessionError> + 'static;
     type InstallError: Error + From<InstallError> + 'static;
     type HealthFinding: Display;
+    type UnitName: Clone + Debug + Display + Eq + Ord + Hash + 'static;
+    type UnitState: Copy + Debug + Eq + 'static;
+    type JobType: Copy + Debug + Eq + 'static;
+    type JobResult: Copy + Debug + Eq + 'static;
+
+    fn named_unit(written_name: &str) -> Self::UnitName;
+
+    fn unit_label(unit: &Self::UnitName) -> String;
+
+    fn unit_drawing(unit: &Self::UnitName) -> BootvineUnitDrawing;
+
+    fn unit_progress(state: Self::UnitState) -> BootvineUnitProgress;
+
+    fn job_direction(job_type: Self::JobType) -> BootvineJobDirection;
+
+    fn job_ending(result: Self::JobResult) -> BootvineJobEnding;
 
     fn packaged_files(&self, prefix: &Path, binary_path: &str) -> Vec<PackagedFile>;
 
@@ -45,7 +65,7 @@ pub trait ServiceManager: Clone + 'static {
 
     fn health_verdict(finding: &Self::HealthFinding) -> HealthVerdict;
 
-    fn vocabulary(&self) -> ManagerVocabulary;
+    fn vocabulary(&self) -> ManagerVocabulary<Self>;
 
     fn starting_phase(&self, scope: Scope, request: RunRequest) -> Phase;
 
@@ -55,8 +75,8 @@ pub trait ServiceManager: Clone + 'static {
         &self,
         phase: Phase,
         scope: Scope,
-        root: RootRequest,
-    ) -> impl Stream<Item = Result<Vec<BootChange>, Self::ManagerError>> + use<Self>;
+        root: RootRequest<Self>,
+    ) -> impl Stream<Item = Result<Vec<BootChange<Self>>, Self::ManagerError>> + use<Self>;
 
     fn password_requests(
         &self,

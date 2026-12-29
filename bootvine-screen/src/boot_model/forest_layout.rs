@@ -4,6 +4,7 @@ use std::{
     time::Duration,
 };
 
+use bootvine_service_manager::service_manager::ServiceManager;
 use petgraph::{
     Direction::Incoming,
     algo::{
@@ -17,12 +18,13 @@ use petgraph::{
 };
 
 use super::{
-    BootTracker, Phase, UnitDescription, UnitFacts, UnitKind, UnitName, UnitStatus,
+    BootTracker, BootvineUnitDrawing, BootvineUnitRole, Phase, UnitDescription, UnitFacts,
+    UnitStatus,
     unit_facts::{display_label, shown_description},
     waiting_graph::WaitingGraph,
 };
 
-type NestingGraph<'units> = DiGraphMap<&'units UnitName, ()>;
+type NestingGraph<'units, Manager> = DiGraphMap<&'units <Manager as ServiceManager>::UnitName, ()>;
 
 struct NestingEdge {
     waiter: NodeIndex,
@@ -33,7 +35,7 @@ struct NestingEdge {
 pub struct UnitSummary {
     pub display_label: String,
     pub unit_description: UnitDescription,
-    pub unit_kind: UnitKind,
+    pub drawing: BootvineUnitDrawing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,12 +109,12 @@ fn settled_forest(forest: Vec<BootTreeNode>) -> Vec<BootTreeNode> {
         .collect()
 }
 
-impl From<&UnitFacts> for UnitSummary {
-    fn from(facts: &UnitFacts) -> Self {
+impl<Manager: ServiceManager> From<&UnitFacts<Manager>> for UnitSummary {
+    fn from(facts: &UnitFacts<Manager>) -> Self {
         Self {
             display_label: display_label(facts),
             unit_description: shown_description(facts),
-            unit_kind: facts.kind,
+            drawing: Manager::unit_drawing(&facts.name),
         }
     }
 }
@@ -151,7 +153,9 @@ impl BootTreeNode {
     }
 }
 
-fn without_cycles(mut waiting_graph: WaitingGraph<'_>) -> WaitingGraph<'_> {
+fn without_cycles<Manager: ServiceManager>(
+    mut waiting_graph: WaitingGraph<'_, Manager>,
+) -> WaitingGraph<'_, Manager> {
     let cycle_edges: HashSet<_> = greedy_feedback_arc_set(&waiting_graph)
         .map(|edge| edge.id())
         .collect();
@@ -159,7 +163,9 @@ fn without_cycles(mut waiting_graph: WaitingGraph<'_>) -> WaitingGraph<'_> {
     waiting_graph
 }
 
-fn nesting_graph<'units>(acyclic_graph: &WaitingGraph<'units>) -> NestingGraph<'units> {
+fn nesting_graph<'units, Manager: ServiceManager>(
+    acyclic_graph: &WaitingGraph<'units, Manager>,
+) -> NestingGraph<'units, Manager> {
     let topological_order =
         toposort(acyclic_graph, None).expect("removing the feedback arcs leaves no cycle");
     let (toposorted_graph, _) =
@@ -177,7 +183,7 @@ fn nesting_graph<'units>(acyclic_graph: &WaitingGraph<'units>) -> NestingGraph<'
             .cmp(&right.waiter)
             .then_with(|| left.dependency.cmp(&right.dependency))
     });
-    let mut nesting = NestingGraph::new();
+    let mut nesting = NestingGraph::<Manager>::new();
     acyclic_graph.node_weights().for_each(|unit| {
         nesting.add_node(*unit);
     });
@@ -191,7 +197,7 @@ fn nesting_graph<'units>(acyclic_graph: &WaitingGraph<'units>) -> NestingGraph<'
     nesting
 }
 
-impl BootTracker {
+impl<Manager: ServiceManager> BootTracker<Manager> {
     #[must_use]
     pub fn waiting_forest(&self, finished_since: Duration) -> Vec<BootTreeNode> {
         self.forest(finished_since, FinishedLeafRoots::Dropped)
@@ -210,14 +216,16 @@ impl BootTracker {
             FinishedLeafRoots::Dropped => drawn_root(node),
             FinishedLeafRoots::Kept => Some(node),
         };
-        let nesting = nesting_graph(&without_cycles(self.waiting_graph(finished_since)));
-        let root_target: Vec<&UnitName> = self
+        let nesting = nesting_graph::<Manager>(&without_cycles::<Manager>(
+            self.waiting_graph(finished_since),
+        ));
+        let root_target: Vec<&Manager::UnitName> = self
             .root
             .unit()
             .filter(|root| nesting.contains_node(root))
             .into_iter()
             .collect();
-        let unwaited_units: Vec<&UnitName> = match self.phase {
+        let unwaited_units: Vec<&Manager::UnitName> = match self.phase {
             Phase::UserSessionStartup => Vec::new(),
             Phase::InitrdModuleLoading
             | Phase::InitrdStartup
@@ -233,8 +241,10 @@ impl BootTracker {
                 })
                 .collect(),
         };
-        let children_of =
-            depth_first_children(&nesting, root_target.iter().chain(&unwaited_units).copied());
+        let children_of = depth_first_children::<Manager>(
+            &nesting,
+            root_target.iter().chain(&unwaited_units).copied(),
+        );
         root_target
             .iter()
             .filter_map(|root| drawn(self.tree_node(root, &children_of)))
@@ -249,8 +259,8 @@ impl BootTracker {
 
     fn tree_node(
         &self,
-        unit: &UnitName,
-        children_of: &HashMap<&UnitName, Vec<&UnitName>>,
+        unit: &Manager::UnitName,
+        children_of: &HashMap<&Manager::UnitName, Vec<&Manager::UnitName>>,
     ) -> BootTreeNode {
         let record = &self.units[unit];
         let mut child_units = children_of.get(unit).cloned().unwrap_or_default();
@@ -267,11 +277,11 @@ impl BootTracker {
     }
 }
 
-fn depth_first_children<'units>(
-    nesting: &NestingGraph<'units>,
-    roots: impl Iterator<Item = &'units UnitName>,
-) -> HashMap<&'units UnitName, Vec<&'units UnitName>> {
-    let mut children_of: HashMap<&UnitName, Vec<&UnitName>> = HashMap::new();
+fn depth_first_children<'units, Manager: ServiceManager>(
+    nesting: &NestingGraph<'units, Manager>,
+    roots: impl Iterator<Item = &'units Manager::UnitName>,
+) -> HashMap<&'units Manager::UnitName, Vec<&'units Manager::UnitName>> {
+    let mut children_of: HashMap<&Manager::UnitName, Vec<&Manager::UnitName>> = HashMap::new();
     depth_first_search(nesting, roots, |event| {
         if let DfsEvent::TreeEdge(waiter, dependency) = event {
             children_of.entry(waiter).or_default().push(dependency);
@@ -304,7 +314,7 @@ fn marked_root_target(node: BootTreeNode) -> BootTreeNode {
             unit_status,
             child_nodes,
             ..
-        } if unit.unit_kind == UnitKind::Target => BootTreeNode::RootTarget {
+        } if unit.drawing.role == BootvineUnitRole::Milestone => BootTreeNode::RootTarget {
             target: unit,
             target_progress: match unit_status {
                 UnitStatus::Finished { .. } | UnitStatus::NoJob => RootTargetProgress::Reached,

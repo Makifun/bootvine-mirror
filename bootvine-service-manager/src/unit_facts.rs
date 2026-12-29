@@ -1,29 +1,8 @@
 use std::time::Duration;
 
-use crate::unit_name::UnitName;
+use derive_where::derive_where;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ActiveState {
-    #[default]
-    Unknown,
-    Activating,
-    Active,
-    Deactivating,
-    Reloading,
-    Failed,
-    Inactive,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JobResult {
-    Done,
-    Skipped,
-    Canceled,
-    Collected,
-    Timeout,
-    Dependency,
-    Failed,
-}
+use crate::service_manager::ServiceManager;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TimeLimit {
@@ -80,25 +59,49 @@ pub struct UnitTimeouts {
     pub job_running: TimeLimit,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct UnitFacts {
-    pub name: UnitName,
-    pub kind: UnitKind,
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub struct UnitFacts<Manager: ServiceManager> {
+    pub name: Manager::UnitName,
     pub description: UnitDescription,
-    pub after: Vec<UnitName>,
-    pub before: Vec<UnitName>,
+    pub after: Vec<Manager::UnitName>,
+    pub before: Vec<Manager::UnitName>,
     pub timeouts: UnitTimeouts,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Activity {
-    pub state: ActiveState,
+#[derive_where(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UnitStateReport<Manager: ServiceManager> {
+    Reported(Manager::UnitState),
+    #[derive_where(default)]
+    Unreported,
+}
+
+impl<Manager: ServiceManager> UnitStateReport<Manager> {
+    #[must_use]
+    pub fn or(self, earlier_report: Self) -> Self {
+        match self {
+            Self::Reported(_) => self,
+            Self::Unreported => earlier_report,
+        }
+    }
+
+    #[must_use]
+    pub fn progress(self) -> BootvineUnitProgress {
+        match self {
+            Self::Reported(state) => Manager::unit_progress(state),
+            Self::Unreported => BootvineUnitProgress::NotStarted,
+        }
+    }
+}
+
+#[derive_where(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Activity<Manager: ServiceManager> {
+    pub state: UnitStateReport<Manager>,
     pub inactive_exit: TransitionTime,
     pub active_enter: TransitionTime,
     pub active_exit: TransitionTime,
 }
 
-impl Activity {
+impl<Manager: ServiceManager> Activity<Manager> {
     pub fn reported_times(self) -> impl Iterator<Item = Duration> {
         [self.inactive_exit, self.active_enter, self.active_exit]
             .into_iter()
@@ -111,15 +114,7 @@ impl Activity {
     #[must_use]
     pub fn merge(self, newer: Self) -> Self {
         Self {
-            state: match newer.state {
-                ActiveState::Unknown => self.state,
-                known_state @ (ActiveState::Activating
-                | ActiveState::Active
-                | ActiveState::Deactivating
-                | ActiveState::Reloading
-                | ActiveState::Failed
-                | ActiveState::Inactive) => known_state,
-            },
+            state: newer.state.or(self.state),
             inactive_exit: newer.inactive_exit.or(self.inactive_exit),
             active_enter: newer.active_enter.or(self.active_enter),
             active_exit: newer.active_exit.or(self.active_exit),
@@ -128,121 +123,59 @@ impl Activity {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum JobType {
+pub enum BootvineUnitProgress {
+    NotStarted,
+    Starting,
+    Started,
+    Changing,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootvineJobDirection {
+    Start,
     Stop,
     Unknown,
-    Start,
-    Restart,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum UnitKind {
-    Service,
-    Target,
-    Socket,
-    Mount,
-    Automount,
-    Device,
-    Swap,
-    Path,
-    Timer,
-    Slice,
-    Scope,
-    Other,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JobFailure {
+    Failed,
+    Timeout,
+    Dependency,
 }
 
-impl UnitKind {
-    #[must_use]
-    pub fn tag(self) -> Option<&'static str> {
-        match self {
-            Self::Other => None,
-            Self::Service => Some("Service"),
-            Self::Target => Some("Target"),
-            Self::Socket => Some("Socket"),
-            Self::Mount => Some("Mount"),
-            Self::Automount => Some("Automount"),
-            Self::Device => Some("Device"),
-            Self::Swap => Some("Swap"),
-            Self::Path => Some("Path"),
-            Self::Timer => Some("Timer"),
-            Self::Slice => Some("Slice"),
-            Self::Scope => Some("Scope"),
-        }
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootvineJobEnding {
+    Done,
+    Dropped,
+    Failed(JobFailure),
 }
 
-impl UnitKind {
-    #[must_use]
-    pub fn suffix(self) -> Option<&'static str> {
-        match self {
-            Self::Other => None,
-            Self::Service => Some("service"),
-            Self::Target => Some("target"),
-            Self::Socket => Some("socket"),
-            Self::Mount => Some("mount"),
-            Self::Automount => Some("automount"),
-            Self::Device => Some("device"),
-            Self::Swap => Some("swap"),
-            Self::Path => Some("path"),
-            Self::Timer => Some("timer"),
-            Self::Slice => Some("slice"),
-            Self::Scope => Some("scope"),
-        }
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootvineUnitRole {
+    Milestone,
+    Work,
 }
 
-impl From<&str> for UnitKind {
-    fn from(unit_name: &str) -> Self {
-        match unit_name.rsplit_once('.').map(|(_, suffix)| suffix) {
-            Some("service") => Self::Service,
-            Some("target") => Self::Target,
-            Some("socket") => Self::Socket,
-            Some("mount") => Self::Mount,
-            Some("automount") => Self::Automount,
-            Some("device") => Self::Device,
-            Some("swap") => Self::Swap,
-            Some("path") => Self::Path,
-            Some("timer") => Self::Timer,
-            Some("slice") => Self::Slice,
-            Some("scope") => Self::Scope,
-            _ => Self::Other,
-        }
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootvineLabelSource {
+    Name,
+    Description,
 }
 
-impl From<&str> for ActiveState {
-    fn from(state_name: &str) -> Self {
-        match state_name {
-            "activating" => Self::Activating,
-            "active" => Self::Active,
-            "deactivating" => Self::Deactivating,
-            "reloading" => Self::Reloading,
-            "failed" => Self::Failed,
-            _ => Self::Inactive,
-        }
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BootvineUnitDrawing {
+    pub role: BootvineUnitRole,
+    pub label_source: BootvineLabelSource,
+    pub kind_tag: BootvineKindTag,
 }
 
-impl From<&str> for JobResult {
-    fn from(result_name: &str) -> Self {
-        match result_name {
-            "done" => Self::Done,
-            "skipped" => Self::Skipped,
-            "canceled" => Self::Canceled,
-            "collected" => Self::Collected,
-            "timeout" => Self::Timeout,
-            "dependency" => Self::Dependency,
-            _ => Self::Failed,
-        }
-    }
-}
-
-impl From<&str> for JobType {
-    fn from(type_name: &str) -> Self {
-        match type_name {
-            "stop" => Self::Stop,
-            "restart" => Self::Restart,
-            _ => Self::Start,
-        }
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootvineKindTag {
+    Tagged {
+        word: &'static str,
+        nerd_icon: &'static str,
+    },
+    Untagged,
 }

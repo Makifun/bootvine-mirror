@@ -30,7 +30,7 @@ use bootvine_console::{
     },
 };
 use bootvine_screen::{
-    boot_model::{BootProgress, RootRequest, RunRequest, Scope, UnitName},
+    boot_model::{BootProgress, RootRequest, RunRequest, Scope},
     screen_settings::config_file::{Config, Timing},
 };
 use bootvine_service_manager::{STARTING_MESSAGE, service_manager::ServiceManager};
@@ -335,7 +335,9 @@ enum WatchPreparationError {
     TerminalFont(#[from] TerminalFontError),
 }
 
-fn watch_settings(options: WatchOptions) -> Result<Settings, WatchPreparationError> {
+fn watch_settings<Manager: ServiceManager>(
+    options: WatchOptions,
+) -> Result<Settings<Manager>, WatchPreparationError> {
     let config_file_error = |source| ConfigFileError {
         path: options.config.clone(),
         source,
@@ -358,7 +360,7 @@ fn watch_settings(options: WatchOptions) -> Result<Settings, WatchPreparationErr
         target: options
             .target
             .map_or(RootRequest::ManagerDefault, |target| {
-                RootRequest::Named(UnitName::from(target))
+                RootRequest::Named(Manager::named_unit(&target))
             }),
         timing: Timing {
             keep_final_frame_for: options.hold.unwrap_or(config.timing.keep_final_frame_for),

@@ -1,6 +1,6 @@
 use std::iter::successors;
 
-use crate::boot_model::{BootTreeNode, UnitKind, UnitStatus};
+use crate::boot_model::{BootTreeNode, BootvineUnitRole, UnitStatus};
 
 const MIN_FOLDED_LINKS: usize = 2;
 
@@ -57,7 +57,9 @@ fn prune_to_running(forest: Vec<BootTreeNode>, mut spare: usize) -> Vec<BootTree
         .filter_map(|root| {
             let anchor = match &root {
                 BootTreeNode::RootTarget { .. } => TreeAnchor::Anchored,
-                BootTreeNode::Unit { unit, .. } if unit.unit_kind == UnitKind::Target => {
+                BootTreeNode::Unit { unit, .. }
+                    if unit.drawing.role == BootvineUnitRole::Milestone =>
+                {
                     TreeAnchor::Anchored
                 }
                 BootTreeNode::Unit { .. } => TreeAnchor::Prunable,

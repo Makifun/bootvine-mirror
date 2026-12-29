@@ -29,10 +29,10 @@ enum DrawnFrames {
     Some,
 }
 
-pub struct Settings {
+pub struct Settings<Manager: ServiceManager> {
     pub scope: Scope,
     pub request: RunRequest,
-    pub target: RootRequest,
+    pub target: RootRequest<Manager>,
     pub timing: Timing,
     pub colors: Colors,
     pub hosted_look: ConsoleLook,
@@ -40,7 +40,7 @@ pub struct Settings {
 
 pub fn run<Manager: ServiceManager>(
     service_manager: Manager,
-    settings: &Settings,
+    settings: &Settings<Manager>,
 ) -> Result<(), Manager::ManagerError> {
     let host = match StdinTerminal::try_from(stdin()) {
         Ok(StdinTerminal::VirtualConsole(_)) => "virtual-terminal",
@@ -59,7 +59,7 @@ pub fn run<Manager: ServiceManager>(
 
 async fn watch_with<Manager: ServiceManager>(
     service_manager: Manager,
-    settings: &Settings,
+    settings: &Settings<Manager>,
 ) -> Result<(), Manager::ManagerError> {
     let request = settings.request;
     if settings.scope == Scope::System
@@ -75,7 +75,7 @@ async fn watch_with<Manager: ServiceManager>(
 
 async fn watch_live_boot<Manager: ServiceManager>(
     service_manager: Manager,
-    settings: &Settings,
+    settings: &Settings<Manager>,
     phase: Phase,
 ) -> Result<(), Manager::ManagerError> {
     match settings.scope {
@@ -93,7 +93,7 @@ async fn watch_live_boot<Manager: ServiceManager>(
 
 async fn watch_on_console<Manager: ServiceManager>(
     service_manager: Manager,
-    settings: &Settings,
+    settings: &Settings<Manager>,
     phase: Phase,
 ) -> Result<StatusRelease, Manager::ManagerError> {
     let abandoning_manager = service_manager.clone();

@@ -1,6 +1,6 @@
 use nf_icons::nf;
 
-use crate::boot_model::{Phase, UnitKind, boot_origin::OriginRole};
+use crate::boot_model::{Phase, boot_origin::OriginRole};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NerdIcons {
@@ -16,17 +16,17 @@ const KERNEL_ICON: &str = nf!("nf-linux-tux");
 const RUNNING_ICON: &str = nf!("nf-fa-play");
 const WAITING_ICON: &str = nf!("nf-fa-hourglass_half");
 const LOCK_ICON: &str = nf!("nf-fa-lock");
-const SOCKET_ICON: &str = nf!("nf-fa-plug");
-const MOUNT_ICON: &str = nf!("nf-fa-folder");
-const AUTOMOUNT_ICON: &str = nf!("nf-fa-folder_open");
-const DEVICE_ICON: &str = nf!("nf-fa-hard_drive");
-const SWAP_ICON: &str = nf!("nf-md-swap_horizontal");
-const PATH_ICON: &str = nf!("nf-fa-file");
-const TIMER_ICON: &str = nf!("nf-fa-clock");
-const SLICE_ICON: &str = nf!("nf-fa-sitemap");
-const SERVICE_ICON: &str = nf!("nf-fa-gear");
-const TARGET_ICON: &str = nf!("nf-fa-bullseye");
-const SCOPE_ICON: &str = nf!("nf-fa-cube");
+pub const SOCKET_ICON: &str = nf!("nf-fa-plug");
+pub const MOUNT_ICON: &str = nf!("nf-fa-folder");
+pub const AUTOMOUNT_ICON: &str = nf!("nf-fa-folder_open");
+pub const DEVICE_ICON: &str = nf!("nf-fa-hard_drive");
+pub const SWAP_ICON: &str = nf!("nf-md-swap_horizontal");
+pub const PATH_ICON: &str = nf!("nf-fa-file");
+pub const TIMER_ICON: &str = nf!("nf-fa-clock");
+pub const SLICE_ICON: &str = nf!("nf-fa-sitemap");
+pub const SERVICE_ICON: &str = nf!("nf-fa-gear");
+pub const TARGET_ICON: &str = nf!("nf-fa-bullseye");
+pub const SCOPE_ICON: &str = nf!("nf-fa-cube");
 const MODULE_LOADING_ICON: &str = nf!("nf-fa-microchip");
 const INITRD_STARTUP_ICON: &str = nf!("nf-fa-rocket");
 const ROOT_SWITCH_ICON: &str = nf!("nf-oct-arrow_switch");
@@ -64,7 +64,8 @@ const ALL_ICONS: [&str; 26] = [
 ];
 
 impl NerdIcons {
-    fn shown(self, icon: &str) -> String {
+    #[must_use]
+    pub fn shown(self, icon: &str) -> String {
         match self {
             Self::Covered => format!("{icon} "),
             Self::Missing => String::new(),
@@ -108,24 +109,6 @@ impl NerdIcons {
             Phase::SystemShutdown => SHUTDOWN_ICON,
             Phase::UserSessionStartup => USER_SESSION_ICON,
         })
-    }
-
-    #[must_use]
-    pub fn kind_icon(self, kind: UnitKind) -> String {
-        match kind {
-            UnitKind::Other => String::new(),
-            UnitKind::Service => self.shown(SERVICE_ICON),
-            UnitKind::Target => self.shown(TARGET_ICON),
-            UnitKind::Socket => self.shown(SOCKET_ICON),
-            UnitKind::Mount => self.shown(MOUNT_ICON),
-            UnitKind::Automount => self.shown(AUTOMOUNT_ICON),
-            UnitKind::Device => self.shown(DEVICE_ICON),
-            UnitKind::Swap => self.shown(SWAP_ICON),
-            UnitKind::Path => self.shown(PATH_ICON),
-            UnitKind::Timer => self.shown(TIMER_ICON),
-            UnitKind::Slice => self.shown(SLICE_ICON),
-            UnitKind::Scope => self.shown(SCOPE_ICON),
-        }
     }
 
     pub(super) fn drawn_symbols(self) -> impl Iterator<Item = char> {

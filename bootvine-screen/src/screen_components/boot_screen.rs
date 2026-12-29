@@ -1,5 +1,8 @@
 use std::time::Duration;
 
+use bootvine_service_manager::service_manager::ServiceManager;
+use derive_where::derive_where;
+
 use crate::{
     boot_model::{BootChange, BootTracker, Phase},
     boot_view::{BootProjection, project_boot},
@@ -9,9 +12,9 @@ use crate::{
 
 const PROJECTION_REFRESH: Duration = Duration::from_millis(100);
 
-#[derive(Debug)]
-pub enum BootScreenMessage {
-    Changed(Vec<BootChange>),
+#[derive_where(Debug)]
+pub enum BootScreenMessage<Manager: ServiceManager> {
+    Changed(Vec<BootChange<Manager>>),
     Tick,
 }
 
@@ -21,16 +24,16 @@ pub enum PhaseChange {
     Unchanged,
 }
 
-pub struct BootScreen {
-    pub boot_tracker: BootTracker,
+pub struct BootScreen<Manager: ServiceManager> {
+    pub boot_tracker: BootTracker<Manager>,
     pub screen_timing: Timing,
     boot_projection: BootProjection,
     projected_at: Duration,
 }
 
-impl BootScreen {
+impl<Manager: ServiceManager> BootScreen<Manager> {
     #[must_use]
-    pub fn new(tracked: BootTracker, timing: Timing, now: Duration) -> Self {
+    pub fn new(tracked: BootTracker<Manager>, timing: Timing, now: Duration) -> Self {
         let now = tracked.screen_clock(now);
         let projection = project_boot(&tracked, &timing, now);
         Self {
@@ -53,11 +56,11 @@ impl BootScreen {
     }
 }
 
-impl Component for BootScreen {
-    type Message = BootScreenMessage;
+impl<Manager: ServiceManager> Component for BootScreen<Manager> {
+    type Message = BootScreenMessage<Manager>;
     type Action = PhaseChange;
 
-    fn update(&mut self, message: BootScreenMessage, now: Duration) -> PhaseChange {
+    fn update(&mut self, message: BootScreenMessage<Manager>, now: Duration) -> PhaseChange {
         match message {
             BootScreenMessage::Changed(changes) => {
                 let phase_before = self.boot_tracker.phase;

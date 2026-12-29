@@ -6,8 +6,8 @@ use std::{
 
 use bootvine_screen::{
     boot_model::{
-        BootChange, BootProgress, ConsolePrompt, ManagerVocabulary, Phase, RootRequest, RunRequest,
-        Scope,
+        BootProgress, BootvineJobDirection, BootvineJobEnding, BootvineUnitDrawing,
+        BootvineUnitProgress, ConsolePrompt, Phase, RunRequest, Scope,
     },
     phases::{console_handover::DisplayManager, viewer_succession::ConsoleSuccessor},
     screen_components::{
@@ -25,6 +25,7 @@ use crate::{
     boot_feed::boot_change_stream,
     openrc_error::OpenrcError,
     openrc_install::{self, OpenrcHealthFinding, OpenrcInstallError},
+    openrc_terms::{BootChange, ManagerVocabulary, OpenrcUnit, RootRequest},
     openrc_vocabulary::{BOOT_RUNLEVELS, PROMPTING_SERVICES, openrc_vocabulary},
     phases::console_handover::read_display_manager,
     state_directory::{
@@ -67,6 +68,34 @@ impl ServiceManager for OpenrcLink {
     type ManagerError = OpenrcError;
     type InstallError = OpenrcInstallError;
     type HealthFinding = OpenrcHealthFinding;
+    type UnitName = OpenrcUnit;
+    type UnitState = ServiceState;
+    type JobType = ServiceState;
+    type JobResult = ServiceState;
+
+    fn named_unit(written_name: &str) -> OpenrcUnit {
+        OpenrcUnit::Runlevel(written_name.to_owned())
+    }
+
+    fn unit_label(unit: &OpenrcUnit) -> String {
+        unit.to_string()
+    }
+
+    fn unit_drawing(unit: &OpenrcUnit) -> BootvineUnitDrawing {
+        BootvineUnitDrawing::from(unit)
+    }
+
+    fn unit_progress(state: ServiceState) -> BootvineUnitProgress {
+        BootvineUnitProgress::from(state)
+    }
+
+    fn job_direction(entered_state: ServiceState) -> BootvineJobDirection {
+        BootvineJobDirection::from(entered_state)
+    }
+
+    fn job_ending(reached_state: ServiceState) -> BootvineJobEnding {
+        BootvineJobEnding::from(reached_state)
+    }
 
     fn packaged_files(&self, _prefix: &Path, binary_path: &str) -> Vec<PackagedFile> {
         openrc_install::packaged_files(binary_path)

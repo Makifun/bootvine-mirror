@@ -18,27 +18,35 @@ use bootvine_console::{
 };
 use bootvine_screen::{
     boot_model::{
-        ActiveState, Activity, BootChange, BootTracker, FailureCause, JobResult, JobType,
-        JournalExcerpt, JournalLine, LineSeverity, Phase, Scope, TimeLimit, TransitionTime,
-        UnitDescription, UnitFacts, UnitName, UnitTimeouts,
+        self, FailureCause, JournalExcerpt, JournalLine, LineSeverity, Phase, Scope, TimeLimit,
+        TransitionTime, UnitDescription, UnitStateReport, UnitTimeouts,
         boot_origin::{BootOrigin, BootedGeneration, GenerationVariant, SystemName},
     },
     boot_view::console_palette::{ConsoleLook, ConsolePalette},
     screen_components::{
-        boot_screen::BootScreen,
+        boot_screen,
         console_claim::{ConsoleClaim, Foreground, MarkerPresence, OwnConsole},
         password_request::{
             PasswordRequest, PromptAsker, PromptDeadline, RequestHint, TypingDisplay,
         },
         prompt::{Prompt, PromptMessage},
-        screen_application::{BootWatch, Command, Message},
+        screen_application::{self, Command},
         watch_progress::WatchProgress,
     },
     screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
 };
 use bootvine_service_manager::console_session_error::ConsoleSessionError;
-use bootvine_systemd::systemd_vocabulary;
+use bootvine_systemd::{
+    SystemdLink,
+    systemd_terms::{ActiveState, Activity, BootChange, JobResult, JobType, UnitFacts, UnitName},
+    systemd_vocabulary,
+};
+
+type BootTracker = boot_model::BootTracker<SystemdLink>;
+type BootScreen = boot_screen::BootScreen<SystemdLink>;
+type BootWatch = screen_application::BootWatch<SystemdLink>;
+type Message = screen_application::Message<SystemdLink>;
 use futures::{StreamExt, stream};
 use ratatui::DefaultTerminal;
 use tokio::{runtime::Builder, time::interval};
@@ -177,7 +185,6 @@ impl ScriptedJob {
             self.step.after.iter().copied().partition(is_stopping);
         let name = UnitName::from(self.step.unit);
         UnitFacts {
-            kind: name.kind(),
             name,
             description: describe(self.step.unit).map_or(UnitDescription::Missing, |description| {
                 UnitDescription::Text(description.to_owned())
@@ -220,8 +227,8 @@ impl ScriptedJob {
     fn initial_activity(&self) -> Activity {
         Activity {
             state: match self.step.direction {
-                JobType::Stop => ActiveState::Active,
-                JobType::Start | JobType::Restart | JobType::Unknown => ActiveState::Unknown,
+                JobType::Stop => UnitStateReport::Reported(ActiveState::Active),
+                JobType::Start | JobType::Restart | JobType::Unknown => UnitStateReport::Unreported,
             },
             ..Activity::default()
         }
@@ -230,12 +237,12 @@ impl ScriptedJob {
     fn started_activity(&self, now: Duration) -> Activity {
         match self.step.direction {
             JobType::Stop => Activity {
-                state: ActiveState::Deactivating,
+                state: UnitStateReport::Reported(ActiveState::Deactivating),
                 active_exit: TransitionTime::At(now),
                 ..Activity::default()
             },
             JobType::Start | JobType::Restart | JobType::Unknown => Activity {
-                state: ActiveState::Activating,
+                state: UnitStateReport::Reported(ActiveState::Activating),
                 inactive_exit: TransitionTime::At(now),
                 ..Activity::default()
             },
@@ -245,10 +252,12 @@ impl ScriptedJob {
     fn settled_activity(&self, now: Duration) -> Activity {
         Activity {
             state: match (self.step.ending, self.step.direction) {
-                (StepEnding::Fails(_), _) => ActiveState::Failed,
-                (StepEnding::Succeeds, JobType::Stop) => ActiveState::Inactive,
+                (StepEnding::Fails(_), _) => UnitStateReport::Reported(ActiveState::Failed),
+                (StepEnding::Succeeds, JobType::Stop) => {
+                    UnitStateReport::Reported(ActiveState::Inactive)
+                }
                 (StepEnding::Succeeds, JobType::Start | JobType::Restart | JobType::Unknown) => {
-                    ActiveState::Active
+                    UnitStateReport::Reported(ActiveState::Active)
                 }
             },
             active_enter: match self.step.direction {
@@ -584,7 +593,7 @@ fn perform_demo_command(
     boot: &RefCell<DemoBoot>,
     epoch: Duration,
     command: Command,
-) -> Performed<Ready<Result<Vec<Message>, ConsoleSessionError>>> {
+) -> Performed<SystemdLink, Ready<Result<Vec<Message>, ConsoleSessionError>>> {
     Performed::Now(match command {
         Command::SendAnswer { file, answer } => {
             boot.borrow_mut()

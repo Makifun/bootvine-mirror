@@ -1,15 +1,17 @@
-use crate::unit_name::UnitName;
+use derive_where::derive_where;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ModuleLoading {
-    ByUnit(UnitName),
+use crate::service_manager::ServiceManager;
+
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub enum ModuleLoading<Manager: ServiceManager> {
+    ByUnit(Manager::UnitName),
     NotTracked,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ManagerVocabulary {
-    pub module_loading: ModuleLoading,
-    pub handoff_unit: UnitName,
-    pub shell_units: Vec<UnitName>,
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub struct ManagerVocabulary<Manager: ServiceManager> {
+    pub module_loading: ModuleLoading<Manager>,
+    pub handoff_unit: Manager::UnitName,
+    pub shell_units: Vec<Manager::UnitName>,
     pub shutdown_successor: String,
 }

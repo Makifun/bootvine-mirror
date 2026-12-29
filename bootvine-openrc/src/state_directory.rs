@@ -33,7 +33,7 @@ impl Default for OpenrcPaths {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum ServiceState {
+pub enum ServiceState {
     Stopped,
     Inactive,
     Started,

@@ -1,6 +1,6 @@
-use bootvine_screen::boot_model::{BootChange, Phase};
+use bootvine_screen::boot_model::Phase;
 
-use crate::boot_feed::BootTracker;
+use crate::{boot_feed::BootTracker, systemd_terms::BootChange};
 
 impl BootTracker {
     pub(crate) fn boot_finished(&self) -> Vec<BootChange> {

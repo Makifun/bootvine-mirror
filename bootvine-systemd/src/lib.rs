@@ -15,6 +15,7 @@ mod status_output;
 mod systemd_bus;
 mod systemd_install;
 mod systemd_link;
+pub mod systemd_terms;
 mod systemd_vocabulary;
 mod unit_properties;
 
