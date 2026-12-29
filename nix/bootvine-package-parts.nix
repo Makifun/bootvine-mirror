@@ -1,10 +1,10 @@
 { lib }:
 let
-  bootvineManifest = lib.importTOML ../bootvine/Cargo.toml;
+  workspacePackage = (lib.importTOML ../Cargo.toml).workspace.package;
 in
 {
   pname = "bootvine";
-  inherit (bootvineManifest.package) version;
+  inherit (workspacePackage) version;
   src = import ./source-files.nix { inherit lib; };
   strictDeps = true;
 
@@ -26,6 +26,6 @@ in
     homepage = "https://codeberg.org/wvhulle/bootvine";
     mainProgram = "bootvine";
     platforms = lib.platforms.linux;
-    license = lib.getLicenseFromSpdxId bootvineManifest.package.license;
+    license = lib.getLicenseFromSpdxId workspacePackage.license;
   };
 }
