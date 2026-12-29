@@ -14,17 +14,11 @@ let
     "console=ttyS0"
     "apkovl=/dev/sr1:iso9660:bootvine.apkovl.tar.gz"
   ];
-in
-pkgs.runCommand "alpine-openrc-check"
-  {
-    nativeBuildInputs = [
-      pkgs.qemu_kvm
-      pkgs.libarchive
-      pkgs.xorriso
-    ];
-    requiredSystemFeatures = [ "kvm" ];
-  }
-  ''
+  alpineBootFiles = pkgs.runCommand "alpine-boot-files" { nativeBuildInputs = [ pkgs.libarchive ]; } ''
+    mkdir -p $out
+    bsdtar -xf ${alpineIso} -C $out --strip-components=1 boot/vmlinuz-virt boot/initramfs-virt
+  '';
+  overlayIso = pkgs.runCommand "alpine-bootvine-overlay.iso" { nativeBuildInputs = [ pkgs.xorriso ]; } ''
     mkdir -p overlay/etc/init.d overlay/etc/local.d overlay/etc/apk overlay/usr/local/bin
     mkdir -p overlay/etc/runlevels/sysinit overlay/etc/runlevels/default overlay-disk
     install -m755 ${staticBootvine}/bin/bootvine overlay/usr/local/bin/bootvine
@@ -39,20 +33,27 @@ pkgs.runCommand "alpine-openrc-check"
     echo alpine-base > overlay/etc/apk/world
     touch overlay/etc/.default_boot_services
     tar -C overlay --owner=0 --group=0 -czf overlay-disk/bootvine.apkovl.tar.gz etc usr
-    xorriso -as mkisofs -R -o overlay.iso overlay-disk
-    bsdtar -xf ${alpineIso} boot/vmlinuz-virt boot/initramfs-virt
-    timeout 600 qemu-system-x86_64 \
-      -enable-kvm -m 1024 -display none -no-reboot \
-      -serial file:serial.log \
-      -kernel boot/vmlinuz-virt -initrd boot/initramfs-virt \
-      -append "${kernelArguments}" \
-      -drive file=${alpineIso},media=cdrom,index=2,readonly=on \
-      -drive file=overlay.iso,media=cdrom,index=3,readonly=on
-    sed -n '/=== bootvine screen ===/,/=== end of bootvine screen ===/p' serial.log > screen.txt
-    cat screen.txt
-    grep -q "=== end of bootvine screen ===" screen.txt
-    grep -q broken-example screen.txt
-    grep -q Runlevels screen.txt
-    mkdir -p $out
-    cp serial.log screen.txt $out/
+    xorriso -as mkisofs -R -o $out overlay-disk
+  '';
+  scriptOf = lib.concatMapStringsSep "\n\n" builtins.readFile;
+in
+pkgs.testers.runNixOSTest {
+  name = "bootvine-alpine-openrc";
+  globalTimeout = 900;
+  nodes = { };
+
+  testScript = ''
+    QEMU_SYSTEM = "${pkgs.qemu_kvm}/bin/qemu-system-x86_64"
+    ALPINE_ISO = "${alpineIso}"
+    ALPINE_BOOT_FILES = "${alpineBootFiles}"
+    OVERLAY_ISO = "${overlayIso}"
+    KERNEL_ARGUMENTS = ${builtins.toJSON kernelArguments}
+    SCREEN_START = "=== bootvine screen ==="
+    SCREEN_END = "=== end of bootvine screen ==="
+
   ''
+  + scriptOf [
+    ../console_report.py
+    ./captured_screen_flow.py
+  ];
+}

@@ -114,7 +114,7 @@ clash with [QEMU](https://www.qemu.org).
 ### Checks on other distributions
 
 The checks in `vm-tests/distributions/` boot a distribution image in QEMU and
-read a report from the serial console. They use a static bootvine, since
+read a report from its serial console. They use a static bootvine, since
 those images have no Nix store, and each asserts the phases of the timeline
 its build was compiled with:
 
@@ -125,11 +125,16 @@ its build was compiled with:
 | `vm-arch-mkinitcpio` | Arch Linux cloud image | `bootvine-static-systemd` | `SystemdStages` |
 | `vm-alpine-openrc` | Alpine | `bootvine-static-openrc` | `OpenrcRunlevels` |
 
-The three systemd checks share `cloud-image-check.nix`: cloud-init installs
+They are NixOS driver tests without NixOS nodes: the test script starts the
+distribution image with `create_machine`, waits for markers on the serial
+console and asserts on the report between them. The three systemd checks
+share `cloud-image-check.nix` and `cloud_image_flow.py`: cloud-init installs
 bootvine and rebuilds the initramfs on a first boot, and a second boot prints
-`bootvine health` and the phase boundaries from the journal. They are in the
+`bootvine health`, the unit's journal and the phases the viewer entered,
+which the flow compares with the expected list. They are in the
 `distributions` group only, so `nu tasks/vm-checks.nu run quick` and CI do
-not run them. To update one, change the release and hash of the image at the
+not run them. The driver prints the guest's serial console into the build
+log, each line prefixed with the guest's name. To update one, change the release and hash of the image at the
 top of its `check.nix`; `nix build` prints the new hash after a mismatch.
 Arch's mirror keeps only recent image builds, so that one needs a new build
 number now and then.

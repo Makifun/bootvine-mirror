@@ -22,7 +22,7 @@ import ../cloud-image-check.nix {
     "grub-mkconfig -o /boot/grub/grub.cfg"
   ];
   reportCommands = [ "grep ^HOOKS= /etc/mkinitcpio.conf" ];
-  expectedReportLines = [
+  expectedReportPatterns = [
     "this boot's initrd ran bootvine"
     "systemd sd-bootvine"
   ];

@@ -9,17 +9,16 @@
   bootCommands ? [ ],
   setupCommands,
   reportCommands ? [ ],
-  expectedReportLines,
+  expectedReportPatterns,
   enteredPhases,
 }:
 let
   installMedia = "/run/bootvine-install";
+  installedMarker = "bootvine check: installed, powering off";
   reportStart = "=== bootvine ${distribution} report ===";
   reportEnd = "=== end of bootvine ${distribution} report ===";
   phasesStart = "--- phases entered";
   phasesEnd = "--- end of phases entered";
-  bootvineOwnPhase = "Hand-over";
-  expectedPhases = pkgs.writeText "expected-phases" (lib.concatLines enteredPhases);
   reportHealth = pkgs.writeText "report-health" ''
     #!/bin/sh
     {
@@ -51,7 +50,7 @@ let
         "install -m755 ${installMedia}/report-health /var/lib/cloud/scripts/per-boot/report-health"
       ]
       ++ setupCommands
-      ++ [ "echo 'bootvine check: installed, powering off' > /dev/ttyS0" ];
+      ++ [ "echo '${installedMarker}' > /dev/ttyS0" ];
       power_state = {
         mode = "poweroff";
         condition = true;
@@ -64,45 +63,44 @@ let
       local-hostname = "bootvine-${distribution}";
     }
   );
-  bootImage = logFile: ''
-    timeout 600 qemu-system-x86_64 \
-      -enable-kvm -m 2048 -smp 2 -display none -no-reboot -nic none \
-      -serial file:${logFile} \
-      -drive file=disk.qcow2,if=virtio \
-      -drive file=seed.iso,media=cdrom,readonly=on \
-      -drive file=bootvine.iso,media=cdrom,readonly=on \
-      || { tail -n 80 ${logFile}; exit 1; }
-  '';
-in
-pkgs.runCommand "${distribution}-check"
-  {
-    nativeBuildInputs = [
-      pkgs.qemu_kvm
-      pkgs.xorriso
-    ];
-    requiredSystemFeatures = [ "kvm" ];
-  }
-  ''
-    mkdir seed install-media
+  seedIso = pkgs.runCommand "${distribution}-cloud-init-seed.iso" { nativeBuildInputs = [ pkgs.xorriso ]; } ''
+    mkdir seed
     cp ${cloudInitUserData} seed/user-data
     cp ${cloudInitMetaData} seed/meta-data
-    xorriso -as mkisofs -R -J -V cidata -o seed.iso seed
+    xorriso -as mkisofs -R -J -V cidata -o $out seed
+  '';
+  installMediaIso = pkgs.runCommand "${distribution}-install-media.iso" { nativeBuildInputs = [ pkgs.xorriso ]; } ''
+    mkdir install-media
     install -m755 ${lib.getExe staticBootvine} install-media/bootvine
     install -m755 ${reportHealth} install-media/report-health
-    xorriso -as mkisofs -R -J -V BOOTVINE -o bootvine.iso install-media
-    qemu-img create -f qcow2 -b ${cloudImage} -F qcow2 disk.qcow2 20G
-    ${bootImage "install.log"}
-    ${bootImage "boot.log"}
-    tr -d '\r' < boot.log | sed -n '/${reportStart}/,/${reportEnd}/p' > report.txt
-    cat report.txt
-    mkdir -p $out
-    cp install.log boot.log report.txt $out/
-    grep -q "${reportEnd}" report.txt
-    grep -q "health exit status: 0" report.txt
-    ${lib.concatMapStringsSep "\n    " (
-      expectedLine: "grep -q -- ${lib.escapeShellArg expectedLine} report.txt"
-    ) expectedReportLines}
-    sed -n '/^${phasesStart}$/,/^${phasesEnd}$/p' report.txt \
-      | grep -v -x -e '${phasesStart}' -e '${phasesEnd}' -e '${bootvineOwnPhase}' > entered-phases.txt
-    diff -u ${expectedPhases} entered-phases.txt
+    xorriso -as mkisofs -R -J -V BOOTVINE -o $out install-media
+  '';
+  scriptOf = lib.concatMapStringsSep "\n\n" builtins.readFile;
+in
+pkgs.testers.runNixOSTest {
+  name = "bootvine-${distribution}";
+  globalTimeout = 1500;
+  nodes = { };
+
+  testScript = ''
+    GUEST_NAME = ${builtins.toJSON distribution}
+    QEMU_SYSTEM = "${pkgs.qemu_kvm}/bin/qemu-system-x86_64"
+    QEMU_IMG = "${pkgs.qemu_kvm}/bin/qemu-img"
+    CLOUD_IMAGE = "${cloudImage}"
+    SEED_ISO = "${seedIso}"
+    INSTALL_MEDIA_ISO = "${installMediaIso}"
+    INSTALLED_MARKER = ${builtins.toJSON installedMarker}
+    REPORT_START = ${builtins.toJSON reportStart}
+    REPORT_END = ${builtins.toJSON reportEnd}
+    PHASES_START = ${builtins.toJSON phasesStart}
+    PHASES_END = ${builtins.toJSON phasesEnd}
+    BOOTVINE_OWN_PHASE = "Hand-over"
+    EXPECTED_REPORT_PATTERNS = ${builtins.toJSON expectedReportPatterns}
+    EXPECTED_PHASES = ${builtins.toJSON enteredPhases}
+
   ''
+  + scriptOf [
+    ./console_report.py
+    ./cloud_image_flow.py
+  ];
+}

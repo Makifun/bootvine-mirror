@@ -27,7 +27,7 @@ import ../cloud-image-check.nix {
     "update-grub"
     "dracut --force"
   ];
-  expectedReportLines = [ "this boot's initrd ran bootvine" ];
+  expectedReportPatterns = [ "this boot's initrd ran bootvine" ];
   enteredPhases = import ../dracut-initrd-phases.nix ++ [
     "Userspace: systemd-modules-load"
     "Userspace"

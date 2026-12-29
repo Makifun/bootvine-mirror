@@ -31,7 +31,7 @@ import ../cloud-image-check.nix {
     "journalctl -b -o cat -u dracut-cmdline-ask.service"
     "ps -eZ | grep bootvine"
   ];
-  expectedReportLines = [
+  expectedReportPatterns = [
     "this boot's initrd ran bootvine"
     "every unit in the initramfs that reads the console runs before bootvine"
     "Finished dracut-cmdline-ask.service"
