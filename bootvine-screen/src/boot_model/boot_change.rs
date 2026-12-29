@@ -21,7 +21,12 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
             BootChange::TrackUnit { facts, activity } => self.track_unit(facts, activity),
             BootChange::UpdateActivity { unit, activity } => self.update_activity(&unit, activity),
             BootChange::QueueJob { id, unit, kind, at } => self.queue_job(id, &unit, kind, at),
-            BootChange::FinishJob { id, result, at } => self.finish_job(id, result, at),
+            BootChange::FinishJob {
+                unit,
+                id,
+                result,
+                at,
+            } => self.finish_job(&unit, id, result, at),
             BootChange::ReasonFailure { unit, reason } => self.reason_failure(&unit, reason),
             BootChange::ExplainFailure { unit, cause } => self.explain_failure(&unit, cause),
             BootChange::SetRoot(root) => self.set_root(root),

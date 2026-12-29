@@ -41,7 +41,9 @@ use bootvine_service_manager::{
 };
 use bootvine_systemd::{
     SystemdLink,
-    systemd_terms::{ActiveState, Activity, BootChange, JobResult, JobType, UnitFacts, UnitName},
+    systemd_terms::{
+        ActiveState, Activity, BootChange, JobId, JobResult, JobType, UnitFacts, UnitName,
+    },
     systemd_vocabulary,
 };
 
@@ -348,7 +350,7 @@ impl Script {
                 activity: job.initial_activity(),
             }))
             .chain(self.jobs.iter().map(|job| BootChange::QueueJob {
-                id: job.id,
+                id: JobId::from(job.id),
                 unit: UnitName::from(job.step.unit),
                 kind: job.step.direction,
                 at: now,
@@ -481,7 +483,8 @@ impl Script {
                                 activity: job.settled_activity(now),
                             },
                             BootChange::FinishJob {
-                                id: job.id,
+                                unit: UnitName::from(job.step.unit),
+                                id: JobId::from(job.id),
                                 result: job.outcome(),
                                 at: now,
                             },

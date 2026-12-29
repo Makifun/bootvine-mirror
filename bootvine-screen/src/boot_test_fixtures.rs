@@ -18,8 +18,9 @@ use crate::{
     boot_model::{
         Activity, BootChange, BootProgress, BootTracker, BootvineJobDirection, BootvineJobEnding,
         BootvineKindTag, BootvineLabelSource, BootvineUnitDrawing, BootvineUnitProgress,
-        BootvineUnitRole, ConsolePrompt, ManagerVocabulary, Phase, RootRequest, RunRequest, Scope,
-        TransitionTime, UnitDescription, UnitFacts, UnitStateReport, UnitTimeouts,
+        BootvineUnitRole, ConsolePrompt, JobProgress, ManagerVocabulary, Phase, RootRequest,
+        RunRequest, Scope, TransitionTime, UnitDescription, UnitFacts, UnitStateReport,
+        UnitTimeouts,
     },
     phases::{
         console_handover::DisplayManager, kernel_module_loading::ModuleLoading,
@@ -38,6 +39,7 @@ impl ServiceManager for TestManager {
     type HealthFinding = String;
     type UnitName = String;
     type UnitState = BootvineUnitProgress;
+    type JobId = u32;
     type JobType = BootvineJobDirection;
     type JobResult = BootvineJobEnding;
 
@@ -282,4 +284,23 @@ pub(crate) fn queue_unit(
     let name = unit.facts.name.clone();
     state.track_unit(unit.facts, unit.activity);
     state.queue_job(id, &name, unit.kind, queued_at);
+}
+
+pub(crate) fn finish_numbered_job(
+    state: &mut BootTracker<TestManager>,
+    id: u32,
+    result: BootvineJobEnding,
+    at: Duration,
+) {
+    let unit = state
+        .units
+        .iter()
+        .find(|(_, record)| {
+            matches!(record.progress, JobProgress::Pending(pending_job) if pending_job.id == id)
+        })
+        .map(|(unit, _)| unit.clone());
+    match unit {
+        Some(unit) => state.finish_job(&unit, id, result, at),
+        None => state.latest_report = state.latest_report.max(at),
+    }
 }

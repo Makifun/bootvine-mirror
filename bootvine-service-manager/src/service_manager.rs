@@ -29,6 +29,7 @@ pub trait ServiceManager: Clone + 'static {
     type HealthFinding: Display;
     type UnitName: Clone + Debug + Display + Eq + Ord + Hash + 'static;
     type UnitState: Copy + Debug + Eq + 'static;
+    type JobId: Copy + Debug + Eq + 'static;
     type JobType: Copy + Debug + Eq + 'static;
     type JobResult: Copy + Debug + Eq + 'static;
 

@@ -33,7 +33,8 @@ use crate::{
     systemd_bus::{BusConnection, StatusOutput},
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
     systemd_terms::{
-        ActiveState, BootChange, JobResult, JobType, ManagerVocabulary, RootRequest, UnitName,
+        ActiveState, BootChange, JobId, JobResult, JobType, ManagerVocabulary, RootRequest,
+        UnitName,
     },
     systemd_vocabulary::systemd_vocabulary,
 };
@@ -54,6 +55,7 @@ impl ServiceManager for SystemdLink {
     type HealthFinding = SystemdHealthFinding;
     type UnitName = UnitName;
     type UnitState = ActiveState;
+    type JobId = JobId;
     type JobType = JobType;
     type JobResult = JobResult;
 

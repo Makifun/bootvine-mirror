@@ -5,7 +5,7 @@ use std::time::Duration;
 use bootvine_service_manager::service_manager::ServiceManager;
 
 use crate::{
-    boot_model::{BootTracker, JournalLines},
+    boot_model::{BootTracker, JobProgress, JournalLines},
     screen_components::{
         screen_application::{BootWatch, Command},
         watch_progress::{WatchEnding, WatchProgress},
@@ -29,11 +29,11 @@ pub enum ShellReadiness {
 impl<Manager: ServiceManager> BootTracker<Manager> {
     #[must_use]
     pub fn shell_job(&self) -> ShellJob {
-        if self
-            .jobs
-            .values()
-            .any(|unit| self.shell_units.contains(unit))
-        {
+        if self.shell_units.iter().any(|shell_unit| {
+            self.units
+                .get(shell_unit)
+                .is_some_and(|record| matches!(record.progress, JobProgress::Pending(_)))
+        }) {
             ShellJob::Queued
         } else {
             ShellJob::NotQueued

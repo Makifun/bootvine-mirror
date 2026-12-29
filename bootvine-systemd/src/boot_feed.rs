@@ -36,7 +36,8 @@ use crate::{
         BusConnection, FetchedUnit, JobListing, Signal, SignalBatch, StatusOutput, UnitLookup,
     },
     systemd_terms::{
-        ActiveState, Activity, BootChange, JobResult, JobType, RootRequest, UnitFacts, UnitName,
+        ActiveState, Activity, BootChange, JobId, JobResult, JobType, RootRequest, UnitFacts,
+        UnitName,
     },
 };
 
@@ -508,10 +509,12 @@ impl BootTracker {
             Signal::JobRemoved { id, unit, result } => {
                 let explanation = match result {
                     JobResult::Failed | JobResult::Invalid | JobResult::Assert => {
-                        self.explain_failure(connection, unit, "failed").await?
+                        self.explain_failure(connection, unit.clone(), "failed")
+                            .await?
                     }
                     JobResult::Timeout => {
-                        self.explain_failure(connection, unit, "timed out").await?
+                        self.explain_failure(connection, unit.clone(), "timed out")
+                            .await?
                     }
                     JobResult::Done
                     | JobResult::Skipped
@@ -524,9 +527,14 @@ impl BootTracker {
                     | JobResult::Concurrency
                     | JobResult::Unknown => None,
                 };
-                once(BootChange::FinishJob { id, result, at })
-                    .chain(explanation)
-                    .collect()
+                once(BootChange::FinishJob {
+                    unit,
+                    id,
+                    result,
+                    at,
+                })
+                .chain(explanation)
+                .collect()
             }
             Signal::UnitChanged { path, activity } => {
                 let Some(unit) = self.unit_paths.get(&path).cloned() else {
@@ -629,7 +637,7 @@ impl BootTracker {
     async fn queue_new_job(
         &mut self,
         connection: &mut BusConnection,
-        id: u32,
+        id: JobId,
         job: &OwnedObjectPath,
         unit: UnitName,
         at: Duration,

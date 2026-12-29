@@ -33,12 +33,14 @@ fn initrd_until_real_root() -> BootTracker<TestManager> {
     queue_unit(&mut state, 1, waiting(MODULE_LOADER, &[]), Duration::ZERO);
     queue_unit(&mut state, 2, waiting("udev.service", &[]), Duration::ZERO);
     state.apply(vec![BootChange::FinishJob {
+        unit: MODULE_LOADER.to_owned(),
         id: 1,
         result: BootvineJobEnding::Done,
         at: seconds(1),
     }]);
     state.apply(vec![
         BootChange::FinishJob {
+            unit: "udev.service".to_owned(),
             id: 2,
             result: BootvineJobEnding::Done,
             at: seconds(2),
@@ -55,6 +57,7 @@ fn module_loading_ends_when_the_loader_finishes() {
     state.apply(Vec::new());
     assert_eq!(state.phase, Phase::InitrdModuleLoading);
     state.apply(vec![BootChange::FinishJob {
+        unit: MODULE_LOADER.to_owned(),
         id: 1,
         result: BootvineJobEnding::Done,
         at: seconds(1),

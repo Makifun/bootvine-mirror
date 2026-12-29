@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeSet, HashSet},
     future::ready,
     io,
     time::Duration,
@@ -46,8 +46,7 @@ pub(crate) struct BootFeed {
     dependency_tree: DependencyTree,
     milestone_runlevels: &'static [&'static str],
     tracked_services: HashSet<String>,
-    queued_jobs: HashMap<OpenrcUnit, u32>,
-    next_job: u32,
+    queued_units: HashSet<OpenrcUnit>,
     previous_snapshot: StateSnapshot,
     completion: BootCompletion,
 }
@@ -139,8 +138,7 @@ impl BootFeed {
             dependency_tree,
             milestone_runlevels: milestone_runlevels(phase),
             tracked_services: HashSet::new(),
-            queued_jobs: HashMap::new(),
-            next_job: 1,
+            queued_units: HashSet::new(),
             previous_snapshot: StateSnapshot::default(),
             completion: BootCompletion::Running,
         }
@@ -187,10 +185,13 @@ impl BootFeed {
     }
 
     fn queue(&mut self, unit: OpenrcUnit, kind: ServiceState, at: Duration) -> BootChange {
-        let id = self.next_job;
-        self.next_job += 1;
-        self.queued_jobs.insert(unit.clone(), id);
-        BootChange::QueueJob { id, unit, kind, at }
+        self.queued_units.insert(unit.clone());
+        BootChange::QueueJob {
+            id: (),
+            unit,
+            kind,
+            at,
+        }
     }
 
     fn finish(
@@ -199,8 +200,14 @@ impl BootFeed {
         result: ServiceState,
         at: Duration,
     ) -> Option<BootChange> {
-        let id = self.queued_jobs.remove(unit)?;
-        Some(BootChange::FinishJob { id, result, at })
+        self.queued_units
+            .remove(unit)
+            .then(|| BootChange::FinishJob {
+                unit: unit.clone(),
+                id: (),
+                result,
+                at,
+            })
     }
 
     fn track(&mut self, service: &str) -> Option<BootChange> {
@@ -227,7 +234,7 @@ impl BootFeed {
         let unit = OpenrcUnit::Service(service.to_owned());
         let job_change = match state {
             ServiceState::Starting | ServiceState::Stopping
-                if !self.queued_jobs.contains_key(&unit) =>
+                if !self.queued_units.contains(&unit) =>
             {
                 Some(self.queue(unit.clone(), state, at))
             }

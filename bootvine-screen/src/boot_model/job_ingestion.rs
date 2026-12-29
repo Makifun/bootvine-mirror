@@ -46,7 +46,6 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
             shell_units: vocabulary.shell_units.clone(),
             shutdown_successor: vocabulary.shutdown_successor.clone(),
             units: HashMap::new(),
-            jobs: HashMap::new(),
             latest_report: Duration::ZERO,
         }
     }
@@ -127,29 +126,23 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
 
     pub fn queue_job(
         &mut self,
-        id: u32,
+        id: Manager::JobId,
         unit: &Manager::UnitName,
         kind: Manager::JobType,
         at: Duration,
     ) {
-        match self.jobs.get(&id) {
-            Some(tracked) if tracked != unit => return,
-            Some(_) => {}
-            None => {
-                let Some(record) = self.units.get_mut(unit) else {
-                    return;
-                };
-                if let JobProgress::Pending(replaced_job) = record.progress {
-                    self.jobs.remove(&replaced_job.id);
-                }
-                record.progress = JobProgress::Pending(PendingJob {
-                    id,
-                    queued_at: at,
-                    job_type: kind,
-                });
-                self.latest_report = self.latest_report.max(at);
-                self.jobs.insert(id, unit.clone());
-            }
+        let Some(record) = self.units.get_mut(unit) else {
+            return;
+        };
+        let already_queued =
+            matches!(record.progress, JobProgress::Pending(queued_job) if queued_job.id == id);
+        if !already_queued {
+            record.progress = JobProgress::Pending(PendingJob {
+                id,
+                queued_at: at,
+                job_type: kind,
+            });
+            self.latest_report = self.latest_report.max(at);
         }
         if Manager::job_direction(kind) == BootvineJobDirection::Start
             && self.root == Root::Awaiting(unit.clone())
@@ -158,12 +151,15 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
         }
     }
 
-    pub fn finish_job(&mut self, id: u32, result: Manager::JobResult, at: Duration) {
+    pub fn finish_job(
+        &mut self,
+        unit: &Manager::UnitName,
+        id: Manager::JobId,
+        result: Manager::JobResult,
+        at: Duration,
+    ) {
         self.latest_report = self.latest_report.max(at);
-        let Some(unit) = self.jobs.remove(&id) else {
-            return;
-        };
-        let Some(record) = self.units.get_mut(&unit) else {
+        let Some(record) = self.units.get_mut(unit) else {
             return;
         };
         let JobProgress::Pending(job) = record.progress else {
@@ -183,7 +179,7 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
         let run_started = record.transition_started(direction);
         let unit_role = Manager::unit_drawing(&record.facts.name).role;
         if let UnitStatus::Failed(failure) = unit_status {
-            self.record_failure(&unit, label.clone(), failure);
+            self.record_failure(unit, label.clone(), failure);
         }
         if let TransitionTime::At(started_at) = run_started
             && direction != BootvineJobDirection::Unknown
@@ -261,7 +257,6 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
     }
 
     pub fn forget_jobs(&mut self) {
-        self.jobs.clear();
         self.units
             .values_mut()
             .filter(|record| matches!(record.progress, JobProgress::Pending(_)))

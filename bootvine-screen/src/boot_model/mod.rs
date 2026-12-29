@@ -38,7 +38,7 @@ use crate::phases::{console_handover::DisplayHandoff, kernel_module_loading::Mod
 
 #[derive_where(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PendingJob<Manager: ServiceManager> {
-    id: u32,
+    pub(crate) id: Manager::JobId,
     queued_at: Duration,
     job_type: Manager::JobType,
 }
@@ -155,6 +155,5 @@ pub struct BootTracker<Manager: ServiceManager> {
     pub(crate) failed_units_in_closed_phases: usize,
     pub(crate) shell_units: Vec<Manager::UnitName>,
     pub(crate) units: HashMap<Manager::UnitName, UnitRecord<Manager>>,
-    pub(crate) jobs: HashMap<u32, Manager::UnitName>,
     pub(crate) latest_report: Duration,
 }

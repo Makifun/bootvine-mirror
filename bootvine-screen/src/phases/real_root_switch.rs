@@ -11,7 +11,6 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
         self.finished_units_in_closed_phases = 0;
         self.root = Root::Unresolved;
         self.units.clear();
-        self.jobs.clear();
     }
 
     pub fn connect_in_real_root(&mut self, at: Duration) {

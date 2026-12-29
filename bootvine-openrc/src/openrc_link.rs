@@ -70,6 +70,7 @@ impl ServiceManager for OpenrcLink {
     type HealthFinding = OpenrcHealthFinding;
     type UnitName = OpenrcUnit;
     type UnitState = ServiceState;
+    type JobId = ();
     type JobType = ServiceState;
     type JobResult = ServiceState;
 

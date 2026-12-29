@@ -5,7 +5,7 @@ use crate::{
     boot_model::{
         BootvineJobDirection, BootvineJobEnding, BootvineUnitProgress, JobFailure, UnitStateReport,
     },
-    boot_test_fixtures::{TestManager, facts, test_vocabulary},
+    boot_test_fixtures::{TestManager, facts, finish_numbered_job, test_vocabulary},
     phases::maintenance_shell::ShellJob,
 };
 
@@ -53,8 +53,13 @@ fn a_failed_initrd_unit_is_not_counted_as_done_after_switching_root() {
         facts("udev.service", &[]),
         BootvineJobDirection::Start,
     );
-    state.finish_job(1, BootvineJobEnding::Failed(JobFailure::Failed), seconds(1));
-    state.finish_job(2, BootvineJobEnding::Done, seconds(2));
+    finish_numbered_job(
+        &mut state,
+        1,
+        BootvineJobEnding::Failed(JobFailure::Failed),
+        seconds(1),
+    );
+    finish_numbered_job(&mut state, 2, BootvineJobEnding::Done, seconds(2));
     state.switch_root(seconds(3));
     let initrd_phase = &state.finished_phases[0];
     assert_eq!(
@@ -100,9 +105,14 @@ fn a_replaced_job_neither_fails_the_unit_nor_keeps_the_shell_queued() {
         BootvineJobDirection::Stop,
         seconds(1),
     );
-    state.finish_job(1, BootvineJobEnding::Failed(JobFailure::Failed), seconds(2));
+    finish_numbered_job(
+        &mut state,
+        1,
+        BootvineJobEnding::Failed(JobFailure::Failed),
+        seconds(2),
+    );
     assert!(state.failed.is_empty());
-    state.finish_job(2, BootvineJobEnding::Done, seconds(3));
+    finish_numbered_job(&mut state, 2, BootvineJobEnding::Done, seconds(3));
     assert_eq!(state.shell_job(), ShellJob::NotQueued);
 }
 
@@ -121,7 +131,7 @@ fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
         stopping_facts("network.service", &["app.service"], &[]),
         BootvineJobDirection::Stop,
     );
-    state.finish_job(2, BootvineJobEnding::Done, seconds(1));
+    finish_numbered_job(&mut state, 2, BootvineJobEnding::Done, seconds(1));
     let forest = state.waiting_forest(Duration::ZERO);
     assert_eq!(labels(&forest), ["app"]);
     assert_eq!(labels(forest[0].child_nodes()), ["network"]);

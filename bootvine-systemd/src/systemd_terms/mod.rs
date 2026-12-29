@@ -1,9 +1,11 @@
+mod job_id;
 mod unit_name;
 mod unit_state;
 
 use bootvine_service_manager::{boot_change, boot_phase, manager_vocabulary, unit_facts};
 
 pub use self::{
+    job_id::JobId,
     unit_name::UnitName,
     unit_state::{ActiveState, JobResult, JobType, UnitKind, UnrecognisedActiveState},
 };

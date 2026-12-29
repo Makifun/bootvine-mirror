@@ -43,13 +43,14 @@ pub enum BootChange<Manager: ServiceManager> {
         activity: Activity<Manager>,
     },
     QueueJob {
-        id: u32,
+        id: Manager::JobId,
         unit: Manager::UnitName,
         kind: Manager::JobType,
         at: Duration,
     },
     FinishJob {
-        id: u32,
+        unit: Manager::UnitName,
+        id: Manager::JobId,
         result: Manager::JobResult,
         at: Duration,
     },

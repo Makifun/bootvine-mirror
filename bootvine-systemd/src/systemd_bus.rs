@@ -24,7 +24,7 @@ use crate::{
     failure_reason::FailureReason,
     link_error::LinkFailure,
     private_socket::SystemdPrivateSocket,
-    systemd_terms::{Activity, JobResult, JobType, UnitFacts, UnitName},
+    systemd_terms::{Activity, JobId, JobResult, JobType, UnitFacts, UnitName},
     unit_properties::{
         UnitKindProperties, UnitProperties, kind_interface, unit_facts_from, unit_id,
     },
@@ -46,12 +46,12 @@ pub(crate) enum SignalBatch {
 
 pub(crate) enum Signal {
     JobNew {
-        id: u32,
+        id: JobId,
         job: OwnedObjectPath,
         unit: UnitName,
     },
     JobRemoved {
-        id: u32,
+        id: JobId,
         unit: UnitName,
         result: JobResult,
     },
@@ -79,7 +79,7 @@ enum BusMessage {
 }
 
 pub(crate) struct JobListing {
-    pub(crate) id: u32,
+    pub(crate) id: JobId,
     pub(crate) unit: UnitName,
     pub(crate) kind: JobType,
 }
@@ -96,7 +96,7 @@ type ListedJob = (
 impl From<ListedJob> for JobListing {
     fn from((id, unit, kind, _job_state, _job_path, _unit_path): ListedJob) -> Self {
         Self {
-            id,
+            id: JobId::from(id),
             unit: UnitName::from(unit),
             kind: JobType::from(kind.as_str()),
         }
@@ -492,7 +492,7 @@ fn parse_signal(message: &Message) -> BusMessage {
                 .deserialize()
                 .expect("systemd sends JobNew with an id, a job path and a unit name");
             BusMessage::Signal(Signal::JobNew {
-                id,
+                id: JobId::from(id),
                 job,
                 unit: UnitName::from(unit),
             })
@@ -503,7 +503,7 @@ fn parse_signal(message: &Message) -> BusMessage {
                     "systemd sends JobRemoved with an id, a job path, a unit name and a result",
                 );
             BusMessage::Signal(Signal::JobRemoved {
-                id,
+                id: JobId::from(id),
                 unit: UnitName::from(unit),
                 result: JobResult::from(result.as_str()),
             })
