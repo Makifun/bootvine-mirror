@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0](https://codeberg.org/wvhulle/bootvine/compare/v0.6.0...v0.7.0) - 2026-12-29
+
+### Added
+
+- name phases after systemd's own stages outside NixOS
+- replay the last boot or shutdown from the journal with bootvine preview
+- *(systemd)* lay out a dracut initrd by its hook points
+
+### Changed
+
+- parse unit names into prefix, instance and unit type
+- move the install, health, config and clock procedures to the console crate
+- [**breaking**] let ServiceManager name each init system's units, states and jobs
+- [**breaking**] lay out phases in a boot timeline per operating system
+- play the sample runs through bootvine preview --sample
+- deduplicate version numbers in subcrates
+
+### Documentation
+
+- point the guide, readme and development notes at bootvine preview
+
+### Fixed
+
+- *(systemd)* hand over to a restarted viewer when SELinux denies the one from the initrd
+
 ## [0.6.0](https://codeberg.org/wvhulle/bootvine/compare/v0.5.0...v0.6.0) - 2026-12-28
 
 ### Added
