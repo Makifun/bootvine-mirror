@@ -5,9 +5,12 @@ use ratatui_core::{buffer::Buffer, layout::Rect, widgets::Widget};
 use crate::{
     boot_model::{
         BootChange, BootTracker, BootvineJobEnding, BootvineOwnPhase, BootvinePhase, FinishedPhase,
-        boot_origin::BootOrigin,
+        UnitDescription, UnitFacts, boot_origin::BootOrigin,
     },
-    boot_test_fixtures::{Phase, TestMilestone, TestTimeline, queue_unit, waiting},
+    boot_test_fixtures::{
+        Phase, QueuedUnit, TestMilestone, TestTimeline, facts, queue_unit, queued_boot, running,
+        waiting,
+    },
     boot_view::{BootView, ScreenLook, ShownPrompt},
     phases::viewer_succession::CarriedPhases,
     screen_components::boot_screen::BootScreen,
@@ -321,6 +324,38 @@ fn a_wide_screen_shows_the_job_type_in_the_words_of_the_service_manager() {
     assert!(unit_row.contains("Service   start"), "drawn {rows:#?}");
     assert!(
         rows.iter().any(|row| row.contains("State")),
+        "drawn {rows:#?}"
+    );
+}
+
+#[test]
+fn a_console_wide_screen_keeps_a_deep_unit_name_and_its_description_whole() {
+    const DEEP_UNIT: &str = "sample-user-session-sync.service";
+    const DEEP_DESCRIPTION: &str = "Boot held for the check";
+    let state = queued_boot(
+        Phase::StageTwoStartup,
+        seconds(1),
+        [
+            waiting("multi-user.target", &["user@1000.service"]),
+            waiting("user@1000.service", &["default.target"]),
+            waiting("default.target", &["session-services.target"]),
+            waiting("session-services.target", &[DEEP_UNIT]),
+            QueuedUnit {
+                facts: UnitFacts {
+                    description: UnitDescription::Text(DEEP_DESCRIPTION.to_owned()),
+                    ..facts(DEEP_UNIT)
+                },
+                ..running(DEEP_UNIT, &[], seconds(1))
+            },
+        ],
+    );
+    let rows = drawn_rows(&state, seconds(2), 16);
+    let deep_row = rows
+        .iter()
+        .find(|row| row.contains("sample-user"))
+        .unwrap_or_else(|| panic!("a row for the deep unit, drawn {rows:#?}"));
+    assert!(
+        deep_row.contains("sample-user-session-sync") && deep_row.contains(DEEP_DESCRIPTION),
         "drawn {rows:#?}"
     );
 }
