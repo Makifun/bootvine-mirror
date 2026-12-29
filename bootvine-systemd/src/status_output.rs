@@ -61,17 +61,18 @@ async fn termination_or_boot_finish(terminated: &mut OsSignal) -> Result<(), Lin
 
 pub(crate) async fn restore_status_after_watch<Failure: From<LinkError>>(
     watch: impl Future<Output = Result<StatusRelease, Failure>>,
-) -> Result<(), Failure> {
+) -> Result<StatusRelease, Failure> {
     let mut terminated = signal(SignalKind::terminate())
         .map_err(|source| LinkError::from(LinkFailure::TerminationSignal(source)))?;
-    match watch.await {
+    let watched = watch.await;
+    match watched {
         Ok(StatusRelease::Immediately) => change_status_output(StatusOutput::Configured)
             .await
             .map_err(LinkError::from)?,
         Ok(StatusRelease::AtShutdown) => termination_or_boot_finish(&mut terminated)
             .await
             .map_err(LinkError::from)?,
-        Ok(StatusRelease::ByFollowingViewer) => {}
+        Ok(StatusRelease::ByFollowingViewer | StatusRelease::ByRestartedViewer) => {}
         Err(watch_error) => {
             async {
                 termination_or_boot_finish(&mut terminated).await?;
@@ -85,7 +86,7 @@ pub(crate) async fn restore_status_after_watch<Failure: From<LinkError>>(
             return Err(watch_error);
         }
     }
-    Ok(())
+    watched
 }
 
 pub(crate) async fn change_status_output(output: StatusOutput) -> Result<(), LinkFailure> {

@@ -27,11 +27,18 @@ import ../cloud-image-check.nix {
     "grubby --update-kernel=ALL --args=console=tty0"
     "dracut --force"
   ];
-  reportCommands = [ "journalctl -b -o cat -u dracut-cmdline-ask.service" ];
+  reportCommands = [
+    "journalctl -b -o cat -u dracut-cmdline-ask.service"
+    "ps -eZ | grep bootvine"
+  ];
   expectedReportLines = [
     "this boot's initrd ran bootvine"
     "every unit in the initramfs that reads the console runs before bootvine"
     "Finished dracut-cmdline-ask.service"
+    "unconfined_service_t.* bootvine$"
   ];
-  enteredPhases = import ../dracut-initrd-phases.nix;
+  enteredPhases = import ../dracut-initrd-phases.nix ++ [
+    "Userspace: systemd-modules-load"
+    "Userspace"
+  ];
 }

@@ -113,6 +113,7 @@ pub enum RunEnding {
     Ongoing,
     BootFinished,
     ManagerExited { at: Duration },
+    ViewerDenied,
 }
 
 #[derive(Clone, Debug)]

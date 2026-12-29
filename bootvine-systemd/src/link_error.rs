@@ -13,6 +13,7 @@ use crate::password_agent::PasswordAgentError;
 const NO_SUCH_UNIT: &str = "org.freedesktop.systemd1.NoSuchUnit";
 const NO_SUCH_JOB: &str = "org.freedesktop.systemd1.NoSuchJob";
 const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
+const ACCESS_DENIED: &str = "org.freedesktop.DBus.Error.AccessDenied";
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LinkFailure {
@@ -24,6 +25,8 @@ pub(crate) enum LinkFailure {
     NoSuchJob,
     #[error("systemd does not know the object")]
     UnknownObject,
+    #[error("systemd denied the call")]
+    AccessDenied,
     #[error("connecting to the private socket of systemd: {0}")]
     PrivateSocket(io::Error),
     #[error("the service manager closed the connection")]
@@ -76,6 +79,7 @@ impl From<zbus::Error> for LinkFailure {
             Some(NO_SUCH_UNIT) => Self::NoSuchUnit,
             Some(NO_SUCH_JOB) => Self::NoSuchJob,
             Some(UNKNOWN_OBJECT) => Self::UnknownObject,
+            Some(ACCESS_DENIED) => Self::AccessDenied,
             _ if closed => Self::Disconnected,
             _ => Self::Bus(error),
         }
@@ -91,5 +95,25 @@ impl From<Elapsed> for LinkFailure {
 impl From<Infallible> for LinkFailure {
     fn from(never: Infallible) -> Self {
         match never {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use zbus::fdo;
+
+    use super::LinkFailure;
+
+    #[test]
+    fn a_call_the_security_policy_denies_is_told_apart_from_other_bus_errors() {
+        let denied = zbus::Error::FDO(Box::new(fdo::Error::AccessDenied(
+            "SELinux policy denies access: Permission denied".to_owned(),
+        )));
+        assert!(matches!(
+            LinkFailure::from(denied),
+            LinkFailure::AccessDenied
+        ));
+        let failed = zbus::Error::FDO(Box::new(fdo::Error::Failed("other".to_owned())));
+        assert!(matches!(LinkFailure::from(failed), LinkFailure::Bus(_)));
     }
 }

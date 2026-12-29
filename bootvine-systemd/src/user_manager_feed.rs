@@ -181,6 +181,7 @@ impl UserManagerFeed {
                 | BootChange::ForgetJobs(_)
                 | BootChange::ReportManager(_)
                 | BootChange::ManagerExited { .. }
+                | BootChange::ViewerDenied
                 | BootChange::BootFinished => None,
             })
             .collect();

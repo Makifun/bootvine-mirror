@@ -47,6 +47,7 @@ use bootvine_screen::{
 use bootvine_service_manager::{
     STARTING_MESSAGE,
     boot_timeline::BootTimeline,
+    console_answers::StatusRelease,
     console_session_error::ConsoleSessionError,
     service_manager::{RunReplay, ServiceManager, SystemInstall, UnitVocabulary},
 };
@@ -502,6 +503,8 @@ fn log_to_journal() {
     }
 }
 
+const RESTART_EXIT_STATUS: u8 = 75;
+
 fn watch_boot<Timeline: BootTimeline<Manager: ServiceManager>>(
     service_manager: Timeline::Manager,
     options: WatchOptions,
@@ -514,7 +517,10 @@ fn watch_boot<Timeline: BootTimeline<Manager: ServiceManager>>(
     }));
     info!(version = env!("CARGO_PKG_VERSION"), "{STARTING_MESSAGE}");
     match watch_settings::<Timeline>(options) {
-        Ok(settings) => report_outcome(run(service_manager, &settings)),
+        Ok(settings) => match run(service_manager, &settings) {
+            Ok(StatusRelease::ByRestartedViewer) => ExitCode::from(RESTART_EXIT_STATUS),
+            watched => report_outcome(watched.map(drop)),
+        },
         Err(preparation_error) => report_outcome(Err::<(), _>(preparation_error)),
     }
 }

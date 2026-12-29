@@ -43,7 +43,7 @@ pub struct Settings<Timeline: BootTimeline<Manager: ServiceManager>> {
 pub fn run<Timeline: BootTimeline<Manager: ServiceManager>>(
     service_manager: Timeline::Manager,
     settings: &Settings<Timeline>,
-) -> Result<(), <Timeline::Manager as BootFeed>::ManagerError> {
+) -> Result<StatusRelease, <Timeline::Manager as BootFeed>::ManagerError> {
     let host = match StdinTerminal::try_from(stdin()) {
         Ok(StdinTerminal::VirtualConsole(_)) => "virtual-terminal",
         Ok(StdinTerminal::OtherTerminal) => "hosted-terminal",
@@ -62,14 +62,14 @@ pub fn run<Timeline: BootTimeline<Manager: ServiceManager>>(
 async fn watch_with<Timeline: BootTimeline<Manager: ServiceManager>>(
     service_manager: Timeline::Manager,
     settings: &Settings<Timeline>,
-) -> Result<(), <Timeline::Manager as BootFeed>::ManagerError> {
+) -> Result<StatusRelease, <Timeline::Manager as BootFeed>::ManagerError> {
     let request = settings.request;
     if settings.scope == Scope::System
         && request == RunRequest::Boot
         && service_manager.boot_progress().await? == BootProgress::Finished
     {
         info!("boot already finished, leaving the console alone");
-        return Ok(());
+        return Ok(StatusRelease::Immediately);
     }
     let stage = service_manager.manager_stage(settings.scope, request);
     watch_live_boot(service_manager, settings, stage).await
@@ -79,7 +79,7 @@ async fn watch_live_boot<Timeline: BootTimeline<Manager: ServiceManager>>(
     service_manager: Timeline::Manager,
     settings: &Settings<Timeline>,
     stage: ManagerStageOf<Timeline>,
-) -> Result<(), <Timeline::Manager as BootFeed>::ManagerError> {
+) -> Result<StatusRelease, <Timeline::Manager as BootFeed>::ManagerError> {
     match settings.scope {
         Scope::System => {
             service_manager
@@ -87,9 +87,7 @@ async fn watch_live_boot<Timeline: BootTimeline<Manager: ServiceManager>>(
                 .quiet_status_output_during(watch_on_console(service_manager, settings, stage))
                 .await
         }
-        Scope::User => watch_on_console(service_manager, settings, stage)
-            .await
-            .map(drop),
+        Scope::User => watch_on_console(service_manager, settings, stage).await,
     }
 }
 
@@ -144,11 +142,16 @@ async fn watch_on_console<Timeline: BootTimeline<Manager: ServiceManager>>(
         &mut terminal,
     )
     .await;
-    if let (Ok(()), WatchProgress::Ended(WatchEnding::ViewerFollows)) =
-        (&outcome, &model.watch_progress)
-    {
-        record_finished_phases(&model.boot_screen.boot_tracker.finished_phases)?;
-        return Ok(StatusRelease::ByFollowingViewer);
+    match (&outcome, &model.watch_progress) {
+        (Ok(()), WatchProgress::Ended(WatchEnding::ViewerFollows)) => {
+            record_finished_phases(&model.boot_screen.boot_tracker.finished_phases)?;
+            return Ok(StatusRelease::ByFollowingViewer);
+        }
+        (Ok(()), WatchProgress::Ended(WatchEnding::ViewerRestarts)) => {
+            record_finished_phases(&model.boot_screen.boot_tracker.finished_phases)?;
+            return Ok(StatusRelease::ByRestartedViewer);
+        }
+        (Ok(()) | Err(_), _) => {}
     }
     let restored = ratatui::try_restore();
     match outcome {
@@ -169,6 +172,7 @@ async fn watch_on_console<Timeline: BootTimeline<Manager: ServiceManager>>(
             Ok(StatusRelease::Immediately)
         }
         WatchProgress::Ended(WatchEnding::ViewerFollows) => Ok(StatusRelease::ByFollowingViewer),
+        WatchProgress::Ended(WatchEnding::ViewerRestarts) => Ok(StatusRelease::ByRestartedViewer),
         WatchProgress::Watching
         | WatchProgress::HandingOver { .. }
         | WatchProgress::SettlingForShell { .. } => {

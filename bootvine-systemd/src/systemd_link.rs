@@ -201,7 +201,7 @@ impl ConsoleInteraction for SystemdLink {
     async fn quiet_status_output_during<Outer: From<LinkError>>(
         &self,
         watch: impl Future<Output = Result<StatusRelease, Outer>>,
-    ) -> Result<(), Outer> {
+    ) -> Result<StatusRelease, Outer> {
         restore_status_after_watch(watch).await
     }
 }

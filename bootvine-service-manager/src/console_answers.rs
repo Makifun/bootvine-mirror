@@ -16,4 +16,5 @@ pub enum StatusRelease {
     AtShutdown,
     Immediately,
     ByFollowingViewer,
+    ByRestartedViewer,
 }

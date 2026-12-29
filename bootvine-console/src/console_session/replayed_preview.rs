@@ -156,6 +156,7 @@ fn perform_preview_command<Timeline: BootTimeline<Manager: ServiceManager>>(
         | Command::AskDisplayManagerState
         | Command::StayInFront
         | Command::LeaveFrameToFollowingViewer
+        | Command::LeaveKernelLevelToStopHook
         | Command::StepAside => Vec::new(),
     })
 }

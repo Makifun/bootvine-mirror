@@ -291,6 +291,17 @@ impl BusFeed {
         let socket_directory = DirectoryWatch::open(PRIVATE_SOCKET_DIRECTORY);
         match self.open_watched(attempt).await {
             Ok(changes) => vec![Ok(changes)],
+            Err(LinkFailure::AccessDenied) if attempt == ConnectAttempt::Again => {
+                info!("the system manager denies the calls of a viewer it did not start");
+                self.link = Link::Finished;
+                vec![Ok(vec![
+                    BootChange::ReachMilestone {
+                        milestone: SystemdMilestone::ManagerConnected,
+                        at: monotonic_now(),
+                    },
+                    BootChange::ViewerDenied,
+                ])]
+            }
             Err(error) if Instant::now() < deadline => {
                 debug!(error = %error, "systemd is not reachable yet, trying again");
                 match reconnect_opportunity(socket_directory).await {

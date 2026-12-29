@@ -122,6 +122,12 @@ impl KernelConsole {
         }
     }
 
+    pub(super) fn leave_to_stop_hook(&mut self) {
+        if let Self::Quieted(quiet) = mem::replace(self, Self::LeftAsIs) {
+            mem::forget(quiet);
+        }
+    }
+
     pub(super) fn level(&self) -> KernelLevel {
         match self {
             Self::Quieted(_)

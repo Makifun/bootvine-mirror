@@ -670,6 +670,7 @@ fn perform_demo_command(
         | Command::AskDisplayManagerState
         | Command::StayInFront
         | Command::LeaveFrameToFollowingViewer
+        | Command::LeaveKernelLevelToStopHook
         | Command::StepAside => Vec::new(),
     })
 }

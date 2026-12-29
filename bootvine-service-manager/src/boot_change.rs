@@ -72,4 +72,5 @@ pub enum BootChange<Manager: UnitVocabulary> {
         at: Duration,
     },
     BootFinished,
+    ViewerDenied,
 }

@@ -14,6 +14,7 @@ pub enum WatchEnding {
     ViewerLeft,
     ShellTookOver,
     ViewerFollows,
+    ViewerRestarts,
 }
 
 #[derive(Debug)]

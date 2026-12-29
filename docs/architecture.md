@@ -441,6 +441,27 @@ restore-console-state` switches back instead. The NixOS module turns
 `TTYReset` off for these units, because systemd's reset leaves the alternate
 screen and would blank the frame.
 
+### A viewer the service manager denies
+
+On a machine with SELinux, such as Fedora, the viewer started in the initrd
+keeps the context it started with, `kernel_t`, across the root switch. Once
+the real root's policy is loaded, PID 1 denies that context its bus calls
+(`SetShowStatus`, `Subscribe`, unit lookups), and the policy lets `kernel_t`
+neither change into an allowed context nor reach one by executing
+`/usr/bin/bootvine` again. Only a process the real root's systemd starts gets
+one (`unconfined_service_t` on Fedora).
+
+So when the manager answers a viewer that followed the root switch with
+`org.freedesktop.DBus.Error.AccessDenied`, the feed reports
+`BootChange::ViewerDenied`. The viewer then leaves as it does for a following
+viewer: it keeps its last frame in front, records its finished phases, and
+exits with status 75. `bootvine.service` names that status in
+`SuccessExitStatus=` and `RestartForceExitStatus=`, so systemd starts the unit
+again at once, and the new viewer carries the phases on. The leaving viewer
+does not restore the kernel console level, which its context may not write
+either; the unit's `ExecStopPost=` does. A viewer that is denied on its first
+connection is not restarted, since a second one would fare no better.
+
 ## The console
 
 While it runs, bootvine:

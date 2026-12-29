@@ -95,7 +95,7 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
         let started_at = self.state.phase_started_at();
         let shown_until = match self.state.run_ending {
             RunEnding::ManagerExited { at } => at.max(started_at),
-            RunEnding::Ongoing | RunEnding::BootFinished => self.now,
+            RunEnding::Ongoing | RunEnding::BootFinished | RunEnding::ViewerDenied => self.now,
         };
         let elapsed = RUNNING_ELAPSED.unsigned_duration_to_string(
             &shown_until
@@ -108,16 +108,17 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
             }
             (
                 BootvinePhase::OfBootvine(BootvineOwnPhase::ConsoleHandover),
-                RunEnding::Ongoing | RunEnding::BootFinished,
+                RunEnding::Ongoing | RunEnding::BootFinished | RunEnding::ViewerDenied,
             ) => format!(
                 "Handing the console to {}",
                 self.state
                     .started_display_manager()
                     .map_or_else(|| "the login prompt".to_owned(), ToString::to_string)
             ),
-            (BootvinePhase::OfTimeline(_), RunEnding::Ongoing | RunEnding::BootFinished) => {
-                String::new()
-            }
+            (
+                BootvinePhase::OfTimeline(_),
+                RunEnding::Ongoing | RunEnding::BootFinished | RunEnding::ViewerDenied,
+            ) => String::new(),
         };
         CurrentPhaseRow {
             label: Line::from(vec![

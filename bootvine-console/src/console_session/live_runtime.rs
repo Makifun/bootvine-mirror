@@ -281,6 +281,10 @@ impl<Timeline: BootTimeline<Manager: ServiceManager>> LiveRuntime<Timeline> {
                     .expect("the directory for bootvine's console records is writable");
                 Performed::Now(Vec::new())
             }
+            Command::LeaveKernelLevelToStopHook => {
+                self.kernel.leave_to_stop_hook();
+                Performed::Now(Vec::new())
+            }
             Command::StepAside => {
                 self.held_terminal = HeldTerminal::StayingBehind;
                 Performed::Now(Vec::new())

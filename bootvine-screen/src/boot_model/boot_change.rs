@@ -50,6 +50,7 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
                 self.run_ending = RunEnding::ManagerExited { at };
             }
             BootChange::BootFinished => self.run_ending = RunEnding::BootFinished,
+            BootChange::ViewerDenied => self.run_ending = RunEnding::ViewerDenied,
         }
     }
 }

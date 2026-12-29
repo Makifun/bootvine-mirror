@@ -136,8 +136,8 @@ pub trait ConsoleInteraction: BootFeed {
     fn quiet_status_output_during<Outer: From<Self::ManagerError>>(
         &self,
         watch: impl Future<Output = Result<StatusRelease, Outer>>,
-    ) -> impl Future<Output = Result<(), Outer>> {
-        async { watch.await.map(drop) }
+    ) -> impl Future<Output = Result<StatusRelease, Outer>> {
+        watch
     }
 }
 

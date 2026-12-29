@@ -72,6 +72,15 @@ impl<Timeline: BootTimeline> BootWatch<Timeline> {
         Vec::new()
     }
 
+    pub(crate) fn leave_to_restarted_viewer(&mut self) -> Vec<Command> {
+        info!("the service manager denies this viewer, leaving the last frame to a restarted one");
+        self.watch_progress = WatchProgress::Ended(WatchEnding::ViewerRestarts);
+        vec![
+            Command::LeaveFrameToFollowingViewer,
+            Command::LeaveKernelLevelToStopHook,
+        ]
+    }
+
     pub(crate) fn console_successor_answered(
         &mut self,
         successor: ConsoleSuccessor,

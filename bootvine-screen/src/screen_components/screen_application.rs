@@ -4,7 +4,7 @@ use bootvine_service_manager::boot_timeline::BootTimeline;
 use derive_where::derive_where;
 
 use crate::{
-    boot_model::{BootChange, BootProgress, Scope, boot_origin::BootOrigin},
+    boot_model::{BootChange, BootProgress, RunEnding, Scope, boot_origin::BootOrigin},
     boot_view::{BootView, ScreenLook},
     phases::{
         console_handover::DisplayManager,
@@ -66,6 +66,7 @@ pub enum Command {
     AskDisplayManagerState,
     StayInFront,
     LeaveFrameToFollowingViewer,
+    LeaveKernelLevelToStopHook,
     StepAside,
 }
 
@@ -200,6 +201,9 @@ impl<Timeline: BootTimeline> BootWatch<Timeline> {
             OwnTerminalSwitch::Pending => Some(Command::ActivateOwnTerminal),
             OwnTerminalSwitch::Settled => None,
         };
+        if self.boot_screen.boot_tracker.run_ending == RunEnding::ViewerDenied {
+            return self.leave_to_restarted_viewer();
+        }
         self.hand_console_over_when_reached(now);
         origin
             .into_iter()
