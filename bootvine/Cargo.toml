@@ -15,6 +15,7 @@ workspace = true
 
 [features]
 default = ["nixos", "fontconfig", "sample-runs"]
+dracut = ["systemd"]
 fontconfig = ["bootvine-console/fontconfig"]
 nixos = ["systemd"]
 openrc = ["dep:bootvine-openrc"]
