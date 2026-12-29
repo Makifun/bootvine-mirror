@@ -1,6 +1,6 @@
 use std::fmt::{self, Display, Formatter};
 
-use crate::unit_properties::UnitKindProperties;
+use crate::{systemd_terms::JobResult, unit_properties::UnitKindProperties};
 
 enum ExitSignal {
     Named(&'static str),
@@ -37,50 +37,132 @@ impl Display for ExitSignal {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum FailureReason {
-    Explained(String),
-    Unexplained,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServiceResult {
+    ExitCode,
+    Signal,
+    CoreDump,
+    Timeout,
+    Watchdog,
+    StartLimitHit,
+    OomKill,
+    Resources,
+    Protocol,
+    Unrecognised(String),
 }
 
-impl From<&UnitKindProperties> for FailureReason {
+impl From<&str> for ServiceResult {
+    fn from(result_name: &str) -> Self {
+        match result_name {
+            "exit-code" => Self::ExitCode,
+            "signal" => Self::Signal,
+            "core-dump" => Self::CoreDump,
+            "timeout" => Self::Timeout,
+            "watchdog" => Self::Watchdog,
+            "start-limit-hit" => Self::StartLimitHit,
+            "oom-kill" => Self::OomKill,
+            "resources" => Self::Resources,
+            "protocol" => Self::Protocol,
+            unrecognised => Self::Unrecognised(unrecognised.to_owned()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MainStatus {
+    Reported(i32),
+    Unreported,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServiceFailure {
+    pub result: ServiceResult,
+    pub main_status: MainStatus,
+    pub status_text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FailureReason {
+    Service(ServiceFailure),
+    JobEnded(JobResult),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ReportedFailure {
+    Service(ServiceFailure),
+    NotReported,
+}
+
+impl Display for ServiceFailure {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        match (&self.result, self.main_status) {
+            (ServiceResult::ExitCode, MainStatus::Reported(status)) if status != 0 => {
+                write!(formatter, "status {status}")
+            }
+            (ServiceResult::ExitCode, _) => formatter.write_str("exit error"),
+            (ServiceResult::Signal, MainStatus::Reported(signal)) => {
+                write!(formatter, "{}", ExitSignal::from(signal))
+            }
+            (ServiceResult::Signal, MainStatus::Unreported) => formatter.write_str("signal"),
+            (ServiceResult::CoreDump, MainStatus::Reported(signal)) => {
+                write!(formatter, "core dump, {}", ExitSignal::from(signal))
+            }
+            (ServiceResult::CoreDump, MainStatus::Unreported) => formatter.write_str("core-dump"),
+            (ServiceResult::Timeout, _) => formatter.write_str("timed out"),
+            (ServiceResult::Watchdog, _) => formatter.write_str("watchdog"),
+            (ServiceResult::StartLimitHit, _) => formatter.write_str("restart limit"),
+            (ServiceResult::OomKill, _) => formatter.write_str("out of memory"),
+            (ServiceResult::Resources, _) => formatter.write_str("resources"),
+            (ServiceResult::Protocol, _) => formatter.write_str("protocol"),
+            (ServiceResult::Unrecognised(result_name), _) => formatter.write_str(result_name),
+        }?;
+        if self.status_text.is_empty() {
+            Ok(())
+        } else {
+            write!(formatter, ": {}", self.status_text)
+        }
+    }
+}
+
+impl Display for FailureReason {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Service(service_failure) => service_failure.fmt(formatter),
+            Self::JobEnded(JobResult::Timeout) => formatter.write_str("timed out"),
+            Self::JobEnded(_) => formatter.write_str("failed"),
+        }
+    }
+}
+
+impl From<&UnitKindProperties> for ReportedFailure {
     fn from(properties: &UnitKindProperties) -> Self {
         let Some(result) = properties
             .result
             .as_deref()
             .filter(|result| *result != "success")
         else {
-            return Self::Unexplained;
+            return Self::NotReported;
         };
-        let reason = match (result, properties.exec_main_status) {
-            ("exit-code", Some(status)) if status != 0 => format!("status {status}"),
-            ("exit-code", _) => "exit error".to_owned(),
-            ("signal", Some(signal)) => ExitSignal::from(signal).to_string(),
-            ("core-dump", Some(signal)) => format!("core dump, {}", ExitSignal::from(signal)),
-            ("timeout", _) => "timed out".to_owned(),
-            ("watchdog", _) => "watchdog".to_owned(),
-            ("start-limit-hit", _) => "restart limit".to_owned(),
-            ("oom-kill", _) => "out of memory".to_owned(),
-            ("resources", _) => "resources".to_owned(),
-            ("protocol", _) => "protocol".to_owned(),
-            (other, _) => other.to_owned(),
-        };
-        Self::Explained(
-            match properties
-                .status_text
-                .as_deref()
-                .filter(|text| !text.is_empty())
-            {
-                Some(status_text) => format!("{reason}: {status_text}"),
-                None => reason,
-            },
-        )
+        Self::Service(ServiceFailure {
+            result: ServiceResult::from(result),
+            main_status: properties
+                .exec_main_status
+                .map_or(MainStatus::Unreported, MainStatus::Reported),
+            status_text: properties.status_text.clone().unwrap_or_default(),
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn told_reason(properties: &UnitKindProperties) -> String {
+        match ReportedFailure::from(properties) {
+            ReportedFailure::Service(service_failure) => service_failure.to_string(),
+            ReportedFailure::NotReported => String::new(),
+        }
+    }
 
     fn reason_properties(result: &str, status: i32, status_text: &str) -> UnitKindProperties {
         UnitKindProperties {
@@ -94,36 +176,33 @@ mod tests {
     #[test]
     fn exit_codes_and_signals_become_a_reason() {
         assert_eq!(
-            FailureReason::from(&reason_properties("exit-code", 1, "")),
-            FailureReason::Explained("status 1".to_owned())
+            told_reason(&reason_properties("exit-code", 1, "")),
+            "status 1"
         );
-        assert_eq!(
-            FailureReason::from(&reason_properties("signal", 11, "")),
-            FailureReason::Explained("SIGSEGV".to_owned())
-        );
+        assert_eq!(told_reason(&reason_properties("signal", 11, "")), "SIGSEGV");
     }
 
     #[test]
     fn unnamed_signals_keep_their_number() {
         assert_eq!(
-            FailureReason::from(&reason_properties("signal", 42, "")),
-            FailureReason::Explained("signal 42".to_owned())
+            told_reason(&reason_properties("signal", 42, "")),
+            "signal 42"
         );
     }
 
     #[test]
     fn status_text_follows_the_reason() {
         assert_eq!(
-            FailureReason::from(&reason_properties("timeout", 0, "waiting for the disk")),
-            FailureReason::Explained("timed out: waiting for the disk".to_owned())
+            told_reason(&reason_properties("timeout", 0, "waiting for the disk")),
+            "timed out: waiting for the disk"
         );
     }
 
     #[test]
     fn success_has_no_reason() {
         assert_eq!(
-            FailureReason::from(&reason_properties("success", 0, "")),
-            FailureReason::Unexplained
+            ReportedFailure::from(&reason_properties("success", 0, "")),
+            ReportedFailure::NotReported
         );
     }
 }

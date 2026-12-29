@@ -18,8 +18,8 @@ use bootvine_console::{
 };
 use bootvine_screen::{
     boot_model::{
-        self, FailureCause, JournalExcerpt, JournalLine, LineSeverity, Phase, Scope, TimeLimit,
-        TransitionTime, UnitDescription, UnitStateReport, UnitTimeouts,
+        self, JournalExcerpt, JournalLine, LineSeverity, Phase, Scope, TimeLimit, TransitionTime,
+        UnitDescription, UnitStateReport, UnitTimeouts,
         boot_origin::{BootOrigin, BootedGeneration, GenerationVariant, SystemName},
     },
     boot_view::console_palette::{ConsoleLook, ConsolePalette},
@@ -40,7 +40,7 @@ use bootvine_service_manager::{
     console_session_error::ConsoleSessionError, unit_facts::BootvineJobDirection,
 };
 use bootvine_systemd::{
-    SystemdLink,
+    FailureReason, MainStatus, ServiceFailure, ServiceResult, SystemdLink,
     systemd_terms::{
         ActiveState, Activity, BootChange, JobId, JobResult, JobType, UnitFacts, UnitName,
     },
@@ -83,7 +83,7 @@ pub const fn info_line(text: &'static str) -> ScriptedLogLine {
 
 #[derive(Clone, Copy)]
 pub struct ScriptedFailure {
-    pub reason: &'static str,
+    pub exit_status: i32,
     pub log_lines: &'static [ScriptedLogLine],
 }
 
@@ -215,16 +215,18 @@ impl ScriptedJob {
         };
         Some(BootChange::ExplainFailure {
             unit: UnitName::from(self.step.unit),
-            cause: FailureCause {
-                reason: failure.reason.to_owned(),
-                journal_excerpt: JournalExcerpt::Lines(
-                    failure
-                        .log_lines
-                        .iter()
-                        .map(|log_line| JournalLine::classified(log_line.text, log_line.severity))
-                        .collect(),
-                ),
-            },
+            reason: FailureReason::Service(ServiceFailure {
+                result: ServiceResult::ExitCode,
+                main_status: MainStatus::Reported(failure.exit_status),
+                status_text: String::new(),
+            }),
+            journal_excerpt: JournalExcerpt::Lines(
+                failure
+                    .log_lines
+                    .iter()
+                    .map(|log_line| JournalLine::classified(log_line.text, log_line.severity))
+                    .collect(),
+            ),
         })
     }
 

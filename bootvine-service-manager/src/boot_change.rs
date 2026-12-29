@@ -8,12 +8,6 @@ use crate::{
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FailureCause {
-    pub reason: String,
-    pub journal_excerpt: JournalExcerpt,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JournalExcerpt {
     Lines(Vec<JournalLine>),
     Unreadable,
@@ -56,11 +50,12 @@ pub enum BootChange<Manager: ServiceManager> {
     },
     ReasonFailure {
         unit: Manager::UnitName,
-        reason: String,
+        reason: Manager::FailureReason,
     },
     ExplainFailure {
         unit: Manager::UnitName,
-        cause: FailureCause,
+        reason: Manager::FailureReason,
+        journal_excerpt: JournalExcerpt,
     },
     SetRoot(Manager::UnitName),
     SetHandoff(Manager::UnitName),

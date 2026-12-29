@@ -138,7 +138,7 @@ const HOST: &[Step] = &[
         &["basic.target"],
         Duration::from_millis(700),
         ScriptedFailure {
-            reason: "status 1",
+            exit_status: 1,
             log_lines: &[
                 info_line("nvidia-powerd version:1.0(build 1)"),
                 error_line("ERROR! Failed to get system power limits"),

@@ -32,6 +32,7 @@ pub trait ServiceManager: Clone + 'static {
     type JobId: Copy + Debug + Eq + 'static;
     type JobType: Copy + Debug + Eq + 'static;
     type JobResult: Copy + Debug + Eq + 'static;
+    type FailureReason: Clone + Debug + Display + Eq + 'static;
 
     fn named_unit(written_name: &str) -> Self::UnitName;
 

@@ -27,8 +27,12 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
                 result,
                 at,
             } => self.finish_job(&unit, id, result, at),
-            BootChange::ReasonFailure { unit, reason } => self.reason_failure(&unit, reason),
-            BootChange::ExplainFailure { unit, cause } => self.explain_failure(&unit, cause),
+            BootChange::ReasonFailure { unit, reason } => self.reason_failure(&unit, &reason),
+            BootChange::ExplainFailure {
+                unit,
+                reason,
+                journal_excerpt,
+            } => self.explain_failure(&unit, &reason, journal_excerpt),
             BootChange::SetRoot(root) => self.set_root(root),
             BootChange::SetHandoff(unit) => {
                 if let DisplayHandoff::ToUnit(handoff_unit) = &mut self.handoff {

@@ -9,8 +9,8 @@ use tracing::info;
 use super::{
     Activity, BootTracker, BootvineJobDirection, BootvineUnitProgress, BootvineUnitRole,
     FailedUnit, FailureCause, FailureExplanation, FinishedPhase, FinishedPhaseTree, FinishedRun,
-    JobFailure, JobProgress, JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding,
-    RunOutcome, Tally, TransitionTime, UnitFacts, UnitRecord, UnitStatus,
+    JobFailure, JobProgress, JournalExcerpt, JournalLines, ManagerVocabulary, PendingJob, Phase,
+    Root, RunEnding, RunOutcome, Tally, TransitionTime, UnitFacts, UnitRecord, UnitStatus,
     unit_facts::display_label,
 };
 use crate::phases::console_handover::DisplayHandoff;
@@ -98,17 +98,25 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
         }
     }
 
-    pub fn reason_failure(&mut self, unit: &Manager::UnitName, reason: String) {
+    pub fn reason_failure(&mut self, unit: &Manager::UnitName, reason: &Manager::FailureReason) {
         if let Some(failed) = self.failed.iter_mut().find(|failed| {
             failed.unit == *unit && failed.explanation == FailureExplanation::Unexplained
         }) {
-            failed.explanation = FailureExplanation::Reasoned(reason);
+            failed.explanation = FailureExplanation::Reasoned(reason.to_string());
         }
     }
 
-    pub fn explain_failure(&mut self, unit: &Manager::UnitName, cause: FailureCause) {
+    pub fn explain_failure(
+        &mut self,
+        unit: &Manager::UnitName,
+        reason: &Manager::FailureReason,
+        journal_excerpt: JournalExcerpt,
+    ) {
         if let Some(failed) = self.failed.iter_mut().find(|failed| failed.unit == *unit) {
-            failed.explanation = FailureExplanation::Explained(cause);
+            failed.explanation = FailureExplanation::Explained(FailureCause {
+                reason: reason.to_string(),
+                journal_excerpt,
+            });
         }
     }
 

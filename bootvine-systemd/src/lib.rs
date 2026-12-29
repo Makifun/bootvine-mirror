@@ -21,6 +21,7 @@ mod unit_properties;
 
 pub use crate::{
     bootvine_runs::{BootvineRun, LoggedVersion, RunRecordError, this_boot_bootvine_runs},
+    failure_reason::{FailureReason, MainStatus, ServiceFailure, ServiceResult},
     journal_tail::JournalReadError,
     link_error::LinkError,
     systemd_install::{SystemdHealthFinding, SystemdInstallError, health_findings},

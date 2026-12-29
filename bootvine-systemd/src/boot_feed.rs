@@ -8,7 +8,7 @@ use std::{
 };
 
 use bootvine_screen::boot_model::{
-    BootProgress, FailureCause, JournalExcerpt, Phase, Scope, UnitDescription, UnitTimeouts,
+    BootProgress, JournalExcerpt, Phase, Scope, UnitDescription, UnitTimeouts,
 };
 use bootvine_service_manager::unit_facts::{BootvineJobDirection, UnitStateReport};
 use futures::{FutureExt, Stream, StreamExt, future::select, stream, stream::FuturesUnordered};
@@ -22,7 +22,7 @@ use zbus::OwnedObjectPath;
 use crate::{
     bootvine_runs::WATCHING_MESSAGE,
     descriptor_streams::{CarriedItem, DirectoryWatch, directory_changes, unfold_carrying},
-    failure_reason::FailureReason,
+    failure_reason::{FailureReason, ReportedFailure},
     journal_tail::settled_unit_messages,
     link_error::{LinkError, LinkFailure},
     monotonic_clock::monotonic_now,
@@ -117,7 +117,7 @@ fn queued_units(signals: &[Signal]) -> impl Iterator<Item = &UnitName> {
 
 pub(crate) type FeedBatch = Result<Vec<BootChange>, LinkError>;
 
-fn spawn_explanation(unit: UnitName, reason: String) -> JoinHandle<BootChange> {
+fn spawn_explanation(unit: UnitName, reason: FailureReason) -> JoinHandle<BootChange> {
     spawn_blocking(move || {
         let journal_excerpt =
             settled_unit_messages(&unit.to_string(), LOG_LINES_KEPT, JOURNAL_SETTLING_PATIENCE)
@@ -128,10 +128,8 @@ fn spawn_explanation(unit: UnitName, reason: String) -> JoinHandle<BootChange> {
                 .map_or(JournalExcerpt::Unreadable, JournalExcerpt::Lines);
         BootChange::ExplainFailure {
             unit,
-            cause: FailureCause {
-                reason,
-                journal_excerpt,
-            },
+            reason,
+            journal_excerpt,
         }
     })
 }
@@ -508,12 +506,11 @@ impl BootTracker {
             }
             Signal::JobRemoved { id, unit, result } => {
                 let explanation = match result {
-                    JobResult::Failed | JobResult::Invalid | JobResult::Assert => {
-                        self.explain_failure(connection, unit.clone(), "failed")
-                            .await?
-                    }
-                    JobResult::Timeout => {
-                        self.explain_failure(connection, unit.clone(), "timed out")
+                    JobResult::Failed
+                    | JobResult::Invalid
+                    | JobResult::Assert
+                    | JobResult::Timeout => {
+                        self.explain_failure(connection, unit.clone(), result)
                             .await?
                     }
                     JobResult::Done
@@ -542,7 +539,7 @@ impl BootTracker {
                 };
                 let explanation = match self.follow_failed_state(&unit, activity) {
                     FailedStateChange::Entered => {
-                        self.explain_failure(connection, unit.clone(), "failed")
+                        self.explain_failure(connection, unit.clone(), JobResult::Failed)
                             .await?
                     }
                     FailedStateChange::NotEntered => None,
@@ -584,15 +581,15 @@ impl BootTracker {
         &mut self,
         connection: &mut BusConnection,
         unit: UnitName,
-        fallback_reason: &str,
+        job_result: JobResult,
     ) -> Result<Option<BootChange>, LinkFailure> {
         if !self.unit_paths.values().any(|known| *known == unit) {
             return Ok(None);
         }
         self.explained_failures.insert(unit.clone());
         let reason = match connection.failure_reason(&unit).await? {
-            FailureReason::Explained(reason) => reason,
-            FailureReason::Unexplained => fallback_reason.to_owned(),
+            ReportedFailure::Service(service_failure) => FailureReason::Service(service_failure),
+            ReportedFailure::NotReported => FailureReason::JobEnded(job_result),
         };
         self.pending_journal_reads
             .push(spawn_explanation(unit.clone(), reason.clone()));

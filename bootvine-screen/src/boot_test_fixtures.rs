@@ -42,6 +42,7 @@ impl ServiceManager for TestManager {
     type JobId = u32;
     type JobType = BootvineJobDirection;
     type JobResult = BootvineJobEnding;
+    type FailureReason = String;
 
     fn named_unit(written_name: &str) -> String {
         written_name.to_owned()

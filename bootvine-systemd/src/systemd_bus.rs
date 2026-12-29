@@ -21,7 +21,7 @@ use zbus_systemd::systemd1::{JobProxy, ManagerProxy};
 
 use crate::{
     descriptor_streams::{CarriedItem, unfold_carrying},
-    failure_reason::FailureReason,
+    failure_reason::ReportedFailure,
     link_error::LinkFailure,
     private_socket::SystemdPrivateSocket,
     systemd_terms::{Activity, JobId, JobResult, JobType, UnitFacts, UnitName},
@@ -390,19 +390,19 @@ impl BusConnection {
     pub(crate) async fn failure_reason(
         &mut self,
         name: &UnitName,
-    ) -> Result<FailureReason, LinkFailure> {
+    ) -> Result<ReportedFailure, LinkFailure> {
         let Some(interface) = kind_interface(name.kind()) else {
-            return Ok(FailureReason::Unexplained);
+            return Ok(ReportedFailure::NotReported);
         };
         let path = match self.unit_path(name).await {
             Err(LinkFailure::NoSuchUnit) => {
-                return Ok(FailureReason::Unexplained);
+                return Ok(ReportedFailure::NotReported);
             }
             call_answer => call_answer?,
         };
         match self.all_properties(&path, interface).await {
-            Err(LinkFailure::UnknownObject) => Ok(FailureReason::Unexplained),
-            properties => Ok(FailureReason::from(&properties?)),
+            Err(LinkFailure::UnknownObject) => Ok(ReportedFailure::NotReported),
+            properties => Ok(ReportedFailure::from(&properties?)),
         }
     }
 

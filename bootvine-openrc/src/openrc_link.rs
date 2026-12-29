@@ -1,4 +1,5 @@
 use std::{
+    convert::Infallible,
     future::{Future, pending, ready},
     io,
     path::{Path, PathBuf},
@@ -73,6 +74,7 @@ impl ServiceManager for OpenrcLink {
     type JobId = ();
     type JobType = ServiceState;
     type JobResult = ServiceState;
+    type FailureReason = Infallible;
 
     fn named_unit(written_name: &str) -> OpenrcUnit {
         OpenrcUnit::Runlevel(written_name.to_owned())

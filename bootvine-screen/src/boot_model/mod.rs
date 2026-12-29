@@ -16,7 +16,7 @@ use std::{collections::HashMap, time::Duration};
 
 use bootvine_service_manager::service_manager::ServiceManager;
 pub use bootvine_service_manager::{
-    boot_change::{BootChange, FailureCause, JournalExcerpt, JournalLine, LineSeverity},
+    boot_change::{BootChange, JournalExcerpt, JournalLine, LineSeverity},
     boot_phase::{
         BootProgress, ConsolePrompt, Phase, RootRequest, RunRequest, Scope, UnknownPhaseLabel,
     },
@@ -41,6 +41,12 @@ pub(crate) struct PendingJob<Manager: ServiceManager> {
     pub(crate) id: Manager::JobId,
     queued_at: Duration,
     job_type: Manager::JobType,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailureCause {
+    pub reason: String,
+    pub journal_excerpt: JournalExcerpt,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

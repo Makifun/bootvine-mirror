@@ -23,6 +23,7 @@ use futures::{FutureExt, Stream, StreamExt, stream};
 
 use crate::{
     boot_feed::boot_change_stream,
+    failure_reason::FailureReason,
     link_error::{LinkError, LinkFailure},
     password_agent::{console_prompt, password_request_stream, send_answer, until_abandoned},
     phases::{
@@ -58,6 +59,7 @@ impl ServiceManager for SystemdLink {
     type JobId = JobId;
     type JobType = JobType;
     type JobResult = JobResult;
+    type FailureReason = FailureReason;
 
     fn named_unit(written_name: &str) -> UnitName {
         UnitName::from(written_name)
