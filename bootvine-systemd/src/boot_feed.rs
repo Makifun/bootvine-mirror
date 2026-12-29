@@ -211,9 +211,15 @@ impl BusFeed {
                 .factor_first();
                 let received = match wake {
                     ManagerWake::System(Ok(finished_journal_reads)) => {
-                        self.tracker
-                            .process_signals(connection, finished_journal_reads)
-                            .await
+                        async {
+                            let mut changes = self
+                                .tracker
+                                .process_signals(connection, finished_journal_reads)
+                                .await?;
+                            changes.extend(connection.manager_report_changes().await?);
+                            Ok(changes)
+                        }
+                        .await
                     }
                     ManagerWake::System(Err(error)) => Err(error),
                     ManagerWake::User(user_manager_wake) => {
@@ -254,6 +260,7 @@ impl BusFeed {
             .tracker
             .start_watching(&mut connection, attempt)
             .await?;
+        changes.extend(connection.manager_report_changes().await?);
         if self.tracker.stage == SystemdManagerStage::Shutdown {
             let user_manager_changes =
                 follow_stopping_user_managers(&mut self.user_manager_feeds, &changes).await?;

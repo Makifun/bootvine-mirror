@@ -40,7 +40,7 @@ use crate::{
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
     systemd_terms::{
         ActiveState, BootChange, BootvineUnitKey, BootvineUnitMilestone, JobResult, JobType,
-        ManagerInstance, RootRequest, SystemdManagerStage, SystemdMilestone,
+        ManagerInstance, RootRequest, SystemdManagerReport, SystemdManagerStage, SystemdMilestone,
     },
 };
 
@@ -68,6 +68,8 @@ impl UnitVocabulary for SystemdLink {
     type ManagerStage = SystemdManagerStage;
 
     type Milestone = SystemdMilestone;
+
+    type ManagerReport = SystemdManagerReport;
 
     const SHUTDOWN_SUCCESSOR: &'static str = SHUTDOWN_SUCCESSOR;
 

@@ -28,9 +28,9 @@ pub use bootvine_service_manager::{
     },
     unit_facts::{
         Activity, BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
-        BootvineTrackedUnits, BootvineUnitDrawing, BootvineUnitMilestone, BootvineUnitProgress,
-        BootvineUnitRole, JobFailure, RunDeadline, TimeLimit, TransitionTime, UnitDescription,
-        UnitFacts, UnitStateReport, UnitTimeouts,
+        BootvineManagerReport, BootvineTrackedUnits, BootvineUnitDrawing, BootvineUnitMilestone,
+        BootvineUnitProgress, BootvineUnitRole, JobFailure, RunDeadline, TimeLimit, TransitionTime,
+        UnitDescription, UnitFacts, UnitStateReport, UnitTimeouts,
     },
 };
 use derive_where::derive_where;
@@ -161,6 +161,7 @@ pub struct BootTracker<Timeline: BootTimeline> {
     pub handoff: DisplayHandoff<Timeline>,
     pub run_ending: RunEnding,
     pub shutdown_successor: String,
+    pub manager_report: BootvineManagerReport<Timeline::Manager>,
     pub(crate) unit_milestones: Vec<BootvineUnitMilestone<Timeline::Manager>>,
     pub(crate) finished_units_in_earlier_roots: usize,
     pub(crate) finished_units_in_closed_phases: usize,

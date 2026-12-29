@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use bootvine_service_manager::boot_timeline::BootTimeline;
 
-use super::{BootChange, BootTracker, RunEnding};
+use super::{BootChange, BootTracker, BootvineManagerReport, RunEnding};
 use crate::phases::console_handover::DisplayHandoff;
 
 impl<Timeline: BootTimeline> BootTracker<Timeline> {
@@ -41,6 +41,9 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
             }
             BootChange::ReachMilestone { milestone, at } => self.reach_milestone(milestone, at),
             BootChange::ForgetJobs(units) => self.forget_jobs(&units),
+            BootChange::ReportManager(report) => {
+                self.manager_report = BootvineManagerReport::Reported(report);
+            }
             BootChange::ManagerExited { at } => {
                 let at = at.max(self.origin);
                 self.latest_report = self.latest_report.max(at);

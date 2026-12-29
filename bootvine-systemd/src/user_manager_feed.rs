@@ -178,6 +178,7 @@ impl UserManagerFeed {
                 | BootChange::SetOrigin(_)
                 | BootChange::ReachMilestone { .. }
                 | BootChange::ForgetJobs(_)
+                | BootChange::ReportManager(_)
                 | BootChange::ManagerExited { .. }
                 | BootChange::BootFinished => None,
             })

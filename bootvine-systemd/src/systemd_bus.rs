@@ -14,6 +14,7 @@ use futures::{FutureExt, Stream, StreamExt, future::select};
 use rustix::process::getuid;
 use serde::Serialize;
 use tokio::{net::UnixStream, time::timeout};
+use tracing::warn;
 use zbus::{
     Connection, DynamicType, MatchRule, Message, MessageStream, OwnedObjectPath,
     connection::Builder as ConnectionBuilder, message::Type as MessageType, proxy::CacheProperties,
@@ -27,7 +28,8 @@ use crate::{
     link_error::LinkFailure,
     private_socket::SystemdPrivateSocket,
     systemd_terms::{
-        Activity, BootvineUnitKey, JobId, JobResult, JobType, ManagerInstance, UnitFacts, UserId,
+        Activity, BootChange, BootvineUnitKey, JobId, JobResult, JobType, ManagerInstance,
+        SystemState, SystemdManagerReport, UnitFacts, UserId,
     },
     unit_properties::{
         UnitKindProperties, UnitProperties, kind_interface, unit_facts_from, unit_id,
@@ -393,6 +395,30 @@ impl BusConnection {
                 _ => BootProgress::Finished,
             },
         )
+    }
+
+    async fn read_manager_report(&mut self) -> Result<SystemdManagerReport, LinkFailure> {
+        let manager = self.manager.clone();
+        let system_state = self.answered(manager.system_state()).await?;
+        Ok(SystemdManagerReport {
+            system_state: SystemState::from(system_state.as_str()),
+            queued_jobs: self.answered(manager.n_jobs()).await?,
+            installed_jobs: self.answered(manager.n_installed_jobs()).await?,
+            failed_units: self.answered(manager.n_failed_units()).await?,
+        })
+    }
+
+    pub(crate) async fn manager_report_changes(&mut self) -> Result<Vec<BootChange>, LinkFailure> {
+        match (self.read_manager_report().await, self.signal_stream_state) {
+            (Err(LinkFailure::CallTimedOut), _) => Ok(Vec::new()),
+            (Err(failure), SignalStreamState::Ended) => {
+                warn!(error = %failure, "the manager closed its connection while reporting on itself");
+                Err(LinkFailure::Disconnected)
+            }
+            (read, SignalStreamState::Open | SignalStreamState::Ended) => {
+                Ok(vec![BootChange::ReportManager(read?)])
+            }
+        }
     }
 
     pub(crate) async fn userspace_start(&mut self) -> Result<UserspaceStart, LinkFailure> {

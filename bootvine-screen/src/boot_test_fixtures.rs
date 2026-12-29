@@ -188,6 +188,8 @@ impl UnitVocabulary for TestManager {
 
     type Milestone = TestMilestone;
 
+    type ManagerReport = String;
+
     const SHUTDOWN_SUCCESSOR: &'static str = "systemd-shutdown";
 
     fn named_unit(written_name: &str) -> String {

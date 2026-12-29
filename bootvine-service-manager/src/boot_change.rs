@@ -67,6 +67,7 @@ pub enum BootChange<Manager: UnitVocabulary> {
         at: Duration,
     },
     ForgetJobs(Vec<Manager::UnitName>),
+    ReportManager(Manager::ManagerReport),
     ManagerExited {
         at: Duration,
     },

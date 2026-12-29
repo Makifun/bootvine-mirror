@@ -4,6 +4,12 @@ use derive_where::derive_where;
 
 use crate::service_manager::UnitVocabulary;
 
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub enum BootvineManagerReport<Manager: UnitVocabulary> {
+    Reported(Manager::ManagerReport),
+    Unreported,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TimeLimit {
     Within(Duration),

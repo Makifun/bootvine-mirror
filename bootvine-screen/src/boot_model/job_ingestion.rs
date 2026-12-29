@@ -11,11 +11,12 @@ use tracing::info;
 
 use super::{
     Activity, BootTracker, BootvineBootEnd, BootvineDisplayHandover, BootvineEarlierPhases,
-    BootvineJobDirection, BootvineOwnPhase, BootvinePhase, BootvinePhaseDrawing,
-    BootvineRootSwitchMark, BootvineUnitProgress, BootvineUnitRole, BootvineUnwaitedUnits,
-    FailedUnit, FailureCause, FailureExplanation, FinishedPhase, FinishedPhaseTree, FinishedRun,
-    JobFailure, JobProgress, JournalExcerpt, JournalLines, PendingJob, Root, RunEnding, RunOutcome,
-    Tally, TransitionTime, UnitFacts, UnitRecord, UnitStatus, unit_facts::display_label,
+    BootvineJobDirection, BootvineManagerReport, BootvineOwnPhase, BootvinePhase,
+    BootvinePhaseDrawing, BootvineRootSwitchMark, BootvineUnitProgress, BootvineUnitRole,
+    BootvineUnwaitedUnits, FailedUnit, FailureCause, FailureExplanation, FinishedPhase,
+    FinishedPhaseTree, FinishedRun, JobFailure, JobProgress, JournalExcerpt, JournalLines,
+    PendingJob, Root, RunEnding, RunOutcome, Tally, TransitionTime, UnitFacts, UnitRecord,
+    UnitStatus, unit_facts::display_label,
 };
 use crate::{
     phases::console_handover::DisplayHandoff, screen_glyphs::nerd_icons::CONSOLE_HANDOVER_ICON,
@@ -50,6 +51,7 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
             shutdown_successor: Timeline::Manager::SHUTDOWN_SUCCESSOR.to_owned(),
             units: BTreeMap::new(),
             latest_report: Duration::ZERO,
+            manager_report: BootvineManagerReport::Unreported,
         }
     }
 

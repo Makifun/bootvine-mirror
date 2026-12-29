@@ -275,3 +275,22 @@ fn a_finished_phase_keeps_its_units_below_its_row_on_a_tall_screen() {
         "drawn {short_rows:#?}"
     );
 }
+
+#[test]
+fn the_header_shows_what_the_service_manager_reports_about_itself() {
+    let mut state = BootTracker::<TestTimeline>::new(Phase::StageTwoStartup);
+    queue_unit(&mut state, waiting("app.service", &[]), seconds(1));
+    let unreported = drawn_rows(&state, seconds(2), 12);
+    assert!(
+        !unreported[0].contains("SystemState"),
+        "drawn {unreported:#?}"
+    );
+    state.apply(vec![BootChange::ReportManager(String::from(
+        "SystemState=starting NJobs=1",
+    ))]);
+    let reported = drawn_rows(&state, seconds(2), 12);
+    assert!(
+        reported[0].contains("SystemState=starting NJobs=1"),
+        "drawn {reported:#?}"
+    );
+}

@@ -58,6 +58,7 @@ impl<Timeline: BootTimeline> Widget for ShellHandoverSummary<'_, Timeline> {
             ]));
         Header {
             origin: self.boot_origin,
+            manager_report: String::new(),
             total: TotalTime::Shown(
                 self.drawn_at
                     .checked_sub(self.boot_tracker.origin)

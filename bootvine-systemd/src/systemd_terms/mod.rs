@@ -1,6 +1,7 @@
 mod boot_milestone;
 mod job_id;
 mod manager_instance;
+mod manager_report;
 mod unit_name;
 mod unit_state;
 
@@ -10,6 +11,7 @@ pub use self::{
     boot_milestone::{SystemdManagerStage, SystemdMilestone, UnrecognisedManagerStage},
     job_id::JobId,
     manager_instance::{BootvineUnitKey, ManagerInstance, UserId},
+    manager_report::{SystemState, SystemdManagerReport},
     unit_name::UnitName,
     unit_state::{ActiveState, JobResult, JobType, UnitKind, UnrecognisedActiveState},
 };

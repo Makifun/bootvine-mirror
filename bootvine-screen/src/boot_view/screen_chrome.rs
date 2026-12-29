@@ -58,6 +58,7 @@ pub(crate) enum TotalTime {
 
 pub(crate) struct Header<'a> {
     pub origin: &'a BootOrigin,
+    pub manager_report: String,
     pub total: TotalTime,
     pub colors: &'a HeaderColors,
     pub glyphs: &'a Glyphs,
@@ -151,11 +152,19 @@ impl Header<'_> {
 
 impl Widget for Header<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let [origin_area, total_area] = area.layout(&Layout::horizontal([
+        let origin = self.origin();
+        let [origin_area, report_area, total_area] = area.layout(&Layout::horizontal([
+            Length(text_width(&origin.to_string())),
             Fill(1),
             Length(ANNOTATION_COLUMN_WIDTH),
         ]));
-        self.origin().render(origin_area, buf);
+        origin.render(origin_area, buf);
+        if report_area.width > text_width(&self.manager_report) {
+            Line::from(self.manager_report.as_str())
+                .fg(self.colors.separators)
+                .right_aligned()
+                .render(report_area, buf);
+        }
         if let TotalTime::Shown(total) = self.total {
             Line::from(ELAPSED.unsigned_duration_to_string(&total))
                 .fg(self.colors.total_time)

@@ -40,8 +40,8 @@ use self::{
 };
 use crate::{
     boot_model::{
-        BootTracker, BootTreeNode, BootvineRootSwitchMark, BootvineUnitRole, JobFailure,
-        UnitStatus, boot_origin::BootOrigin,
+        BootTracker, BootTreeNode, BootvineManagerReport, BootvineRootSwitchMark, BootvineUnitRole,
+        JobFailure, UnitStatus, boot_origin::BootOrigin,
     },
     screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
@@ -100,6 +100,34 @@ impl<Timeline: BootTimeline> BootView<'_, Timeline> {
         palette.fit_frame(buffer);
     }
 
+    fn header(&self) -> Header<'_> {
+        Header {
+            origin: self.boot_origin,
+            manager_report: match &self.boot_tracker.manager_report {
+                BootvineManagerReport::Reported(report) => report.to_string(),
+                BootvineManagerReport::Unreported => String::new(),
+            },
+            total: if self
+                .boot_tracker
+                .finished_phases
+                .iter()
+                .all(|finished_phase| {
+                    self.boot_tracker.root_switch_mark(finished_phase.phase)
+                        == BootvineRootSwitchMark::Unmarked
+                }) {
+                TotalTime::Hidden
+            } else {
+                TotalTime::Shown(
+                    self.drawn_at
+                        .checked_sub(self.boot_tracker.origin)
+                        .expect("the screen clock never runs behind a reported timestamp"),
+                )
+            },
+            colors: &self.screen_look.screen_colors.header,
+            glyphs: &self.screen_look.glyph_table,
+        }
+    }
+
     fn timeline(&self) -> RunTimeline<'_, Timeline::Phase> {
         let mut running: Vec<RunningRun> = BootTreeNode::depth_first(&self.boot_projection.forest)
             .filter_map(|node| match node {
@@ -155,27 +183,7 @@ impl<Timeline: BootTimeline> Widget for BootView<'_, Timeline> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let forest = &self.boot_projection.forest;
         let pending_count = BootTreeNode::depth_first(forest).count();
-        let header = Header {
-            origin: self.boot_origin,
-            total: if self
-                .boot_tracker
-                .finished_phases
-                .iter()
-                .all(|finished_phase| {
-                    self.boot_tracker.root_switch_mark(finished_phase.phase)
-                        == BootvineRootSwitchMark::Unmarked
-                }) {
-                TotalTime::Hidden
-            } else {
-                TotalTime::Shown(
-                    self.drawn_at
-                        .checked_sub(self.boot_tracker.origin)
-                        .expect("the screen clock never runs behind a reported timestamp"),
-                )
-            },
-            colors: &self.screen_look.screen_colors.header,
-            glyphs: &self.screen_look.glyph_table,
-        };
+        let header = self.header();
         let phase_summary = PhaseSummary {
             state: self.boot_tracker,
             now: self.drawn_at,

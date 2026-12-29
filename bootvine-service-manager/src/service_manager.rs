@@ -33,6 +33,7 @@ pub trait UnitVocabulary: Clone + 'static {
     type FailureReason: Clone + Debug + Display + Eq + 'static;
     type ManagerStage: Copy + Debug + Display + Eq + 'static;
     type Milestone: Copy + Debug + Display + Eq + 'static;
+    type ManagerReport: Clone + Debug + Display + Eq + 'static;
 
     const SHUTDOWN_SUCCESSOR: &'static str;
 

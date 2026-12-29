@@ -79,6 +79,8 @@ impl UnitVocabulary for OpenrcLink {
 
     type Milestone = Infallible;
 
+    type ManagerReport = Infallible;
+
     const SHUTDOWN_SUCCESSOR: &'static str = SHUTDOWN_SUCCESSOR;
 
     fn handoff_unit() -> OpenrcUnit {
