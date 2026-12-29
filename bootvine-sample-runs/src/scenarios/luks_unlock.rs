@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use bootvine_systemd::boot_timelines::NixosPhase;
 
-use crate::scripted_boot::{Scenario, Step, step, unlocking};
+use crate::scripted_run::{Scenario, Step, step, unlocking};
 
 const ROOT_PARTITION: &str =
     r"dev-disk-by\x2duuid-7c2e9f4a\x2d1b3d\x2d4e8f\x2d9a6c\x2d2d5b8e1f0c3a.device";

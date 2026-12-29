@@ -93,7 +93,7 @@ def "main compare" [release: string, check: string]: nothing -> nothing {
     in
     \(checks.checksFor {
       inherit pkgs;
-      scriptedDemos = current.packages.x86_64-linux.scripted-demos;
+      bootvine = current.packages.x86_64-linux.bootvine;
     }\).($check_name)
   "
   let log_path = mktemp --tmpdir "vm-compare-XXXXXX.log"

@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use bootvine_systemd::boot_timelines::NixosPhase;
 
-use crate::scripted_boot::{Scenario, Step, step, stopping};
+use crate::scripted_run::{Scenario, Step, step, stopping};
 
 const SHUTDOWN: &[Step] = &[
     step(

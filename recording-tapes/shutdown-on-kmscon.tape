@@ -1,6 +1,6 @@
-Output recordings/boot-on-kmscon.gif
+Output recordings/shutdown-on-kmscon.gif
 
-Require boot-on-kmscon
+Require bootvine
 
 Set Shell bash
 Set FontFamily "JetBrainsMono Nerd Font Mono"
@@ -13,10 +13,10 @@ Set TypingSpeed 0
 Set Framerate 10
 
 Hide
-Type "clear && boot-on-kmscon"
+Type "clear && bootvine preview shutdown --sample --look=kmscon"
 Enter
 Show
 
-Wait+Screen@60s /(?s)─ Stage 2 .*0 running.*0 waiting/
+Wait+Screen@60s /0 running.*0 waiting/
 Sleep 2s
 Hide

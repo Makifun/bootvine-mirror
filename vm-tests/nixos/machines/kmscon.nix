@@ -1,4 +1,4 @@
-{ scriptedDemos }:
+{ bootvine }:
 {
   lib,
   pkgs,
@@ -36,7 +36,11 @@ in
         "--font-name=${demoFont}"
         "--login"
         "--"
-        "${scriptedDemos}/bin/boot-on-kmscon"
+        (lib.getExe bootvine)
+        "preview"
+        "boot"
+        "--sample"
+        "--look=kmscon"
       ];
       StandardInput = "null";
       StandardOutput = "journal";

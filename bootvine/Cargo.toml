@@ -15,15 +15,17 @@ version = "0.6.0"
 workspace = true
 
 [features]
-default = ["nixos", "fontconfig"]
+default = ["nixos", "fontconfig", "sample-runs"]
 fontconfig = ["bootvine-console/fontconfig"]
 nixos = ["systemd"]
 openrc = ["dep:bootvine-openrc"]
+sample-runs = ["dep:bootvine-sample-runs"]
 systemd = ["dep:bootvine-systemd"]
 
 [dependencies]
 bootvine-console = { version = "0.1.0", path = "../bootvine-console", default-features = false }
 bootvine-openrc = { version = "0.5.0", path = "../bootvine-openrc", optional = true }
+bootvine-sample-runs = { version = "0.1.0", path = "../bootvine-sample-runs", optional = true }
 bootvine-screen = { version = "0.6.0", path = "../bootvine-screen" }
 bootvine-service-manager = { version = "0.6.0", path = "../bootvine-service-manager" }
 bootvine-systemd = { version = "0.5.0", path = "../bootvine-systemd", optional = true }

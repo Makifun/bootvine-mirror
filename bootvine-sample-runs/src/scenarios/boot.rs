@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use bootvine_systemd::boot_timelines::NixosPhase;
 
-use crate::scripted_boot::{Scenario, ScriptedFailure, Step, error_line, failing, info_line, step};
+use crate::scripted_run::{Scenario, ScriptedFailure, Step, error_line, failing, info_line, step};
 
 const INITRD: &[Step] = &[
     step(

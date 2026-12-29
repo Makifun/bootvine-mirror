@@ -161,6 +161,16 @@ let
       group = "power";
     }
     {
+      flow = "preview-run";
+      machineName = "getty-login";
+      group = "power";
+    }
+    {
+      flow = "preview-run";
+      machineName = "kmscon-getty-login";
+      group = "power";
+    }
+    {
       flow = "resume-hibernation";
       machineName = "hibernation-swap";
       group = "power";
@@ -214,6 +224,7 @@ let
     leave-viewer = "leave bootvine early, by key or by signal";
     restart-manager = "PID 1 restarts or reloads during the boot";
     restart-machine = "soft-reboot, then reboot while a session holds its terminal";
+    preview-run = "replay the boot in a terminal and the earlier shutdown on the console";
     resume-hibernation = "hibernate the machine and resume it";
     play-demo = "play the scripted demo in kmscon";
     boot-specialisation = "show the generation and the specialisation that was booted";
@@ -252,13 +263,13 @@ in
   checksFor =
     {
       pkgs,
-      scriptedDemos,
+      bootvine,
       kmsconUpstream,
     }:
     let
       flowCheck = import ./flow-check.nix { inherit lib pkgs; };
       checkMachines = machines // {
-        kmscon = import ./machines/kmscon.nix { inherit scriptedDemos; };
+        kmscon = import ./machines/kmscon.nix { inherit bootvine; };
         kmscon-upstream-luks-volume = {
           imports = [
             machines.kmscon-luks-volume

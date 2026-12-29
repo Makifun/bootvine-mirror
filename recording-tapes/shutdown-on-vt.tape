@@ -1,6 +1,6 @@
-Output recordings/shutdown-on-kmscon.gif
+Output recordings/shutdown-on-vt.gif
 
-Require shutdown-on-kmscon
+Require bootvine
 
 Set Shell bash
 Set FontFamily "JetBrainsMono Nerd Font Mono"
@@ -8,12 +8,12 @@ Set FontSize 22
 Set Width 1380
 Set Height 980
 Set Padding 16
-Set Theme "Monokai Vivid"
+Set Theme "Builtin Dark"
 Set TypingSpeed 0
 Set Framerate 10
 
 Hide
-Type "clear && shutdown-on-kmscon"
+Type "clear && bootvine preview shutdown --sample --look=virtual-terminal"
 Enter
 Show
 

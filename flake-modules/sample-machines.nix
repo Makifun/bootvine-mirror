@@ -50,7 +50,7 @@ in
       checks = lib.mapAttrs' (checkName: check: lib.nameValuePair "vm-${checkName}" check) (
         sampleMachines.checksFor {
           inherit pkgs;
-          scriptedDemos = config.packages.scripted-demos;
+          bootvine = config.packages.bootvine;
           kmsconUpstream = config.packages.kmscon-upstream;
         }
       );

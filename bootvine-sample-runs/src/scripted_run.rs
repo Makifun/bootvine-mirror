@@ -22,7 +22,7 @@ use bootvine_screen::{
         UnitDescription, UnitStateReport, UnitTimeouts,
         boot_origin::{BootOrigin, BootedGeneration, GenerationVariant, SystemName},
     },
-    boot_view::console_palette::{ConsoleLook, ConsolePalette},
+    boot_view::console_palette::ConsoleLook,
     screen_components::{
         boot_screen,
         console_claim::{ConsoleClaim, Foreground, MarkerPresence, OwnConsole},
@@ -33,7 +33,6 @@ use bootvine_screen::{
         screen_application::{self, Command},
         watch_progress::WatchProgress,
     },
-    screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
 };
 use bootvine_service_manager::{
@@ -685,36 +684,15 @@ fn demo_origin() -> BootOrigin {
     }
 }
 
-const TERMINUS_CONSOLE_GLYPHS: &str =
-    "•‼←↑→↓↔↕↨√∟≈≤≥⌂⌠⌡─│┌┐└┘├┤┬┴┼═║╒╔╗╘╙╚╛╝╞╟╠╡╣╦╧╨╩╪╬▀▄█▌▐░▒▓■▬▲▶►▼◀◄◆○◘◙☺☻☼♀♂♠♣♥♦♪♫♬·";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DemoConsole {
-    VirtualTerminal,
-    Kmscon,
-}
-
-impl From<DemoConsole> for ConsoleLook {
-    fn from(console: DemoConsole) -> Self {
-        match console {
-            DemoConsole::Kmscon => Self {
-                glyph_table: Rc::new(Glyphs::fitting(|_| true)),
-                console_palette: ConsolePalette::Terminal,
-            },
-            DemoConsole::VirtualTerminal => Self {
-                glyph_table: Rc::new(Glyphs::fitting(|symbol| {
-                    symbol.is_ascii() || TERMINUS_CONSOLE_GLYPHS.contains(symbol)
-                })),
-                console_palette: ConsolePalette::SixteenColorVt,
-            },
-        }
-    }
+pub struct SampleAppearance {
+    pub look: ConsoleLook,
+    pub colors: Colors,
 }
 
 async fn play_scenario(
     terminal: &mut DefaultTerminal,
     scenario: &Scenario,
-    console: DemoConsole,
+    appearance: SampleAppearance,
 ) -> Result<(), ConsoleSessionError> {
     let script = Script::begin(scenario.steps);
     let mut boot = BootTracker::new(scenario.phase);
@@ -729,14 +707,14 @@ async fn play_scenario(
             Duration::ZERO,
         ),
         boot_origin: demo_origin(),
-        screen_colors: Colors::default(),
+        screen_colors: appearance.colors,
         watch_scope: Scope::System,
         password_prompt: Prompt::default(),
         console_claim: ConsoleClaim::new(
             OwnConsole::Elsewhere,
             Foreground::Holding,
             MarkerPresence::Absent,
-            ConsoleLook::from(console),
+            appearance.look,
         ),
         watch_progress: WatchProgress::Watching,
     };
@@ -769,16 +747,12 @@ async fn play_scenario(
     .await
 }
 
-pub fn play(
-    terminal: &mut DefaultTerminal,
-    scenario: &Scenario,
-    console: DemoConsole,
-) -> Result<(), ConsoleSessionError> {
-    Builder::new_current_thread()
+pub fn play(scenario: &Scenario, appearance: SampleAppearance) -> Result<(), ConsoleSessionError> {
+    let runtime = Builder::new_current_thread()
         .enable_io()
         .enable_time()
-        .build()?
-        .block_on(play_scenario(terminal, scenario, console))
+        .build()?;
+    ratatui::run(|terminal| runtime.block_on(play_scenario(terminal, scenario, appearance)))
 }
 
 #[cfg(test)]

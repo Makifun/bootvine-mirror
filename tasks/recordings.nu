@@ -1,10 +1,10 @@
 #!/usr/bin/env nu
 
 const SCREENCAST_TAPES = [
-  scripted-demos/tapes/boot-on-vt.tape
-  scripted-demos/tapes/shutdown-on-vt.tape
-  scripted-demos/tapes/boot-on-kmscon.tape
-  scripted-demos/tapes/shutdown-on-kmscon.tape
+  recording-tapes/boot-on-vt.tape
+  recording-tapes/shutdown-on-vt.tape
+  recording-tapes/boot-on-kmscon.tape
+  recording-tapes/shutdown-on-kmscon.tape
 ]
 const RECORDINGS_DIRECTORY = "recordings"
 const RECORDINGS_BRANCH = "refs/heads/recordings"
@@ -60,8 +60,8 @@ def "main record-screencasts" []: nothing -> nothing {
     }
   }
   mkdir $RECORDINGS_DIRECTORY
-  let scripted_demos = built-output .#scripted-demos | path join bin
-  with-env {PATH: ($env.PATH | prepend $scripted_demos)} {
+  let bootvine_programs = built-output .#bootvine | path join bin
+  with-env {PATH: ($env.PATH | prepend $bootvine_programs)} {
     for tape_path in $SCREENCAST_TAPES {
       ^vhs $tape_path
     }
