@@ -58,7 +58,7 @@ See the [code style](style.md) for the conventions these enforce.
 | Your own last boot | `cargo run -- preview boot`; see `--help` |
 | A sample machine in a window | `nix run .#sample-vm-<machine>` |
 | One VM check | `nix build .#checks.x86_64-linux.vm-<flow>-on-<machine>` |
-| A group of VM checks | `nu tasks/vm-checks.nu run <group>`, with `quick`, `desktop`, `power`, `distributions` or `all` |
+| A group of VM checks | `nu tasks/vm-checks.nu run <group>`, with `quick`, `desktop`, `power`, `distributions` or `all`. It refuses a working copy with uncommitted changes unless you pass `--with-uncommitted-changes` |
 | The VM checks and what each does | `nu tasks/vm-checks.nu list` |
 | A VM check against an older release | `nu tasks/vm-checks.nu compare v0.1.6 vm-<flow>-on-<machine>` |
 | Every check | `nix flake check` |

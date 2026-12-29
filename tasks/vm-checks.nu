@@ -61,10 +61,27 @@ def "main list" []: nothing -> table<check: string, flow: string, machine: strin
   known-vm-checks
 }
 
-def "main run" [group: string]: nothing -> nothing {
+def checked-commit []: nothing -> record<commit: string, changed_files: list<string>> {
+  {
+    commit: (^jj log --no-graph --revisions @ --template "commit_id.short()")
+    changed_files: (^jj diff --name-only | lines)
+  }
+}
+
+def "main run" [
+  group: string
+  --with-uncommitted-changes # Check a working copy that still has changes; every check rebuilds from the files as they are when it starts.
+]: nothing -> nothing {
   if $group not-in $CHECK_GROUPS {
     error make { msg: $"unknown group ($group), expected one of ($CHECK_GROUPS | str join ', ')" }
   }
+  let checked = checked-commit
+  if ($checked.changed_files | is-not-empty) and not $with_uncommitted_changes {
+    error make {
+      msg: $"the working copy has uncommitted changes in ($checked.changed_files | length) files; commit them, or pass --with-uncommitted-changes and leave the files alone until the checks finish"
+    }
+  }
+  print $"Checking commit ($checked.commit)"
   let chosen_checks = known-vm-checks | where group == $group or $group == "all" | get check
   let log_path = mktemp --tmpdir "vm-checks-XXXXXX.log"
   print $"Building ($chosen_checks | length) checks, log in ($log_path)"
