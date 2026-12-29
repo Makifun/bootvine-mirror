@@ -179,22 +179,29 @@ struct ScriptedJob {
 }
 
 impl ScriptedJob {
-    fn facts(&self, steps: &[Step], describe: fn(&str) -> Option<&'static str>) -> UnitFacts {
-        let is_stopping = |unit: &&str| {
-            steps
-                .iter()
-                .any(|step| step.unit == *unit && step.direction == JobType::Stop)
-        };
-        let (before, after): (Vec<&str>, Vec<&str>) =
-            self.step.after.iter().copied().partition(is_stopping);
+    fn units_waited_for(&self, steps: &[Step]) -> Vec<UnitName> {
+        let own_direction = BootvineJobDirection::from(self.step.direction);
+        self.step
+            .after
+            .iter()
+            .filter(|ordered_unit| {
+                own_direction != BootvineJobDirection::Stop
+                    || steps
+                        .iter()
+                        .any(|step| step.unit == **ordered_unit && step.direction == JobType::Stop)
+            })
+            .copied()
+            .map(UnitName::from)
+            .collect()
+    }
+
+    fn facts(&self, describe: fn(&str) -> Option<&'static str>) -> UnitFacts {
         let name = UnitName::from(self.step.unit);
         UnitFacts {
             name,
             description: describe(self.step.unit).map_or(UnitDescription::Missing, |description| {
                 UnitDescription::Text(description.to_owned())
             }),
-            after: after.into_iter().map(UnitName::from).collect(),
-            before: before.into_iter().map(UnitName::from).collect(),
             timeouts: UnitTimeouts {
                 job_running: self.step.timeout,
                 ..UnitTimeouts::default()
@@ -348,7 +355,7 @@ impl Script {
     ) -> Vec<BootChange> {
         once(BootChange::SetRoot(UnitName::from(self.steps[0].unit)))
             .chain(self.jobs.iter().map(|job| BootChange::TrackUnit {
-                facts: job.facts(self.steps, describe),
+                facts: job.facts(describe),
                 activity: job.initial_activity(),
             }))
             .chain(self.jobs.iter().map(|job| BootChange::QueueJob {
@@ -356,6 +363,10 @@ impl Script {
                 unit: UnitName::from(job.step.unit),
                 kind: job.step.direction,
                 at: now,
+            }))
+            .chain(self.jobs.iter().map(|job| BootChange::OrderJob {
+                waiter: UnitName::from(job.step.unit),
+                waits_for: job.units_waited_for(self.steps),
             }))
             .collect()
     }

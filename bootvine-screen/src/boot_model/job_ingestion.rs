@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, hash_map::Entry},
+    collections::{BTreeSet, HashMap, hash_map::Entry},
     time::Duration,
 };
 
@@ -65,6 +65,7 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
                     facts,
                     activity: Activity::default(),
                     progress: JobProgress::NoJob,
+                    waits_for: BTreeSet::new(),
                 });
             }
         }
@@ -145,6 +146,7 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
         let already_queued =
             matches!(record.progress, JobProgress::Pending(queued_job) if queued_job.id == id);
         if !already_queued {
+            record.waits_for.clear();
             record.progress = JobProgress::Pending(PendingJob {
                 id,
                 queued_at: at,
@@ -156,6 +158,16 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
             && self.root == Root::Awaiting(unit.clone())
         {
             self.root = Root::Queued(unit.clone());
+        }
+    }
+
+    pub fn order_job(
+        &mut self,
+        waiter: &Manager::UnitName,
+        waits_for: impl IntoIterator<Item = Manager::UnitName>,
+    ) {
+        if let Some(record) = self.units.get_mut(waiter) {
+            record.waits_for.extend(waits_for);
         }
     }
 

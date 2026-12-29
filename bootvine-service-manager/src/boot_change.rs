@@ -42,6 +42,10 @@ pub enum BootChange<Manager: ServiceManager> {
         kind: Manager::JobType,
         at: Duration,
     },
+    OrderJob {
+        waiter: Manager::UnitName,
+        waits_for: Vec<Manager::UnitName>,
+    },
     FinishJob {
         unit: Manager::UnitName,
         id: Manager::JobId,

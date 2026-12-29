@@ -11,6 +11,7 @@ use zbus::DBusError;
 use crate::password_agent::PasswordAgentError;
 
 const NO_SUCH_UNIT: &str = "org.freedesktop.systemd1.NoSuchUnit";
+const NO_SUCH_JOB: &str = "org.freedesktop.systemd1.NoSuchJob";
 const UNKNOWN_OBJECT: &str = "org.freedesktop.DBus.Error.UnknownObject";
 
 #[derive(Debug, thiserror::Error)]
@@ -19,6 +20,8 @@ pub(crate) enum LinkFailure {
     Bus(zbus::Error),
     #[error("systemd has no such unit")]
     NoSuchUnit,
+    #[error("systemd has no such job")]
+    NoSuchJob,
     #[error("systemd does not know the object")]
     UnknownObject,
     #[error("connecting to the private socket of systemd: {0}")]
@@ -71,6 +74,7 @@ impl From<zbus::Error> for LinkFailure {
         };
         match refusal.as_deref() {
             Some(NO_SUCH_UNIT) => Self::NoSuchUnit,
+            Some(NO_SUCH_JOB) => Self::NoSuchJob,
             Some(UNKNOWN_OBJECT) => Self::UnknownObject,
             _ if closed => Self::Disconnected,
             _ => Self::Bus(error),

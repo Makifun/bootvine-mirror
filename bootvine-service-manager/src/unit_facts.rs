@@ -63,8 +63,6 @@ pub struct UnitTimeouts {
 pub struct UnitFacts<Manager: ServiceManager> {
     pub name: Manager::UnitName,
     pub description: UnitDescription,
-    pub after: Vec<Manager::UnitName>,
-    pub before: Vec<Manager::UnitName>,
     pub timeouts: UnitTimeouts,
 }
 

@@ -24,13 +24,6 @@ fn track_and_queue(
     state.queue_job(id, &name, kind, Duration::ZERO);
 }
 
-fn stopping_facts(name: &str, after: &[&str], before: &[&str]) -> UnitFacts<TestManager> {
-    UnitFacts {
-        before: before.iter().copied().map(String::from).collect(),
-        ..facts(name, after)
-    }
-}
-
 fn labels(nodes: &[BootTreeNode]) -> Vec<&str> {
     nodes
         .iter()
@@ -44,13 +37,13 @@ fn a_failed_initrd_unit_is_not_counted_as_done_after_switching_root() {
     track_and_queue(
         &mut state,
         1,
-        facts("cryptsetup.service", &[]),
+        facts("cryptsetup.service"),
         BootvineJobDirection::Start,
     );
     track_and_queue(
         &mut state,
         2,
-        facts("udev.service", &[]),
+        facts("udev.service"),
         BootvineJobDirection::Start,
     );
     finish_numbered_job(
@@ -76,7 +69,7 @@ fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
     track_and_queue(
         &mut state,
         1,
-        facts("cryptsetup.service", &[]),
+        facts("cryptsetup.service"),
         BootvineJobDirection::Start,
     );
     state.update_activity(
@@ -96,7 +89,7 @@ fn a_replaced_job_neither_fails_the_unit_nor_keeps_the_shell_queued() {
     track_and_queue(
         &mut state,
         1,
-        facts("emergency.service", &[]),
+        facts("emergency.service"),
         BootvineJobDirection::Start,
     );
     state.queue_job(
@@ -122,13 +115,17 @@ fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
     track_and_queue(
         &mut state,
         1,
-        stopping_facts("app.service", &[], &["network.service"]),
+        facts("app.service"),
         BootvineJobDirection::Stop,
+    );
+    state.order_job(
+        &String::from("app.service"),
+        [String::from("network.service")],
     );
     track_and_queue(
         &mut state,
         2,
-        stopping_facts("network.service", &["app.service"], &[]),
+        facts("network.service"),
         BootvineJobDirection::Stop,
     );
     finish_numbered_job(&mut state, 2, BootvineJobEnding::Done, seconds(1));
@@ -143,19 +140,27 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
     track_and_queue(
         &mut state,
         1,
-        facts("default.target", &["app.service", "sync.service"]),
+        facts("default.target"),
         BootvineJobDirection::Start,
+    );
+    state.order_job(
+        &String::from("default.target"),
+        ["app.service", "sync.service"].map(String::from),
     );
     track_and_queue(
         &mut state,
         2,
-        facts("app.service", &["default.target"]),
+        facts("app.service"),
         BootvineJobDirection::Start,
+    );
+    state.order_job(
+        &String::from("app.service"),
+        [String::from("default.target")],
     );
     track_and_queue(
         &mut state,
         3,
-        facts("sync.service", &[]),
+        facts("sync.service"),
         BootvineJobDirection::Start,
     );
     state.set_root(String::from("default.target"));
@@ -168,7 +173,7 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
 fn a_unit_tracked_in_the_failed_state_is_recorded_as_failed() {
     let mut state = BootTracker::new(Phase::InitrdStartup, &test_vocabulary());
     state.track_unit(
-        facts("cryptsetup.service", &[]),
+        facts("cryptsetup.service"),
         Activity {
             state: UnitStateReport::Reported(BootvineUnitProgress::Failed),
             ..Activity::default()

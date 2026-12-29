@@ -3,9 +3,7 @@ use std::{cmp::Ordering, collections::HashMap, time::Duration};
 use bootvine_service_manager::service_manager::ServiceManager;
 use petgraph::graph::DiGraph;
 
-use super::{
-    BootTracker, BootvineJobDirection, BootvineJobEnding, TransitionTime, UnitRecord, UnitStatus,
-};
+use super::{BootTracker, BootvineJobEnding, TransitionTime, UnitRecord, UnitStatus};
 
 pub(super) type WaitingGraph<'units, Manager> =
     DiGraph<&'units <Manager as ServiceManager>::UnitName, ()>;
@@ -68,30 +66,14 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
             node_of_unit.insert(*unit, graph.add_node(*unit));
         });
         drawn_units.iter().for_each(|waiter| {
-            self.waited_dependencies(&self.units[*waiter])
+            self.units[*waiter]
+                .waits_for
+                .iter()
                 .filter_map(|dependency| node_of_unit.get(dependency))
                 .for_each(|dependency_node| {
                     graph.update_edge(node_of_unit[waiter], *dependency_node, ());
                 });
         });
         graph
-    }
-
-    fn waited_dependencies<'units>(
-        &'units self,
-        waiter: &'units UnitRecord<Manager>,
-    ) -> impl Iterator<Item = &'units Manager::UnitName> {
-        let started_after = match waiter.progress.direction() {
-            BootvineJobDirection::Stop => [].as_slice(),
-            BootvineJobDirection::Start | BootvineJobDirection::Unknown => {
-                waiter.facts.after.as_slice()
-            }
-        };
-        let stopped_before = waiter.facts.before.iter().filter(|dependency| {
-            self.units
-                .get(*dependency)
-                .is_some_and(|record| record.progress.direction() == BootvineJobDirection::Stop)
-        });
-        started_after.iter().chain(stopped_before)
     }
 }

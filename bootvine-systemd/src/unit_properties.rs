@@ -19,8 +19,6 @@ const SOCKET_INTERFACE: &str = "org.freedesktop.systemd1.Socket";
 pub(crate) struct UnitProperties {
     pub(crate) id: Option<String>,
     pub(crate) description: Option<String>,
-    pub(crate) after: Option<Vec<String>>,
-    pub(crate) before: Option<Vec<String>>,
     pub(crate) active_state: Option<String>,
     pub(crate) inactive_exit_timestamp_monotonic: Option<u64>,
     pub(crate) active_enter_timestamp_monotonic: Option<u64>,
@@ -45,10 +43,6 @@ pub(crate) fn unit_id(name: &UnitName, properties: &UnitProperties) -> UnitName 
         .id
         .as_deref()
         .map_or_else(|| name.clone(), UnitName::from)
-}
-
-fn ordered_units(listed_names: Vec<String>) -> Vec<UnitName> {
-    listed_names.into_iter().map(UnitName::from).collect()
 }
 
 pub(crate) fn kind_interface(kind: UnitKind) -> Option<&'static str> {
@@ -109,19 +103,17 @@ fn timeouts_from(
 
 pub(crate) fn unit_facts_from(
     name: &UnitName,
-    properties: UnitProperties,
+    properties: &UnitProperties,
     kind_properties: &UnitKindProperties,
 ) -> UnitFacts {
-    let id = unit_id(name, &properties);
+    let id = unit_id(name, properties);
     UnitFacts {
-        timeouts: timeouts_from(id.kind(), &properties, kind_properties),
+        timeouts: timeouts_from(id.kind(), properties, kind_properties),
         name: id,
         description: match properties.description.as_deref() {
             None | Some("") => UnitDescription::Missing,
             Some(description) => UnitDescription::Text(description.to_owned()),
         },
-        after: ordered_units(properties.after.unwrap_or_default()),
-        before: ordered_units(properties.before.unwrap_or_default()),
     }
 }
 

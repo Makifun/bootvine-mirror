@@ -78,6 +78,11 @@ enum BusMessage {
     Unrelated,
 }
 
+pub(crate) enum JobOrdering {
+    Ordered(Vec<JobListing>),
+    JobGone,
+}
+
 pub(crate) struct JobListing {
     pub(crate) id: JobId,
     pub(crate) unit: UnitName,
@@ -325,6 +330,26 @@ impl BusConnection {
         Ok(listed_jobs.into_iter().map(JobListing::from).collect())
     }
 
+    pub(crate) async fn jobs_waited_for(&mut self, job: JobId) -> Result<JobOrdering, LinkFailure> {
+        let manager = self.manager.clone();
+        match self.answered(manager.get_job_before(u32::from(job))).await {
+            Err(LinkFailure::NoSuchJob) => Ok(JobOrdering::JobGone),
+            listed_jobs => Ok(JobOrdering::Ordered(
+                listed_jobs?.into_iter().map(JobListing::from).collect(),
+            )),
+        }
+    }
+
+    pub(crate) async fn jobs_waiting_on(&mut self, job: JobId) -> Result<JobOrdering, LinkFailure> {
+        let manager = self.manager.clone();
+        match self.answered(manager.get_job_after(u32::from(job))).await {
+            Err(LinkFailure::NoSuchJob) => Ok(JobOrdering::JobGone),
+            listed_jobs => Ok(JobOrdering::Ordered(
+                listed_jobs?.into_iter().map(JobListing::from).collect(),
+            )),
+        }
+    }
+
     pub(crate) async fn job_type(&mut self, job: &OwnedObjectPath) -> Result<JobType, LinkFailure> {
         let connection = self.connection.clone();
         let job_proxy = JobProxy::builder(&connection)
@@ -382,7 +407,7 @@ impl BusConnection {
         };
         Ok(FetchedUnit {
             activity: Activity::from(&properties),
-            facts: unit_facts_from(name, properties, &kind_properties),
+            facts: unit_facts_from(name, &properties, &kind_properties),
             path,
         })
     }

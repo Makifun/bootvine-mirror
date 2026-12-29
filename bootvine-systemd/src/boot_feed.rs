@@ -33,7 +33,8 @@ use crate::{
         system_shutdown::SHUTDOWN_ROOT,
     },
     systemd_bus::{
-        BusConnection, FetchedUnit, JobListing, Signal, SignalBatch, StatusOutput, UnitLookup,
+        BusConnection, FetchedUnit, JobListing, JobOrdering, Signal, SignalBatch, StatusOutput,
+        UnitLookup,
     },
     systemd_terms::{
         ActiveState, Activity, BootChange, JobId, JobResult, JobType, RootRequest, UnitFacts,
@@ -113,6 +114,11 @@ fn queued_units(signals: &[Signal]) -> impl Iterator<Item = &UnitName> {
             None
         }
     })
+}
+
+struct WaitingJob {
+    id: JobId,
+    unit: UnitName,
 }
 
 pub(crate) type FeedBatch = Result<Vec<BootChange>, LinkError>;
@@ -451,6 +457,26 @@ impl BootTracker {
             transport = %connection.transport(),
             "{WATCHING_MESSAGE}",
         );
+        let job_orderings = self
+            .collect_changes(
+                connection,
+                jobs.iter()
+                    .map(|job| WaitingJob {
+                        id: job.id,
+                        unit: job.unit.clone(),
+                    })
+                    .collect(),
+                async |_tracker, connection, waiting_job: WaitingJob| {
+                    Ok(match connection.jobs_waited_for(waiting_job.id).await? {
+                        JobOrdering::Ordered(waited_jobs) => vec![BootChange::OrderJob {
+                            waiter: waiting_job.unit,
+                            waits_for: waited_jobs.into_iter().map(|job| job.unit).collect(),
+                        }],
+                        JobOrdering::JobGone => Vec::new(),
+                    })
+                },
+            )
+            .await?;
         let queued_at = monotonic_now();
         Ok(once(BootChange::ManagerConnected { at: queued_at })
             .chain(boot_progress)
@@ -465,6 +491,7 @@ impl BootTracker {
                 kind: job.kind,
                 at: queued_at,
             }))
+            .chain(job_orderings)
             .collect())
     }
 
@@ -612,8 +639,6 @@ impl BootTracker {
                 facts: Box::new(UnitFacts {
                     name: unit.clone(),
                     description: UnitDescription::Missing,
-                    after: Vec::new(),
-                    before: Vec::new(),
                     timeouts: UnitTimeouts::default(),
                 }),
                 activity: Activity::default(),
@@ -648,10 +673,36 @@ impl BootTracker {
             tracked @ (TrackedUnit::Known(_) | TrackedUnit::New { .. }) => tracked,
         };
         let unit = tracked.name().to_owned();
+        let waited_jobs = match connection.jobs_waited_for(id).await? {
+            JobOrdering::Ordered(waited_jobs) => waited_jobs,
+            JobOrdering::JobGone => Vec::new(),
+        };
+        let waiting_jobs = match connection.jobs_waiting_on(id).await? {
+            JobOrdering::Ordered(waiting_jobs) => waiting_jobs,
+            JobOrdering::JobGone => Vec::new(),
+        };
+        let own_ordering = BootChange::OrderJob {
+            waiter: unit.clone(),
+            waits_for: waited_jobs.into_iter().map(|job| job.unit).collect(),
+        };
+        let orderings_of_waiters: Vec<BootChange> = waiting_jobs
+            .into_iter()
+            .map(|waiting_job| BootChange::OrderJob {
+                waiter: waiting_job.unit,
+                waits_for: vec![unit.clone()],
+            })
+            .collect();
         Ok(tracked
             .into_change()
             .into_iter()
-            .chain(once(BootChange::QueueJob { id, unit, kind, at }))
+            .chain(once(BootChange::QueueJob {
+                id,
+                unit: unit.clone(),
+                kind,
+                at,
+            }))
+            .chain(once(own_ordering))
+            .chain(orderings_of_waiters)
             .collect())
     }
 }

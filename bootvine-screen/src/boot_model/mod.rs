@@ -12,7 +12,10 @@ mod unit_status;
 mod waiting_forest_tests;
 mod waiting_graph;
 
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::{BTreeSet, HashMap},
+    time::Duration,
+};
 
 use bootvine_service_manager::service_manager::ServiceManager;
 pub use bootvine_service_manager::{
@@ -80,6 +83,7 @@ pub(crate) struct UnitRecord<Manager: ServiceManager> {
     pub(crate) facts: UnitFacts<Manager>,
     pub(crate) activity: Activity<Manager>,
     pub(crate) progress: JobProgress<Manager>,
+    pub(crate) waits_for: BTreeSet<Manager::UnitName>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

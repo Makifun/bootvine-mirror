@@ -21,6 +21,7 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
             BootChange::TrackUnit { facts, activity } => self.track_unit(facts, activity),
             BootChange::UpdateActivity { unit, activity } => self.update_activity(&unit, activity),
             BootChange::QueueJob { id, unit, kind, at } => self.queue_job(id, &unit, kind, at),
+            BootChange::OrderJob { waiter, waits_for } => self.order_job(&waiter, waits_for),
             BootChange::FinishJob {
                 unit,
                 id,

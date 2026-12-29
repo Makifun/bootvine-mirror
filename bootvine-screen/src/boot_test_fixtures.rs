@@ -211,16 +211,15 @@ impl ServiceManager for TestManager {
 
 pub(crate) struct QueuedUnit {
     pub facts: UnitFacts<TestManager>,
+    pub waits_for: Vec<String>,
     pub activity: Activity<TestManager>,
     pub kind: BootvineJobDirection,
 }
 
-pub(crate) fn facts(name: &str, after: &[&str]) -> UnitFacts<TestManager> {
+pub(crate) fn facts(name: &str) -> UnitFacts<TestManager> {
     UnitFacts {
         name: name.to_owned(),
         description: UnitDescription::Missing,
-        after: after.iter().copied().map(String::from).collect(),
-        before: Vec::new(),
         timeouts: UnitTimeouts::default(),
     }
 }
@@ -235,7 +234,8 @@ pub(crate) fn activating(since: Duration) -> Activity<TestManager> {
 
 pub(crate) fn waiting(name: &str, after: &[&str]) -> QueuedUnit {
     QueuedUnit {
-        facts: facts(name, after),
+        facts: facts(name),
+        waits_for: after.iter().copied().map(String::from).collect(),
         activity: Activity::default(),
         kind: BootvineJobDirection::Start,
     }
@@ -285,6 +285,7 @@ pub(crate) fn queue_unit(
     let name = unit.facts.name.clone();
     state.track_unit(unit.facts, unit.activity);
     state.queue_job(id, &name, unit.kind, queued_at);
+    state.order_job(&name, unit.waits_for);
 }
 
 pub(crate) fn finish_numbered_job(

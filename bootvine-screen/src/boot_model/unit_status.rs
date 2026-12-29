@@ -23,17 +23,6 @@ pub enum UnitStatus {
     NoJob,
 }
 
-impl<Manager: ServiceManager> JobProgress<Manager> {
-    pub(super) fn direction(self) -> BootvineJobDirection {
-        match self {
-            Self::Pending(PendingJob { job_type, .. }) | Self::Removed { job_type, .. } => {
-                Manager::job_direction(job_type)
-            }
-            Self::NoJob => BootvineJobDirection::Unknown,
-        }
-    }
-}
-
 impl<Manager: ServiceManager> UnitRecord<Manager> {
     pub(super) fn transition_started(&self, direction: BootvineJobDirection) -> TransitionTime {
         match direction {
