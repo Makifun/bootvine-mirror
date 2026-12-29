@@ -1,11 +1,10 @@
 use std::time::Duration;
 
-pub use bootvine_service_manager::manager_vocabulary::ModuleLoading;
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::BootTimeline;
 
 use crate::boot_model::{
-    BootTracker, BootvineUnitProgress, Phase, Root, RunEnding, TransitionTime, UnitRecord,
-    UnitStatus,
+    BootTracker, BootvinePhase, BootvinePhaseStep, BootvineUnitMilestone, BootvineUnitProgress,
+    Root, RunEnding, TransitionTime, UnitRecord, UnitStatus,
 };
 
 enum ModuleLoadingProgress {
@@ -14,8 +13,8 @@ enum ModuleLoadingProgress {
     SettledBeforeWatching,
 }
 
-impl<Manager: UnitVocabulary> BootTracker<Manager> {
-    fn loader_progress(&self, loader: &UnitRecord<Manager>) -> ModuleLoadingProgress {
+impl<Timeline: BootTimeline> BootTracker<Timeline> {
+    fn loader_progress(&self, loader: &UnitRecord<Timeline>) -> ModuleLoadingProgress {
         match (UnitStatus::from(loader), loader.activity.state.progress()) {
             (UnitStatus::Waiting | UnitStatus::Running { .. }, _)
             | (UnitStatus::NoJob, BootvineUnitProgress::Starting) => ModuleLoadingProgress::Loading,
@@ -42,25 +41,28 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
         }
     }
 
-    pub(crate) fn follow_module_loading(&mut self) {
-        let next_phase = match self.phase {
-            Phase::InitrdModuleLoading => Phase::InitrdStartup,
-            Phase::StageTwoModuleLoading => Phase::StageTwoStartup,
-            Phase::InitrdStartup
-            | Phase::RealRootSwitch
-            | Phase::StageTwoStartup
-            | Phase::ConsoleHandover
-            | Phase::SystemShutdown
-            | Phase::UserSessionStartup => return,
+    pub(crate) fn follow_unit_milestones(&mut self) {
+        self.unit_milestones
+            .clone()
+            .into_iter()
+            .for_each(|unit_milestone| self.follow_unit_milestone(&unit_milestone));
+    }
+
+    fn follow_unit_milestone(&mut self, unit_milestone: &BootvineUnitMilestone<Timeline::Manager>) {
+        let BootvinePhase::OfTimeline(current_phase) = self.phase else {
+            return;
         };
-        let loading_progress = match &self.module_loading {
-            ModuleLoading::NotTracked => ModuleLoadingProgress::SettledBeforeWatching,
-            ModuleLoading::ByUnit(loader_unit) => match self.units.get(loader_unit) {
-                Some(loader) => self.loader_progress(loader),
-                None => self.progress_without_loader(),
-            },
+        let BootvinePhaseStep::Enters(next_phase) =
+            Timeline::phase_after(current_phase, unit_milestone.milestone)
+        else {
+            return;
         };
-        match loading_progress {
+        let next_phase = BootvinePhase::OfTimeline(next_phase);
+        let settling_progress = match self.units.get(&unit_milestone.unit) {
+            Some(loader) => self.loader_progress(loader),
+            None => self.progress_without_loader(),
+        };
+        match settling_progress {
             ModuleLoadingProgress::Loading => {}
             ModuleLoadingProgress::SettledAt(at) => self.finish_phase(at, next_phase),
             ModuleLoadingProgress::SettledBeforeWatching => {

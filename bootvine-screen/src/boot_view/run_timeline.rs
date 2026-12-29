@@ -1,4 +1,4 @@
-use std::{cmp::Reverse, iter::once, time::Duration};
+use std::{cmp::Reverse, fmt::Display, iter::once, time::Duration};
 
 use ratatui_core::{
     buffer::Buffer,
@@ -48,11 +48,11 @@ const AXIS_STEPS: [Duration; 12] = [
     Duration::from_hours(1),
 ];
 
-pub(super) struct Timeline<'a> {
+pub(super) struct RunTimeline<'a, Phase> {
     pub origin: Duration,
     pub now: Duration,
     pub root_switches: Vec<Duration>,
-    pub finished_phases: &'a [FinishedPhase],
+    pub finished_phases: &'a [FinishedPhase<Phase>],
     pub finished: Vec<&'a FinishedRun>,
     pub running: Vec<RunningRun<'a>>,
     pub colors: &'a TimelineColors,
@@ -85,7 +85,7 @@ pub(super) fn timeline_room(area: Rect) -> TimelineRoom {
     }
 }
 
-impl Timeline<'_> {
+impl<Phase: Display> RunTimeline<'_, Phase> {
     pub(super) fn height(&self) -> u16 {
         let entries = self.finished_phases.len()
             + self.finished.len().min(SLOWEST_RUNS_SHOWN)
@@ -117,13 +117,13 @@ impl Timeline<'_> {
         longest_first
     }
 
-    fn phase_entry(&self, row: &FinishedPhase) -> TimelineEntry<'static> {
+    fn phase_entry(&self, row: &FinishedPhase<Phase>) -> TimelineEntry<'static> {
         TimelineEntry {
             label: Line::styled(
                 format!(
                     "{} {} ({})",
                     self.glyphs.done,
-                    row.phase.label(),
+                    row.phase,
                     unit_count(row.finished_units)
                 ),
                 self.colors.phase,
@@ -194,7 +194,7 @@ impl Timeline<'_> {
 const TIMELINE_TITLE: &str = " Timeline ";
 const LEGEND_MARGIN: u16 = 4;
 
-impl Timeline<'_> {
+impl<Phase: Display> RunTimeline<'_, Phase> {
     fn legend(&self) -> Line<'static> {
         let running_bar = match self.glyphs.growing_tip {
             GrowingTip::Eighths(tips) => tips[7],
@@ -219,7 +219,7 @@ impl Timeline<'_> {
     }
 }
 
-impl Widget for Timeline<'_> {
+impl<Phase: Display> Widget for RunTimeline<'_, Phase> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = rule(
             self.colors.rule,

@@ -1,13 +1,15 @@
 use std::mem;
 
 use bootvine_screen::{
-    boot_model::{BootProgress, Phase, RootRequest, RunRequest, Scope},
+    boot_model::{BootProgress, RootRequest, RunRequest, Scope},
     boot_view::console_palette::ConsoleLook,
     screen_components::watch_progress::{StatusRelease, WatchEnding, WatchProgress},
     screen_settings::{color_scheme::Colors, config_file::Timing},
 };
 use bootvine_service_manager::{
-    console_session_error::ConsoleSessionError, service_manager::ServiceManager,
+    boot_timeline::{BootTimeline, ManagerStageOf},
+    console_session_error::ConsoleSessionError,
+    service_manager::{BootFeed, ConsoleInteraction, ServiceManager},
 };
 use rustix::stdio::stdin;
 use tracing::{info, info_span, warn};
@@ -29,19 +31,19 @@ enum DrawnFrames {
     Some,
 }
 
-pub struct Settings<Manager: ServiceManager> {
+pub struct Settings<Timeline: BootTimeline<Manager: ServiceManager>> {
     pub scope: Scope,
     pub request: RunRequest,
-    pub target: RootRequest<Manager>,
+    pub target: RootRequest<Timeline::Manager>,
     pub timing: Timing,
     pub colors: Colors,
     pub hosted_look: ConsoleLook,
 }
 
-pub fn run<Manager: ServiceManager>(
-    service_manager: Manager,
-    settings: &Settings<Manager>,
-) -> Result<(), Manager::ManagerError> {
+pub fn run<Timeline: BootTimeline<Manager: ServiceManager>>(
+    service_manager: Timeline::Manager,
+    settings: &Settings<Timeline>,
+) -> Result<(), <Timeline::Manager as BootFeed>::ManagerError> {
     let host = match StdinTerminal::try_from(stdin()) {
         Ok(StdinTerminal::VirtualConsole(_)) => "virtual-terminal",
         Ok(StdinTerminal::OtherTerminal) => "hosted-terminal",
@@ -57,10 +59,10 @@ pub fn run<Manager: ServiceManager>(
     console_runtime()?.block_on(watch_with(service_manager, settings))
 }
 
-async fn watch_with<Manager: ServiceManager>(
-    service_manager: Manager,
-    settings: &Settings<Manager>,
-) -> Result<(), Manager::ManagerError> {
+async fn watch_with<Timeline: BootTimeline<Manager: ServiceManager>>(
+    service_manager: Timeline::Manager,
+    settings: &Settings<Timeline>,
+) -> Result<(), <Timeline::Manager as BootFeed>::ManagerError> {
     let request = settings.request;
     if settings.scope == Scope::System
         && request == RunRequest::Boot
@@ -69,42 +71,42 @@ async fn watch_with<Manager: ServiceManager>(
         info!("boot already finished, leaving the console alone");
         return Ok(());
     }
-    let phase = service_manager.starting_phase(settings.scope, request);
-    watch_live_boot(service_manager, settings, phase).await
+    let stage = service_manager.manager_stage(settings.scope, request);
+    watch_live_boot(service_manager, settings, stage).await
 }
 
-async fn watch_live_boot<Manager: ServiceManager>(
-    service_manager: Manager,
-    settings: &Settings<Manager>,
-    phase: Phase,
-) -> Result<(), Manager::ManagerError> {
+async fn watch_live_boot<Timeline: BootTimeline<Manager: ServiceManager>>(
+    service_manager: Timeline::Manager,
+    settings: &Settings<Timeline>,
+    stage: ManagerStageOf<Timeline>,
+) -> Result<(), <Timeline::Manager as BootFeed>::ManagerError> {
     match settings.scope {
         Scope::System => {
             service_manager
                 .clone()
-                .quiet_status_output_during(watch_on_console(service_manager, settings, phase))
+                .quiet_status_output_during(watch_on_console(service_manager, settings, stage))
                 .await
         }
-        Scope::User => watch_on_console(service_manager, settings, phase)
+        Scope::User => watch_on_console(service_manager, settings, stage)
             .await
             .map(drop),
     }
 }
 
-async fn watch_on_console<Manager: ServiceManager>(
-    service_manager: Manager,
-    settings: &Settings<Manager>,
-    phase: Phase,
-) -> Result<StatusRelease, Manager::ManagerError> {
+async fn watch_on_console<Timeline: BootTimeline<Manager: ServiceManager>>(
+    service_manager: Timeline::Manager,
+    settings: &Settings<Timeline>,
+    stage: ManagerStageOf<Timeline>,
+) -> Result<StatusRelease, <Timeline::Manager as BootFeed>::ManagerError> {
     let abandoning_manager = service_manager.clone();
     let StartedScreen {
         mut runtime,
         mut model,
-    } = LiveRuntime::start(
+    } = LiveRuntime::<Timeline>::start(
         service_manager,
         LiveSettings {
             scope: settings.scope,
-            phase,
+            stage,
             target: settings.target.clone(),
             colors: settings.colors,
             timing: settings.timing,

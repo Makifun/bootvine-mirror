@@ -1,12 +1,12 @@
 use std::time::Duration;
 
+use bootvine_service_manager::boot_timeline::BootTimeline;
 pub use bootvine_service_manager::console_answers::ConsoleSuccessor;
-use bootvine_service_manager::service_manager::UnitVocabulary;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
 use crate::{
-    boot_model::{BootTracker, FinishedPhase, Phase, Scope},
+    boot_model::{BootTracker, BootvineEarlierPhases, BootvinePhase, FinishedPhase, Scope},
     screen_components::{
         console_claim::{Foreground, OwnConsole},
         screen_application::{BootWatch, Command},
@@ -14,35 +14,39 @@ use crate::{
     },
 };
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CarriedPhases {
-    pub finished_phases: Vec<FinishedPhase>,
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarriedPhases<Phase> {
+    pub finished_phases: Vec<FinishedPhase<Phase>>,
 }
 
-impl<Manager: UnitVocabulary> BootTracker<Manager> {
-    pub fn carry_phases(&mut self, carried: CarriedPhases) {
-        let starting_phase = self.phase;
-        if starting_phase > Phase::ConsoleHandover {
+impl<Timeline: BootTimeline> BootTracker<Timeline> {
+    pub fn carry_phases(&mut self, carried: CarriedPhases<Timeline::Phase>) {
+        let BootvinePhase::OfTimeline(starting_phase) = self.phase else {
+            return;
+        };
+        if Timeline::phase_drawing(starting_phase).earlier_phases == BootvineEarlierPhases::Dropped
+        {
             return;
         }
         self.finished_phases = carried
             .finished_phases
             .into_iter()
-            .filter(|finished_phase| finished_phase.phase < starting_phase)
+            .filter(|finished_phase| finished_phase.phase < self.phase)
             .collect();
         if let Some(last_carried) = self.finished_phases.last() {
             info!(
                 count = self.finished_phases.len(),
-                last_phase = last_carried.phase.label(),
+                last_phase = %last_carried.phase,
                 "carried phases from the earlier viewer"
             );
         }
-        let root_switch_left_open = self
-            .finished_phases
-            .last()
-            .is_some_and(|last_carried| last_carried.phase == Phase::InitrdStartup);
-        if root_switch_left_open && starting_phase == Phase::StageTwoModuleLoading {
-            self.phase = Phase::RealRootSwitch;
+        if let Some(FinishedPhase {
+            phase: BootvinePhase::OfTimeline(last_carried),
+            ..
+        }) = self.finished_phases.last()
+        {
+            self.phase =
+                BootvinePhase::OfTimeline(Timeline::resumed_phase(starting_phase, *last_carried));
         }
         self.finished_units_in_earlier_roots = self
             .finished_phases
@@ -52,7 +56,7 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
     }
 }
 
-impl<Manager: UnitVocabulary> BootWatch<Manager> {
+impl<Timeline: BootTimeline> BootWatch<Timeline> {
     pub(crate) fn terminate(&mut self) -> Vec<Command> {
         if self.watch_scope == Scope::System
             && self.console_claim.foreground_state != Foreground::StayingBehind

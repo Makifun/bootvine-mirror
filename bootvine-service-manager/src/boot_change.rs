@@ -62,10 +62,8 @@ pub enum BootChange<Manager: UnitVocabulary> {
     SetRoot(Manager::UnitName),
     SetHandoff(Manager::UnitName),
     SetOrigin(Duration),
-    SwitchRoot {
-        at: Duration,
-    },
-    ManagerConnected {
+    ReachMilestone {
+        milestone: Manager::Milestone,
         at: Duration,
     },
     ForgetJobs(Vec<Manager::UnitName>),

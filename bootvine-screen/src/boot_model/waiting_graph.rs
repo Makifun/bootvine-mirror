@@ -1,12 +1,11 @@
 use std::{cmp::Ordering, collections::HashMap, time::Duration};
 
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::{BootTimeline, UnitNameOf};
 use petgraph::graph::DiGraph;
 
 use super::{BootTracker, BootvineJobEnding, TransitionTime, UnitRecord, UnitStatus};
 
-pub(super) type WaitingGraph<'units, Manager> =
-    DiGraph<&'units <Manager as UnitVocabulary>::UnitName, ()>;
+pub(super) type WaitingGraph<'units, Timeline> = DiGraph<&'units UnitNameOf<Timeline>, ()>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum SiblingRank {
@@ -15,8 +14,8 @@ pub(super) enum SiblingRank {
     Waiting,
 }
 
-impl<Manager: UnitVocabulary> From<&UnitRecord<Manager>> for SiblingRank {
-    fn from(record: &UnitRecord<Manager>) -> Self {
+impl<Timeline: BootTimeline> From<&UnitRecord<Timeline>> for SiblingRank {
+    fn from(record: &UnitRecord<Timeline>) -> Self {
         match UnitStatus::from(record) {
             UnitStatus::Running { since, .. } => Self::RunningSince(since),
             UnitStatus::Finished {
@@ -32,20 +31,20 @@ impl<Manager: UnitVocabulary> From<&UnitRecord<Manager>> for SiblingRank {
     }
 }
 
-impl<Manager: UnitVocabulary> BootTracker<Manager> {
+impl<Timeline: BootTimeline> BootTracker<Timeline> {
     pub(super) fn sibling_order(
         &self,
-        left: &Manager::UnitName,
-        right: &Manager::UnitName,
+        left: &UnitNameOf<Timeline>,
+        right: &UnitNameOf<Timeline>,
     ) -> Ordering {
         SiblingRank::from(&self.units[left])
             .cmp(&SiblingRank::from(&self.units[right]))
             .then_with(|| left.cmp(right))
     }
 
-    pub(super) fn waiting_graph(&self, finished_since: Duration) -> WaitingGraph<'_, Manager> {
+    pub(super) fn waiting_graph(&self, finished_since: Duration) -> WaitingGraph<'_, Timeline> {
         let root_target = self.root.unit();
-        let mut drawn_units: Vec<&Manager::UnitName> = self
+        let mut drawn_units: Vec<&UnitNameOf<Timeline>> = self
             .units
             .iter()
             .filter(|(name, record)| match UnitStatus::from(*record) {
@@ -60,7 +59,7 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
             .map(|(name, _)| name)
             .collect();
         drawn_units.sort_by(|left, right| self.sibling_order(left, right));
-        let mut graph = WaitingGraph::<Manager>::new();
+        let mut graph = WaitingGraph::<Timeline>::new();
         let mut node_of_unit = HashMap::new();
         drawn_units.iter().for_each(|unit| {
             node_of_unit.insert(*unit, graph.add_node(*unit));

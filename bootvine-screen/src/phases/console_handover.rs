@@ -1,12 +1,15 @@
 use std::time::Duration;
 
+use bootvine_service_manager::boot_timeline::{BootTimeline, UnitNameOf};
 pub use bootvine_service_manager::console_answers::DisplayManager;
-use bootvine_service_manager::service_manager::UnitVocabulary;
 use derive_where::derive_where;
 use tracing::info;
 
 use crate::{
-    boot_model::{BootProgress, BootTracker, Phase},
+    boot_model::{
+        BootProgress, BootTracker, BootvineBootEnd, BootvineDisplayHandover, BootvineOwnPhase,
+        BootvinePhase,
+    },
     screen_components::{
         console_claim::{Foreground, OwnConsole, OwnTerminalPlacement, Refresh, TerminalSwitch},
         screen_application::{BootWatch, Command},
@@ -16,15 +19,15 @@ use crate::{
 };
 
 #[derive_where(Clone, Debug, PartialEq, Eq)]
-pub enum DisplayHandoff<Manager: UnitVocabulary> {
-    ToUnit(Manager::UnitName),
+pub enum DisplayHandoff<Timeline: BootTimeline> {
+    ToUnit(UnitNameOf<Timeline>),
     NotExpected,
 }
 
 impl WatchProgress {
-    fn follow_boot<Manager: UnitVocabulary>(
+    fn follow_boot<Timeline: BootTimeline>(
         &mut self,
-        boot: &BootTracker<Manager>,
+        boot: &BootTracker<Timeline>,
         timing: &Timing,
         now: Duration,
     ) {
@@ -50,18 +53,22 @@ impl WatchProgress {
     }
 }
 
-impl<Manager: UnitVocabulary> BootTracker<Manager> {
+impl<Timeline: BootTimeline> BootTracker<Timeline> {
     pub(crate) fn enter_console_handover(&mut self, at: Duration) {
-        if matches!(
-            self.phase,
-            Phase::StageTwoModuleLoading | Phase::StageTwoStartup
-        ) {
-            self.finish_phase(at, Phase::ConsoleHandover);
+        let phase_drawing = self.phase_drawing();
+        if matches!(self.phase, BootvinePhase::OfTimeline(_))
+            && phase_drawing.display_handover == BootvineDisplayHandover::Expected
+            && phase_drawing.boot_end == BootvineBootEnd::Possible
+        {
+            self.finish_phase(
+                at,
+                BootvinePhase::OfBootvine(BootvineOwnPhase::ConsoleHandover),
+            );
         }
     }
 }
 
-impl<Manager: UnitVocabulary> BootWatch<Manager> {
+impl<Timeline: BootTimeline> BootWatch<Timeline> {
     pub(crate) fn hand_console_over_when_reached(&mut self, now: Duration) {
         self.watch_progress.follow_boot(
             &self.boot_screen.boot_tracker,

@@ -1,6 +1,7 @@
 #![deny(unreachable_pub)]
 
 mod boot_feed;
+pub mod boot_timelines;
 mod bootvine_runs;
 mod descriptor_streams;
 mod failure_reason;

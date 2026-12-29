@@ -1,4 +1,4 @@
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::BootTimeline;
 use ratatui_core::{
     buffer::Buffer,
     layout::{
@@ -24,8 +24,8 @@ use crate::{
     screen_settings::color_scheme::FailureColors,
 };
 
-pub(crate) struct FailurePanel<'a, Manager: UnitVocabulary> {
-    pub newest_first: Vec<&'a FailedUnit<Manager>>,
+pub(crate) struct FailurePanel<'a, Timeline: BootTimeline> {
+    pub newest_first: Vec<&'a FailedUnit<Timeline>>,
     pub colors: &'a FailureColors,
     pub glyphs: &'a Glyphs,
 }
@@ -43,8 +43,8 @@ enum TellingLine<'a> {
     Unexplained,
 }
 
-struct ShownFailures<'a, Manager: UnitVocabulary> {
-    shown: Vec<&'a FailedUnit<Manager>>,
+struct ShownFailures<'a, Timeline: BootTimeline> {
+    shown: Vec<&'a FailedUnit<Timeline>>,
     hidden_failures: usize,
 }
 
@@ -64,7 +64,7 @@ fn most_severe_line(lines: &[JournalLine]) -> Option<&JournalLine> {
         .or_else(|| lines.last())
 }
 
-fn telling_line<Manager: UnitVocabulary>(failed: &FailedUnit<Manager>) -> TellingLine<'_> {
+fn telling_line<Timeline: BootTimeline>(failed: &FailedUnit<Timeline>) -> TellingLine<'_> {
     match &failed.explanation {
         FailureExplanation::Explained(FailureCause {
             reason,
@@ -89,7 +89,7 @@ fn suffix_reason<'a>(telling: &TellingLine<'a>) -> &'a str {
     }
 }
 
-impl<'a, Manager: UnitVocabulary> FailurePanel<'a, Manager> {
+impl<'a, Timeline: BootTimeline> FailurePanel<'a, Timeline> {
     pub(crate) fn height(&self) -> u16 {
         if self.newest_first.is_empty() {
             return 0;
@@ -103,7 +103,7 @@ impl<'a, Manager: UnitVocabulary> FailurePanel<'a, Manager> {
             + TEXT_ROW_HEIGHT
     }
 
-    fn failures_within(&self, area: Rect) -> ShownFailures<'a, Manager> {
+    fn failures_within(&self, area: Rect) -> ShownFailures<'a, Timeline> {
         let table_room = if self.newest_first.len() > usize::from(area.height) {
             let [table_room, _] =
                 area.layout(&Layout::vertical([Fill(1), Length(TEXT_ROW_HEIGHT)]));
@@ -111,7 +111,7 @@ impl<'a, Manager: UnitVocabulary> FailurePanel<'a, Manager> {
         } else {
             area
         };
-        let shown: Vec<&FailedUnit<Manager>> = self
+        let shown: Vec<&FailedUnit<Timeline>> = self
             .newest_first
             .iter()
             .copied()
@@ -123,7 +123,7 @@ impl<'a, Manager: UnitVocabulary> FailurePanel<'a, Manager> {
         }
     }
 
-    fn column_widths(&self, shown: &[&FailedUnit<Manager>], width: u16) -> ColumnWidths {
+    fn column_widths(&self, shown: &[&FailedUnit<Timeline>], width: u16) -> ColumnWidths {
         let widest_label = shown
             .iter()
             .map(|failed| text_width(&failed.label))
@@ -150,7 +150,7 @@ impl<'a, Manager: UnitVocabulary> FailurePanel<'a, Manager> {
         }
     }
 
-    fn table_row(&self, failed: &FailedUnit<Manager>, widths: &ColumnWidths) -> Row<'static> {
+    fn table_row(&self, failed: &FailedUnit<Timeline>, widths: &ColumnWidths) -> Row<'static> {
         let fitted = |text: &str, width: u16| fit_width(text, width, self.glyphs.ellipsis);
         let telling = telling_line(failed);
         let telling_cell = match &telling {
@@ -209,7 +209,7 @@ impl<'a, Manager: UnitVocabulary> FailurePanel<'a, Manager> {
     }
 }
 
-impl<Manager: UnitVocabulary> Widget for FailurePanel<'_, Manager> {
+impl<Timeline: BootTimeline> Widget for FailurePanel<'_, Timeline> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = rule(
             self.colors.rule,
@@ -226,7 +226,7 @@ impl<Manager: UnitVocabulary> Widget for FailurePanel<'_, Manager> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{boot_model::JobFailure, boot_test_fixtures::TestManager};
+    use crate::{boot_model::JobFailure, boot_test_fixtures::TestTimeline};
 
     fn journal_line(severity: LineSeverity, text: &str) -> JournalLine {
         JournalLine {
@@ -235,7 +235,7 @@ mod tests {
         }
     }
 
-    fn explained(label: &str, lines: Vec<JournalLine>) -> FailedUnit<TestManager> {
+    fn explained(label: &str, lines: Vec<JournalLine>) -> FailedUnit<TestTimeline> {
         FailedUnit {
             unit: format!("{label}.service"),
             label: label.to_owned(),
@@ -247,7 +247,7 @@ mod tests {
         }
     }
 
-    fn told(failed: &FailedUnit<TestManager>) -> &str {
+    fn told(failed: &FailedUnit<TestTimeline>) -> &str {
         match telling_line(failed) {
             TellingLine::Journal { line, .. } => &line.text,
             TellingLine::UnreadableJournal { .. } => UNREADABLE_JOURNAL,

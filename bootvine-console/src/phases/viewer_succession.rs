@@ -12,6 +12,7 @@ use crossterm::{
     terminal::{Clear, ClearType},
 };
 use rustix::fs::OFlags;
+use serde::{Serialize, de::DeserializeOwned};
 use tracing::{info, warn};
 
 use crate::console_session::{
@@ -24,8 +25,8 @@ use crate::console_session::{
 const EARLIER_TERMINAL_RECORD: &str = "/run/bootvine/earlier-terminal";
 const FINISHED_PHASES_RECORD: &str = "/run/bootvine/finished-phases.toml";
 
-pub(crate) fn record_finished_phases(
-    finished_phases: &[FinishedPhase],
+pub(crate) fn record_finished_phases<Phase: Clone + Serialize>(
+    finished_phases: &[FinishedPhase<Phase>],
 ) -> Result<(), ConsoleSessionError> {
     let carried = CarriedPhases {
         finished_phases: finished_phases.to_vec(),
@@ -34,10 +35,13 @@ pub(crate) fn record_finished_phases(
     Ok(())
 }
 
-pub(crate) fn recorded_finished_phases() -> Result<CarriedPhases, ConsoleSessionError> {
+pub(crate) fn recorded_finished_phases<Phase: DeserializeOwned>()
+-> Result<CarriedPhases<Phase>, ConsoleSessionError> {
     let recorded = match fs::read_to_string(FINISHED_PHASES_RECORD) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            return Ok(CarriedPhases::default());
+            return Ok(CarriedPhases {
+                finished_phases: Vec::new(),
+            });
         }
         read => read?,
     };

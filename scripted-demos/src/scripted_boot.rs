@@ -18,7 +18,7 @@ use bootvine_console::{
 };
 use bootvine_screen::{
     boot_model::{
-        self, JournalExcerpt, JournalLine, LineSeverity, Phase, Scope, TimeLimit, TransitionTime,
+        self, JournalExcerpt, JournalLine, LineSeverity, Scope, TimeLimit, TransitionTime,
         UnitDescription, UnitStateReport, UnitTimeouts,
         boot_origin::{BootOrigin, BootedGeneration, GenerationVariant, SystemName},
     },
@@ -40,17 +40,18 @@ use bootvine_service_manager::{
     console_session_error::ConsoleSessionError, unit_facts::BootvineJobDirection,
 };
 use bootvine_systemd::{
-    FailureReason, MainStatus, ServiceFailure, ServiceResult, SystemdLink,
+    FailureReason, MainStatus, ServiceFailure, ServiceResult,
+    boot_timelines::{NixosPhase, NixosStages},
     systemd_terms::{
         ActiveState, Activity, BootChange, BootvineUnitKey, JobResult, JobType, ManagerInstance,
-        UnitFacts, UserId,
+        SystemdMilestone, UnitFacts, UserId,
     },
 };
 
-type BootTracker = boot_model::BootTracker<SystemdLink>;
-type BootScreen = boot_screen::BootScreen<SystemdLink>;
-type BootWatch = screen_application::BootWatch<SystemdLink>;
-type Message = screen_application::Message<SystemdLink>;
+type BootTracker = boot_model::BootTracker<NixosStages>;
+type BootScreen = boot_screen::BootScreen<NixosStages>;
+type BootWatch = screen_application::BootWatch<NixosStages>;
+type Message = screen_application::Message<NixosStages>;
 use futures::{StreamExt, stream};
 use ratatui::DefaultTerminal;
 use tokio::{runtime::Builder, time::interval};
@@ -193,7 +194,7 @@ pub const fn unlocking(
 }
 
 pub struct Scenario {
-    pub phase: Phase,
+    pub phase: NixosPhase,
     pub steps: &'static [Step],
     pub after_switch_root: &'static [Step],
     pub describe: fn(&str) -> Option<&'static str>,
@@ -567,14 +568,20 @@ impl DemoBoot {
                     return Vec::new();
                 }
                 self.root_switch = RootSwitchPause::SwitchingSince(now);
-                vec![BootChange::SwitchRoot { at: now }]
+                vec![BootChange::ReachMilestone {
+                    milestone: SystemdMilestone::SwitchRootStarted,
+                    at: now,
+                }]
             }
             RootSwitchPause::SwitchingSince(since) if now >= since + ROOT_SWITCH_PAUSE => {
                 self.root_switch = RootSwitchPause::InOneRoot;
                 self.script = Script::begin(mem::take(&mut self.next_stage));
-                once(BootChange::ManagerConnected { at: now })
-                    .chain(self.script.opening_changes(self.describe, now))
-                    .collect()
+                once(BootChange::ReachMilestone {
+                    milestone: SystemdMilestone::ManagerConnected,
+                    at: now,
+                })
+                .chain(self.script.opening_changes(self.describe, now))
+                .collect()
             }
             RootSwitchPause::SwitchingSince(_) => Vec::new(),
         }
@@ -643,7 +650,7 @@ fn perform_demo_command(
     boot: &RefCell<DemoBoot>,
     epoch: Duration,
     command: Command,
-) -> Performed<SystemdLink, Ready<Result<Vec<Message>, ConsoleSessionError>>> {
+) -> Performed<NixosStages, Ready<Result<Vec<Message>, ConsoleSessionError>>> {
     Performed::Now(match command {
         Command::SendAnswer { file, answer } => {
             boot.borrow_mut()
@@ -805,7 +812,7 @@ mod tests {
     #[test]
     fn the_shutdown_demo_nests_user_units_under_their_user_manager() {
         let script = Script::begin(shutdown::SCENARIO.steps);
-        let mut tracker = BootTracker::new(Phase::SystemShutdown);
+        let mut tracker = BootTracker::new(NixosPhase::SystemShutdown);
         tracker.apply(script.opening_changes(shutdown::SCENARIO.describe, Duration::ZERO));
         let forest = tracker.waiting_forest(Duration::ZERO);
         let user_manager = node_labelled(&forest, "user@1000")

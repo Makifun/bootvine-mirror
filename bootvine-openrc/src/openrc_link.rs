@@ -7,7 +7,7 @@ use std::{
 use bootvine_screen::{
     boot_model::{
         BootProgress, BootvineJobDirection, BootvineJobEnding, BootvineUnitDrawing,
-        BootvineUnitProgress, ConsolePrompt, Phase, RunRequest, Scope,
+        BootvineUnitProgress, ConsolePrompt, RunRequest, Scope,
     },
     phases::console_handover::DisplayManager,
 };
@@ -21,6 +21,7 @@ use crate::{
     boot_feed::boot_change_stream,
     openrc_error::OpenrcError,
     openrc_install::{self, OpenrcHealthFinding, OpenrcInstallError},
+    openrc_runlevels::OpenrcStage,
     openrc_terms::{BootChange, OpenrcUnit, RootRequest},
     openrc_vocabulary::{BOOT_RUNLEVELS, PROMPTING_SERVICES},
     phases::{
@@ -74,6 +75,10 @@ impl UnitVocabulary for OpenrcLink {
 
     type FailureReason = Infallible;
 
+    type ManagerStage = OpenrcStage;
+
+    type Milestone = Infallible;
+
     const SHUTDOWN_SUCCESSOR: &'static str = SHUTDOWN_SUCCESSOR;
 
     fn handoff_unit() -> OpenrcUnit {
@@ -104,11 +109,11 @@ impl UnitVocabulary for OpenrcLink {
 impl BootFeed for OpenrcLink {
     type ManagerError = OpenrcError;
 
-    fn starting_phase(&self, scope: Scope, request: RunRequest) -> Phase {
+    fn manager_stage(&self, scope: Scope, request: RunRequest) -> OpenrcStage {
         match (request, scope) {
-            (RunRequest::Shutdown, _) => Phase::SystemShutdown,
-            (RunRequest::Boot, Scope::User) => Phase::UserSessionStartup,
-            (RunRequest::Boot, Scope::System) => Phase::StageTwoStartup,
+            (RunRequest::Shutdown, _) => OpenrcStage::Shutdown,
+            (RunRequest::Boot, Scope::User) => OpenrcStage::UserServices,
+            (RunRequest::Boot, Scope::System) => OpenrcStage::Boot,
         }
     }
 
@@ -122,11 +127,11 @@ impl BootFeed for OpenrcLink {
 
     fn boot_changes(
         &self,
-        phase: Phase,
+        stage: OpenrcStage,
         _scope: Scope,
         _root: RootRequest,
     ) -> impl Stream<Item = Result<Vec<BootChange>, OpenrcError>> + use<> {
-        boot_change_stream(self.paths.clone(), phase)
+        boot_change_stream(self.paths.clone(), stage)
     }
 }
 

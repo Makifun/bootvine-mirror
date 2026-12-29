@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::BootTimeline;
 use derive_where::derive_where;
 
 use crate::{
-    boot_model::{BootChange, BootTracker, Phase},
+    boot_model::{BootChange, BootTracker},
     boot_view::{BootProjection, project_boot},
     screen_components::component::Component,
     screen_settings::config_file::Timing,
@@ -13,27 +13,27 @@ use crate::{
 const PROJECTION_REFRESH: Duration = Duration::from_millis(100);
 
 #[derive_where(Debug)]
-pub enum BootScreenMessage<Manager: UnitVocabulary> {
-    Changed(Vec<BootChange<Manager>>),
+pub enum BootScreenMessage<Timeline: BootTimeline> {
+    Changed(Vec<BootChange<Timeline::Manager>>),
     Tick,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PhaseChange {
-    Entered(Phase),
+    Entered,
     Unchanged,
 }
 
-pub struct BootScreen<Manager: UnitVocabulary> {
-    pub boot_tracker: BootTracker<Manager>,
+pub struct BootScreen<Timeline: BootTimeline> {
+    pub boot_tracker: BootTracker<Timeline>,
     pub screen_timing: Timing,
     boot_projection: BootProjection,
     projected_at: Duration,
 }
 
-impl<Manager: UnitVocabulary> BootScreen<Manager> {
+impl<Timeline: BootTimeline> BootScreen<Timeline> {
     #[must_use]
-    pub fn new(tracked: BootTracker<Manager>, timing: Timing, now: Duration) -> Self {
+    pub fn new(tracked: BootTracker<Timeline>, timing: Timing, now: Duration) -> Self {
         let now = tracked.screen_clock(now);
         let projection = project_boot(&tracked, &timing, now);
         Self {
@@ -56,11 +56,11 @@ impl<Manager: UnitVocabulary> BootScreen<Manager> {
     }
 }
 
-impl<Manager: UnitVocabulary> Component for BootScreen<Manager> {
-    type Message = BootScreenMessage<Manager>;
+impl<Timeline: BootTimeline> Component for BootScreen<Timeline> {
+    type Message = BootScreenMessage<Timeline>;
     type Action = PhaseChange;
 
-    fn update(&mut self, message: BootScreenMessage<Manager>, now: Duration) -> PhaseChange {
+    fn update(&mut self, message: BootScreenMessage<Timeline>, now: Duration) -> PhaseChange {
         match message {
             BootScreenMessage::Changed(changes) => {
                 let phase_before = self.boot_tracker.phase;
@@ -69,7 +69,7 @@ impl<Manager: UnitVocabulary> Component for BootScreen<Manager> {
                 if self.boot_tracker.phase == phase_before {
                     PhaseChange::Unchanged
                 } else {
-                    PhaseChange::Entered(self.boot_tracker.phase)
+                    PhaseChange::Entered
                 }
             }
             BootScreenMessage::Tick => {

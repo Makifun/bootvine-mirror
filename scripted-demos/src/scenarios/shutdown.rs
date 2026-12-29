@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bootvine_screen::boot_model::Phase;
+use bootvine_systemd::boot_timelines::NixosPhase;
 
 use crate::scripted_boot::{Scenario, Step, step, stopping};
 
@@ -102,7 +102,7 @@ fn description(unit: &str) -> Option<&'static str> {
 }
 
 pub const SCENARIO: Scenario = Scenario {
-    phase: Phase::SystemShutdown,
+    phase: NixosPhase::SystemShutdown,
     steps: SHUTDOWN,
     after_switch_root: &[],
     describe: description,

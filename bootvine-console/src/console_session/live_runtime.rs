@@ -1,7 +1,7 @@
 use std::{future::Future, path::PathBuf, rc::Rc};
 
 use bootvine_screen::{
-    boot_model::{BootTracker, ConsolePrompt, Phase, RootRequest, Scope},
+    boot_model::{BootTracker, ConsolePrompt, RootRequest, Scope},
     boot_view::console_palette::{ConsoleLook, ConsolePalette},
     screen_components::{
         boot_screen::BootScreen,
@@ -14,8 +14,9 @@ use bootvine_screen::{
     screen_settings::{color_scheme::Colors, config_file::Timing},
 };
 use bootvine_service_manager::{
+    boot_timeline::{BootTimeline, ManagerOf, ManagerStageOf},
     console_session_error::ConsoleSessionError,
-    service_manager::{BootFeed, ServiceManager},
+    service_manager::{BootFeed, ConsoleInteraction, ServiceManager},
 };
 use futures::{
     Stream, StreamExt,
@@ -63,12 +64,13 @@ impl ConsoleContents {
     }
 }
 
-pub struct StartedScreen<Manager: ServiceManager> {
-    pub runtime: LiveRuntime<Manager>,
-    pub model: BootWatch<Manager>,
+pub struct StartedScreen<Timeline: BootTimeline<Manager: ServiceManager>> {
+    pub runtime: LiveRuntime<Timeline>,
+    pub model: BootWatch<Timeline>,
 }
 
-type ManagerMessages<Manager> = Result<Vec<Message<Manager>>, <Manager as BootFeed>::ManagerError>;
+type ManagerMessages<Timeline> =
+    Result<Vec<Message<Timeline>>, <ManagerOf<Timeline> as BootFeed>::ManagerError>;
 
 #[cfg_attr(not(feature = "fontconfig"), must_use)]
 pub fn hosted_console_look() -> Result<ConsoleLook, TerminalFontError> {
@@ -89,20 +91,20 @@ pub fn hosted_console_look() -> Result<ConsoleLook, TerminalFontError> {
     })
 }
 
-pub struct LiveSettings<Manager: ServiceManager> {
+pub struct LiveSettings<Timeline: BootTimeline<Manager: ServiceManager>> {
     pub scope: Scope,
-    pub phase: Phase,
-    pub target: RootRequest<Manager>,
+    pub stage: ManagerStageOf<Timeline>,
+    pub target: RootRequest<Timeline::Manager>,
     pub colors: Colors,
     pub timing: Timing,
     pub hosted_look: ConsoleLook,
 }
 
-pub struct LiveRuntime<Manager: ServiceManager> {
-    service_manager: Manager,
+pub struct LiveRuntime<Timeline: BootTimeline<Manager: ServiceManager>> {
+    service_manager: Timeline::Manager,
     scope: Scope,
-    phase: Phase,
-    target: RootRequest<Manager>,
+    stage: ManagerStageOf<Timeline>,
+    target: RootRequest<Timeline::Manager>,
     stdin_terminal: StdinTerminal,
     held_terminal: HeldTerminal,
     kernel: KernelConsole,
@@ -129,10 +131,10 @@ enum ManagerRequest {
     DisplayManager,
 }
 
-async fn ask_manager<Manager: ServiceManager>(
-    service_manager: Manager,
+async fn ask_manager<Timeline: BootTimeline<Manager: ServiceManager>>(
+    service_manager: Timeline::Manager,
     request: ManagerRequest,
-) -> ManagerMessages<Manager> {
+) -> ManagerMessages<Timeline> {
     Ok(vec![match request {
         ManagerRequest::AnswerPassword { file, answer } => {
             match service_manager.answer_password(answer).await {
@@ -155,11 +157,11 @@ async fn ask_manager<Manager: ServiceManager>(
     }])
 }
 
-impl<Manager: ServiceManager> LiveRuntime<Manager> {
+impl<Timeline: BootTimeline<Manager: ServiceManager>> LiveRuntime<Timeline> {
     pub fn start(
-        service_manager: Manager,
-        settings: LiveSettings<Manager>,
-    ) -> Result<StartedScreen<Manager>, Manager::ManagerError> {
+        service_manager: Timeline::Manager,
+        settings: LiveSettings<Timeline>,
+    ) -> Result<StartedScreen<Timeline>, <Timeline::Manager as BootFeed>::ManagerError> {
         let stdin_terminal = StdinTerminal::try_from(stdin())
             .expect("naming the terminal on stdin fails only when there is none");
         let (kernel, held_terminal) = match settings.scope {
@@ -183,7 +185,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
                 OwnConsole::Elsewhere
             }
         };
-        let mut boot_tracker = BootTracker::new(settings.phase);
+        let mut boot_tracker = BootTracker::new(Timeline::starting_phase(settings.stage));
         boot_tracker.carry_phases(recorded_finished_phases()?);
         let model = BootWatch {
             boot_screen: BootScreen::new(boot_tracker, settings.timing, monotonic_now()),
@@ -202,7 +204,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
         let runtime = Self {
             service_manager,
             scope: settings.scope,
-            phase: settings.phase,
+            stage: settings.stage,
             target: settings.target,
             stdin_terminal,
             held_terminal,
@@ -214,7 +216,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
     }
 }
 
-impl<Manager: ServiceManager> Drop for LiveRuntime<Manager> {
+impl<Timeline: BootTimeline<Manager: ServiceManager>> Drop for LiveRuntime<Timeline> {
     fn drop(&mut self) {
         let console_prompt = self
             .service_manager
@@ -230,11 +232,11 @@ impl<Manager: ServiceManager> Drop for LiveRuntime<Manager> {
     }
 }
 
-impl<Manager: ServiceManager> LiveRuntime<Manager> {
+impl<Timeline: BootTimeline<Manager: ServiceManager>> LiveRuntime<Timeline> {
     pub fn perform(
         &mut self,
         command: Command,
-    ) -> Performed<Manager, impl Future<Output = ManagerMessages<Manager>> + use<Manager>> {
+    ) -> Performed<Timeline, impl Future<Output = ManagerMessages<Timeline>> + use<Timeline>> {
         let ask = |request| ask_manager(self.service_manager.clone(), request);
         match command {
             Command::TakeForeground => {
@@ -297,14 +299,14 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
         &self,
     ) -> Result<
         ScreenInputs<
-            impl Stream<Item = ManagerMessages<Manager>> + use<Manager>,
-            impl Stream<Item = Message<Manager>> + use<Manager>,
+            impl Stream<Item = ManagerMessages<Timeline>> + use<Timeline>,
+            impl Stream<Item = Message<Timeline>> + use<Timeline>,
         >,
         ConsoleSessionError,
     > {
         let boot_batches = self
             .service_manager
-            .boot_changes(self.phase, self.scope, self.target.clone())
+            .boot_changes(self.stage, self.scope, self.target.clone())
             .map(|batch| batch.map(|changes| vec![Message::Boot(changes)]));
         let key_batches = key_inputs()?
             .map(|batch| batch.map_err(|error| ConsoleSessionError::from(error).into()));
@@ -350,7 +352,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
         })
     }
 
-    pub fn own_writes_forgetter(&self) -> impl FnMut() + use<Manager> {
+    pub fn own_writes_forgetter(&self) -> impl FnMut() + use<Timeline> {
         let watched_contents = match &self.console_contents {
             ConsoleContents::Watched(watch) => ConsoleContents::Watched(Rc::clone(watch)),
             ConsoleContents::Unwatched => ConsoleContents::Unwatched,

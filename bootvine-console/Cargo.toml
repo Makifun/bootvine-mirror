@@ -45,6 +45,7 @@ rustix = { version = "1.1.5", features = [
   "termios",
   "time",
 ] }
+serde = "1.0.230"
 thiserror = "2.0.12"
 tokio = { version = "1.54.0", default-features = false, features = [
   "rt",

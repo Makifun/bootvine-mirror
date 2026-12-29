@@ -1,12 +1,15 @@
 use std::str::{self, Utf8Error};
 
-use bootvine_screen::boot_model::{Phase, UnknownPhaseLabel};
 use bootvine_service_manager::STARTING_MESSAGE;
 use sdjournal::{EntryRef, Journal};
 
-use crate::journal_tail::{JournalReadError, current_boot_id};
+use crate::{
+    journal_tail::{JournalReadError, current_boot_id},
+    systemd_terms::{SystemdManagerStage, UnrecognisedManagerStage},
+};
 
 pub(crate) const WATCHING_MESSAGE: &str = "watching the boot";
+const EARLIER_INITRD_PHASE_PREFIX: &str = "Initrd";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LoggedVersion {
@@ -16,13 +19,19 @@ pub enum LoggedVersion {
 
 #[derive(Clone, Debug)]
 pub struct BootvineRun {
-    pub phase: Phase,
+    pub stage: SystemdManagerStage,
     pub version: LoggedVersion,
 }
 
 enum RunRecord {
-    Started { process_id: String, version: String },
-    Watching { process_id: String, phase: Phase },
+    Started {
+        process_id: String,
+        version: String,
+    },
+    Watching {
+        process_id: String,
+        stage: SystemdManagerStage,
+    },
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -34,8 +43,8 @@ pub enum RunRecordError {
         field: &'static str,
         source: Utf8Error,
     },
-    #[error("the phase of a run record: {0}")]
-    Phase(#[from] UnknownPhaseLabel),
+    #[error("the stage of a run record: {0}")]
+    Stage(#[from] UnrecognisedManagerStage),
 }
 
 fn field_text<'entry>(
@@ -59,11 +68,20 @@ impl TryFrom<&EntryRef> for RunRecord {
                 version: field_text(entry, "VERSION")?.to_owned(),
             })
         } else {
-            Ok(Self::Watching {
-                process_id,
-                phase: field_text(entry, "PHASE")?.parse()?,
-            })
+            let stage = match entry.get("STAGE") {
+                Some(_) => field_text(entry, "STAGE")?.parse()?,
+                None => earlier_release_stage(field_text(entry, "PHASE")?),
+            };
+            Ok(Self::Watching { process_id, stage })
         }
+    }
+}
+
+fn earlier_release_stage(phase_label: &str) -> SystemdManagerStage {
+    if phase_label.starts_with(EARLIER_INITRD_PHASE_PREFIX) {
+        SystemdManagerStage::Initrd
+    } else {
+        SystemdManagerStage::Userspace
     }
 }
 
@@ -84,8 +102,8 @@ fn watching_runs(run_records: &[RunRecord]) -> Vec<BootvineRun> {
     run_records
         .iter()
         .filter_map(|run_record| match run_record {
-            RunRecord::Watching { process_id, phase } => Some(BootvineRun {
-                phase: *phase,
+            RunRecord::Watching { process_id, stage } => Some(BootvineRun {
+                stage: *stage,
                 version: version_started_by(run_records, process_id),
             }),
             RunRecord::Started { .. } => None,

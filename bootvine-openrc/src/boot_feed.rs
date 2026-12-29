@@ -5,15 +5,14 @@ use std::{
     time::Duration,
 };
 
-use bootvine_screen::boot_model::{
-    Phase, TransitionTime, UnitDescription, UnitStateReport, UnitTimeouts,
-};
+use bootvine_screen::boot_model::{TransitionTime, UnitDescription, UnitStateReport, UnitTimeouts};
 use futures::{Stream, StreamExt, TryStreamExt, stream};
 
 use crate::{
     dependency_tree::{DependencyTree, ServiceOrdering},
     monotonic_clock::monotonic_now,
     openrc_error::OpenrcError,
+    openrc_runlevels::OpenrcStage,
     openrc_terms::{Activity, BootChange, OpenrcUnit, UnitFacts},
     openrc_vocabulary::milestone_runlevels,
     state_directory::{
@@ -131,10 +130,10 @@ fn root_progress(milestone_runlevels: &[&str], snapshot: &StateSnapshot) -> Root
 }
 
 impl BootFeed {
-    pub(crate) fn new(dependency_tree: DependencyTree, phase: Phase) -> Self {
+    pub(crate) fn new(dependency_tree: DependencyTree, stage: OpenrcStage) -> Self {
         Self {
             dependency_tree,
-            milestone_runlevels: milestone_runlevels(phase),
+            milestone_runlevels: milestone_runlevels(stage),
             tracked_services: HashSet::new(),
             queued_units: HashSet::new(),
             previous_snapshot: StateSnapshot::default(),
@@ -347,9 +346,9 @@ struct OpenedFeed {
     opening_changes: Vec<BootChange>,
 }
 
-fn open_feed(paths: &OpenrcPaths, phase: Phase) -> io::Result<OpenedFeed> {
+fn open_feed(paths: &OpenrcPaths, stage: OpenrcStage) -> io::Result<OpenedFeed> {
     let dependency_tree = DependencyTree::from(read_dependency_cache(paths)?.as_str());
-    let mut openrc_feed = BootFeed::new(dependency_tree, phase);
+    let mut openrc_feed = BootFeed::new(dependency_tree, stage);
     let runlevel_members = openrc_feed
         .milestone_runlevels
         .iter()
@@ -383,12 +382,12 @@ fn open_feed(paths: &OpenrcPaths, phase: Phase) -> io::Result<OpenedFeed> {
 
 fn followed_feed(
     paths: OpenrcPaths,
-    phase: Phase,
+    stage: OpenrcStage,
 ) -> Result<impl Stream<Item = FeedBatch>, OpenrcError> {
     let OpenedFeed {
         mut openrc_feed,
         opening_changes,
-    } = open_feed(&paths, phase).map_err(OpenrcError::StateDirectory)?;
+    } = open_feed(&paths, stage).map_err(OpenrcError::StateDirectory)?;
     let state_change_events = state_changes(&paths)?;
     Ok(
         stream::iter([Ok(opening_changes)]).chain(state_change_events.map(
@@ -403,9 +402,9 @@ fn followed_feed(
 
 pub(crate) fn boot_change_stream(
     paths: OpenrcPaths,
-    phase: Phase,
+    stage: OpenrcStage,
 ) -> impl Stream<Item = FeedBatch> + 'static {
-    stream::once(ready(followed_feed(paths, phase)))
+    stream::once(ready(followed_feed(paths, stage)))
         .try_flatten()
         .filter(|batch| ready(!matches!(batch, Ok(changes) if changes.is_empty())))
 }
@@ -422,12 +421,12 @@ mod tests {
 
     use bootvine_screen::boot_model::{self, BootProgress};
 
-    type BootTracker = boot_model::BootTracker<OpenrcLink>;
+    type BootTracker = boot_model::BootTracker<OpenrcRunlevels>;
     use tokio::{runtime::Builder, time::timeout};
 
     use super::*;
     use crate::{
-        openrc_link::OpenrcLink,
+        openrc_runlevels::{OpenrcPhase, OpenrcRunlevels},
         state_directory::{ListedService, services_by_name},
     };
 
@@ -453,7 +452,7 @@ mod tests {
     }
 
     fn opened_feed(state: &mut BootTracker) -> BootFeed {
-        let mut feed = BootFeed::new(DependencyTree::default(), Phase::StageTwoStartup);
+        let mut feed = BootFeed::new(DependencyTree::default(), OpenrcStage::Boot);
         feed.opening_changes(|_| Vec::new(), Duration::from_millis(1))
             .into_iter()
             .for_each(|change| state.update(change));
@@ -489,7 +488,7 @@ mod tests {
 
     #[test]
     fn opening_queues_every_runlevel_and_roots_the_tree_at_default() {
-        let mut feed = BootFeed::new(DependencyTree::default(), Phase::StageTwoStartup);
+        let mut feed = BootFeed::new(DependencyTree::default(), OpenrcStage::Boot);
         let changes = feed.opening_changes(|_| Vec::new(), Duration::from_millis(1));
         assert_eq!(queued_units(&changes), BOOT_RUNLEVEL_NAMES);
         assert!(changes.contains(&BootChange::SetRoot(OpenrcUnit::Runlevel(
@@ -501,7 +500,7 @@ mod tests {
 
     #[test]
     fn a_failed_service_is_recorded_as_a_failure() {
-        let mut state = BootTracker::new(Phase::StageTwoStartup);
+        let mut state = BootTracker::new(OpenrcPhase::Runlevels);
         let mut feed = opened_feed(&mut state);
         advance(
             &mut feed,
@@ -533,7 +532,7 @@ mod tests {
 
     #[test]
     fn the_boot_finishes_once_default_settles_and_reports_it_once() {
-        let mut state = BootTracker::new(Phase::StageTwoStartup);
+        let mut state = BootTracker::new(OpenrcPhase::Runlevels);
         let mut feed = opened_feed(&mut state);
         let settled = snapshot(
             "default",
@@ -553,7 +552,7 @@ mod tests {
 
     #[test]
     fn a_service_still_starting_holds_the_boot_open() {
-        let mut state = BootTracker::new(Phase::StageTwoStartup);
+        let mut state = BootTracker::new(OpenrcPhase::Runlevels);
         let mut feed = opened_feed(&mut state);
         let changes = advance(
             &mut feed,
@@ -636,7 +635,7 @@ mod tests {
             .build()
             .expect("a test runtime starts");
         runtime.block_on(async {
-            let mut batches = pin!(boot_change_stream(scratch.paths(), Phase::StageTwoStartup));
+            let mut batches = pin!(boot_change_stream(scratch.paths(), OpenrcStage::Boot));
             let opening = next_batch(&mut batches).await;
             assert_eq!(queued_units(&opening), BOOT_RUNLEVEL_NAMES);
             scratch.mark("starting", "sshd");

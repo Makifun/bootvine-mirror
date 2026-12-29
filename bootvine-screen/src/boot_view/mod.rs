@@ -1,4 +1,4 @@
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::BootTimeline;
 pub mod console_palette;
 mod failure_panel;
 pub(crate) mod phase_summary;
@@ -30,7 +30,7 @@ pub use self::screen_chrome::{PasswordPrompt, ShownPrompt};
 use self::{
     failure_panel::FailurePanel,
     phase_summary::PhaseSummary,
-    run_timeline::{RunningRun, Timeline, TimelineRoom, timeline_room},
+    run_timeline::{RunTimeline, RunningRun, TimelineRoom, timeline_room},
     screen_chrome::{Footer, Header, PasswordPopup, TotalTime},
     screen_spacing::{
         COLUMN_GAP_WIDTH, PANEL_MINIMUM_HEIGHT, RULED_ROW_HEIGHT, TEXT_ROW_HEIGHT, text_width,
@@ -40,8 +40,8 @@ use self::{
 };
 use crate::{
     boot_model::{
-        BootTracker, BootTreeNode, BootvineUnitRole, JobFailure, Phase, UnitStatus,
-        boot_origin::BootOrigin,
+        BootTracker, BootTreeNode, BootvineRootSwitchMark, BootvineUnitRole, JobFailure,
+        UnitStatus, boot_origin::BootOrigin,
     },
     screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
@@ -62,8 +62,8 @@ const WHOLE_UNITS: SpanPrinter = SpanPrinter::new()
     .designator(Designator::Compact)
     .spacing(Spacing::None);
 
-pub struct BootView<'a, Manager: UnitVocabulary> {
-    pub boot_tracker: &'a BootTracker<Manager>,
+pub struct BootView<'a, Timeline: BootTimeline> {
+    pub boot_tracker: &'a BootTracker<Timeline>,
     pub boot_projection: &'a BootProjection,
     pub screen_timing: &'a Timing,
     pub screen_look: ScreenLook,
@@ -77,10 +77,10 @@ pub struct ScreenLook {
     pub glyph_table: Rc<Glyphs>,
 }
 
-pub(crate) fn failures_with_own_cause<'a, Manager: UnitVocabulary>(
-    state: &'a BootTracker<Manager>,
+pub(crate) fn failures_with_own_cause<'a, Timeline: BootTimeline>(
+    state: &'a BootTracker<Timeline>,
     look: &'a ScreenLook,
-) -> FailurePanel<'a, Manager> {
+) -> FailurePanel<'a, Timeline> {
     FailurePanel {
         newest_first: state
             .failed
@@ -93,14 +93,14 @@ pub(crate) fn failures_with_own_cause<'a, Manager: UnitVocabulary>(
     }
 }
 
-impl<Manager: UnitVocabulary> BootView<'_, Manager> {
+impl<Timeline: BootTimeline> BootView<'_, Timeline> {
     pub fn paint(self, palette: console_palette::ConsolePalette, buffer: &mut Buffer) {
         let area = buffer.area;
         self.render(area, buffer);
         palette.fit_frame(buffer);
     }
 
-    fn timeline(&self) -> Timeline<'_> {
+    fn timeline(&self) -> RunTimeline<'_, Timeline::Phase> {
         let mut running: Vec<RunningRun> = BootTreeNode::depth_first(&self.boot_projection.forest)
             .filter_map(|node| match node {
                 BootTreeNode::Unit {
@@ -119,14 +119,17 @@ impl<Manager: UnitVocabulary> BootView<'_, Manager> {
             })
             .collect();
         running.sort_by_key(|run| run.since);
-        Timeline {
+        RunTimeline {
             origin: self.boot_tracker.origin,
             now: self.drawn_at,
             root_switches: self
                 .boot_tracker
                 .finished_phases
                 .iter()
-                .filter(|finished_phase| finished_phase.phase == Phase::RealRootSwitch)
+                .filter(|finished_phase| {
+                    self.boot_tracker.root_switch_mark(finished_phase.phase)
+                        == BootvineRootSwitchMark::Marked
+                })
                 .map(|root_switch| root_switch.started_at)
                 .collect(),
             finished_phases: &self.boot_tracker.finished_phases,
@@ -148,7 +151,7 @@ impl<Manager: UnitVocabulary> BootView<'_, Manager> {
     }
 }
 
-impl<Manager: UnitVocabulary> Widget for BootView<'_, Manager> {
+impl<Timeline: BootTimeline> Widget for BootView<'_, Timeline> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let forest = &self.boot_projection.forest;
         let pending_count = BootTreeNode::depth_first(forest).count();
@@ -158,8 +161,10 @@ impl<Manager: UnitVocabulary> Widget for BootView<'_, Manager> {
                 .boot_tracker
                 .finished_phases
                 .iter()
-                .all(|finished_phase| finished_phase.phase != Phase::RealRootSwitch)
-            {
+                .all(|finished_phase| {
+                    self.boot_tracker.root_switch_mark(finished_phase.phase)
+                        == BootvineRootSwitchMark::Unmarked
+                }) {
                 TotalTime::Hidden
             } else {
                 TotalTime::Shown(
@@ -292,8 +297,8 @@ pub struct BootProjection {
 }
 
 #[must_use]
-pub fn project_boot<Manager: UnitVocabulary>(
-    state: &BootTracker<Manager>,
+pub fn project_boot<Timeline: BootTimeline>(
+    state: &BootTracker<Timeline>,
     timing: &Timing,
     now: Duration,
 ) -> BootProjection {

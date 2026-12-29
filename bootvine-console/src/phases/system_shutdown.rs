@@ -74,9 +74,9 @@ pub fn take_shutdown_console<Manager: ServiceManager>(
         else {
             return Ok(());
         };
-        let phase = service_manager.starting_phase(Scope::System, RunRequest::Shutdown);
+        let stage = service_manager.manager_stage(Scope::System, RunRequest::Shutdown);
         let job_changes = service_manager
-            .boot_changes(phase, Scope::System, RootRequest::ManagerDefault)
+            .boot_changes(stage, Scope::System, RootRequest::ManagerDefault)
             .map(|changed| changed.map(|_| ForegroundEvent::JobsChanged));
         let activations = terminal_switches.map(|switched| {
             switched

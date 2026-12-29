@@ -1,6 +1,5 @@
 use std::os::fd::OwnedFd;
 
-use bootvine_screen::boot_model::Phase;
 use rustix::{
     fs::{Mode, OFlags, open},
     io::Errno,
@@ -11,7 +10,7 @@ use tracing::warn;
 use crate::{
     boot_feed::BootTracker,
     link_error::LinkFailure,
-    systemd_terms::{BootvineUnitKey, UnitName},
+    systemd_terms::{BootvineUnitKey, SystemdManagerStage, UnitName},
 };
 
 const SYSROOT: &str = "/sysroot";
@@ -54,10 +53,8 @@ impl BootTracker {
         &mut self,
         mut queued_units: impl Iterator<Item = &'unit BootvineUnitKey>,
     ) -> Result<(), LinkFailure> {
-        if matches!(
-            self.phase,
-            Phase::InitrdModuleLoading | Phase::InitrdStartup
-        ) && matches!(self.root_switch, RootSwitch::NotQueued)
+        if self.stage == SystemdManagerStage::Initrd
+            && matches!(self.root_switch, RootSwitch::NotQueued)
             && queued_units.any(|unit| unit.name == UnitName::from(SWITCH_ROOT_UNIT))
         {
             match Sysroot::hold() {
@@ -77,7 +74,7 @@ impl BootTracker {
         self.unit_paths.clear();
         self.explained_failures.clear();
         self.units_in_failed_state.clear();
-        self.phase = Phase::StageTwoModuleLoading;
+        self.stage = SystemdManagerStage::Userspace;
         Ok(RootSwitchOutcome::EnteredNewRoot)
     }
 }

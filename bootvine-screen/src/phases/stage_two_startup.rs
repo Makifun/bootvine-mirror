@@ -1,22 +1,19 @@
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::{BootTimeline, UnitNameOf};
 
 use crate::{
     boot_model::{
-        BootProgress, BootTracker, BootvineUnitProgress, JobProgress, Phase, Root, RunEnding,
+        BootProgress, BootTracker, BootvineBootEnd, BootvineUnitProgress, JobProgress, Root,
+        RunEnding,
     },
     phases::console_handover::DisplayHandoff,
 };
 
-impl<Manager: UnitVocabulary> BootTracker<Manager> {
+impl<Timeline: BootTimeline> BootTracker<Timeline> {
     #[must_use]
     pub fn progress(&self) -> BootProgress {
-        let (Phase::StageTwoModuleLoading
-        | Phase::StageTwoStartup
-        | Phase::ConsoleHandover
-        | Phase::UserSessionStartup) = self.phase
-        else {
+        if self.phase_drawing().boot_end == BootvineBootEnd::NotYet {
             return BootProgress::InProgress;
-        };
+        }
         let root_finished = matches!(
             &self.root,
             Root::Queued(root)
@@ -33,7 +30,7 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
     }
 
     #[must_use]
-    pub fn started_display_manager(&self) -> Option<&Manager::UnitName> {
+    pub fn started_display_manager(&self) -> Option<&UnitNameOf<Timeline>> {
         let DisplayHandoff::ToUnit(unit) = &self.handoff else {
             return None;
         };

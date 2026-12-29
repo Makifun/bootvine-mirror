@@ -1,11 +1,13 @@
+mod boot_milestone;
 mod job_id;
 mod manager_instance;
 mod unit_name;
 mod unit_state;
 
-use bootvine_service_manager::{boot_change, boot_phase, manager_vocabulary, unit_facts};
+use bootvine_service_manager::{boot_change, boot_phase, unit_facts};
 
 pub use self::{
+    boot_milestone::{SystemdManagerStage, SystemdMilestone, UnrecognisedManagerStage},
     job_id::JobId,
     manager_instance::{BootvineUnitKey, ManagerInstance, UserId},
     unit_name::UnitName,
@@ -17,4 +19,4 @@ pub type BootChange = boot_change::BootChange<SystemdLink>;
 pub type UnitFacts = unit_facts::UnitFacts<SystemdLink>;
 pub type Activity = unit_facts::Activity<SystemdLink>;
 pub type RootRequest = boot_phase::RootRequest<SystemdLink>;
-pub type ModuleLoading = manager_vocabulary::ModuleLoading<SystemdLink>;
+pub type BootvineUnitMilestone = unit_facts::BootvineUnitMilestone<SystemdLink>;

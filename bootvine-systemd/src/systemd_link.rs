@@ -6,7 +6,7 @@ use std::{
 };
 
 use bootvine_screen::{
-    boot_model::{BootProgress, ConsolePrompt, Phase, RunRequest, Scope},
+    boot_model::{BootProgress, BootvineTrackedUnits, ConsolePrompt, RunRequest, Scope},
     phases::{console_handover::DisplayManager, viewer_succession::ConsoleSuccessor},
     screen_components::{
         password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
@@ -39,8 +39,8 @@ use crate::{
     systemd_bus::{BusConnection, StatusOutput},
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
     systemd_terms::{
-        ActiveState, BootChange, BootvineUnitKey, JobResult, JobType, ManagerInstance,
-        ModuleLoading, RootRequest,
+        ActiveState, BootChange, BootvineUnitKey, BootvineUnitMilestone, JobResult, JobType,
+        ManagerInstance, RootRequest, SystemdManagerStage, SystemdMilestone,
     },
 };
 
@@ -65,6 +65,10 @@ impl UnitVocabulary for SystemdLink {
 
     type FailureReason = FailureReason;
 
+    type ManagerStage = SystemdManagerStage;
+
+    type Milestone = SystemdMilestone;
+
     const SHUTDOWN_SUCCESSOR: &'static str = SHUTDOWN_SUCCESSOR;
 
     fn named_unit(written_name: &str) -> BootvineUnitKey {
@@ -81,8 +85,20 @@ impl UnitVocabulary for SystemdLink {
             .to_vec()
     }
 
-    fn module_loading() -> ModuleLoading {
-        ModuleLoading::ByUnit(ManagerInstance::System.unit_named(MODULE_LOADING_UNIT))
+    fn unit_milestones() -> Vec<BootvineUnitMilestone> {
+        vec![BootvineUnitMilestone {
+            unit: ManagerInstance::System.unit_named(MODULE_LOADING_UNIT),
+            milestone: SystemdMilestone::ModulesLoaded,
+        }]
+    }
+
+    fn tracked_units_after(milestone: SystemdMilestone) -> BootvineTrackedUnits {
+        match milestone {
+            SystemdMilestone::SwitchRootStarted => BootvineTrackedUnits::Forgotten,
+            SystemdMilestone::ManagerConnected | SystemdMilestone::ModulesLoaded => {
+                BootvineTrackedUnits::Kept
+            }
+        }
     }
 
     fn unit_label(unit: &BootvineUnitKey) -> impl Display {
@@ -109,14 +125,14 @@ impl UnitVocabulary for SystemdLink {
 impl BootFeed for SystemdLink {
     type ManagerError = LinkError;
 
-    fn starting_phase(&self, scope: Scope, request: RunRequest) -> Phase {
+    fn manager_stage(&self, scope: Scope, request: RunRequest) -> SystemdManagerStage {
         match (request, scope) {
-            (RunRequest::Shutdown, _) => Phase::SystemShutdown,
-            (RunRequest::Boot, Scope::User) => Phase::UserSessionStartup,
+            (RunRequest::Shutdown, _) => SystemdManagerStage::Shutdown,
+            (RunRequest::Boot, Scope::User) => SystemdManagerStage::UserManager,
             (RunRequest::Boot, Scope::System) if Path::new(INITRD_RELEASE).exists() => {
-                Phase::InitrdModuleLoading
+                SystemdManagerStage::Initrd
             }
-            (RunRequest::Boot, Scope::System) => Phase::StageTwoModuleLoading,
+            (RunRequest::Boot, Scope::System) => SystemdManagerStage::Userspace,
         }
     }
 
@@ -126,11 +142,11 @@ impl BootFeed for SystemdLink {
 
     fn boot_changes(
         &self,
-        phase: Phase,
+        stage: SystemdManagerStage,
         scope: Scope,
         root: RootRequest,
     ) -> impl Stream<Item = Result<Vec<BootChange>, LinkError>> + use<> {
-        boot_change_stream(phase, scope, root)
+        boot_change_stream(stage, scope, root)
     }
 }
 

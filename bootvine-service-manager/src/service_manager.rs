@@ -12,16 +12,16 @@ use futures_util::stream;
 
 use crate::{
     boot_change::BootChange,
-    boot_phase::{BootProgress, ConsolePrompt, Phase, RootRequest, RunRequest, Scope},
+    boot_phase::{BootProgress, ConsolePrompt, RootRequest, RunRequest, Scope},
     console_answers::{ConsoleSuccessor, DisplayManager, StatusRelease},
     console_session_error::ConsoleSessionError,
     init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
     install_error::InstallError,
-    manager_vocabulary::ModuleLoading,
     password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
     unit_facts::{
         BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
-        BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole,
+        BootvineTrackedUnits, BootvineUnitDrawing, BootvineUnitMilestone, BootvineUnitProgress,
+        BootvineUnitRole,
     },
 };
 
@@ -31,6 +31,8 @@ pub trait UnitVocabulary: Clone + 'static {
     type JobType: Copy + Debug + Eq + 'static;
     type JobResult: Copy + Debug + Eq + 'static;
     type FailureReason: Clone + Debug + Display + Eq + 'static;
+    type ManagerStage: Copy + Debug + Display + Eq + 'static;
+    type Milestone: Copy + Debug + Display + Eq + 'static;
 
     const SHUTDOWN_SUCCESSOR: &'static str;
 
@@ -44,8 +46,13 @@ pub trait UnitVocabulary: Clone + 'static {
     }
 
     #[must_use]
-    fn module_loading() -> ModuleLoading<Self> {
-        ModuleLoading::NotTracked
+    fn unit_milestones() -> Vec<BootvineUnitMilestone<Self>> {
+        Vec::new()
+    }
+
+    #[must_use]
+    fn tracked_units_after(_milestone: Self::Milestone) -> BootvineTrackedUnits {
+        BootvineTrackedUnits::Kept
     }
 
     fn unit_label(unit: &Self::UnitName) -> impl Display {
@@ -70,13 +77,13 @@ pub trait UnitVocabulary: Clone + 'static {
 pub trait BootFeed: UnitVocabulary {
     type ManagerError: Error + From<ConsoleSessionError> + 'static;
 
-    fn starting_phase(&self, scope: Scope, request: RunRequest) -> Phase;
+    fn manager_stage(&self, scope: Scope, request: RunRequest) -> Self::ManagerStage;
 
     fn boot_progress(&self) -> impl Future<Output = Result<BootProgress, Self::ManagerError>>;
 
     fn boot_changes(
         &self,
-        phase: Phase,
+        stage: Self::ManagerStage,
         scope: Scope,
         root: RootRequest<Self>,
     ) -> impl Stream<Item = Result<Vec<BootChange<Self>>, Self::ManagerError>> + use<Self>;

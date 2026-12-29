@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bootvine_screen::boot_model::Phase;
+use bootvine_systemd::boot_timelines::NixosPhase;
 
 use crate::scripted_boot::{Scenario, ScriptedFailure, Step, error_line, failing, info_line, step};
 
@@ -196,7 +196,7 @@ fn description(unit: &str) -> Option<&'static str> {
 }
 
 pub const SCENARIO: Scenario = Scenario {
-    phase: Phase::InitrdModuleLoading,
+    phase: NixosPhase::InitrdModuleLoading,
     steps: INITRD,
     after_switch_root: HOST,
     describe: description,

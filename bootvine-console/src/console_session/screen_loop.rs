@@ -17,7 +17,8 @@ use bootvine_screen::screen_components::{
     watch_progress::{WatchProgress, WatchProgressMessage},
 };
 use bootvine_service_manager::{
-    console_session_error::ConsoleSessionError, service_manager::ServiceManager,
+    boot_timeline::BootTimeline, console_session_error::ConsoleSessionError,
+    service_manager::ServiceManager,
 };
 use futures::{Stream, StreamExt, stream::FuturesUnordered};
 use ratatui::{
@@ -31,8 +32,8 @@ use crate::console_session::stream_sources::FRAME_INTERVAL;
 
 const INPUT_BATCH: usize = 64;
 
-pub enum Performed<Manager: ServiceManager, Finishing> {
-    Now(Vec<Message<Manager>>),
+pub enum Performed<Timeline: BootTimeline<Manager: ServiceManager>, Finishing> {
+    Now(Vec<Message<Timeline>>),
     Later(Finishing),
 }
 
@@ -71,15 +72,15 @@ impl From<&[Subscription]> for WatchedRequest {
     }
 }
 
-struct Wakeup<Manager: ServiceManager> {
+struct Wakeup<Timeline: BootTimeline<Manager: ServiceManager>> {
     after: Duration,
-    message: Message<Manager>,
+    message: Message<Timeline>,
 }
 
-fn scheduled_wakeup<Manager: ServiceManager>(
+fn scheduled_wakeup<Timeline: BootTimeline<Manager: ServiceManager>>(
     subscription: &Subscription,
     now: Duration,
-) -> Option<Wakeup<Manager>> {
+) -> Option<Wakeup<Timeline>> {
     match subscription {
         Subscription::FrameTicks => Some(Wakeup {
             after: FRAME_INTERVAL,
@@ -100,10 +101,10 @@ fn scheduled_wakeup<Manager: ServiceManager>(
     }
 }
 
-async fn next_wakeup<Manager: ServiceManager>(
+async fn next_wakeup<Timeline: BootTimeline<Manager: ServiceManager>>(
     subscriptions: &[Subscription],
     now: Duration,
-) -> Message<Manager> {
+) -> Message<Timeline> {
     let earliest = subscriptions
         .iter()
         .filter_map(|subscription| scheduled_wakeup(subscription, now))
@@ -132,12 +133,12 @@ enum WatchContinuation {
     Ended,
 }
 
-fn deliver_messages<Manager: ServiceManager, Finishing>(
-    model: &mut BootWatch<Manager>,
-    perform: &mut impl FnMut(Command) -> Performed<Manager, Finishing>,
+fn deliver_messages<Timeline: BootTimeline<Manager: ServiceManager>, Finishing>(
+    model: &mut BootWatch<Timeline>,
+    perform: &mut impl FnMut(Command) -> Performed<Timeline, Finishing>,
     clock: &impl Fn() -> Duration,
     pending_commands: &FuturesUnordered<Finishing>,
-    messages: Vec<Message<Manager>>,
+    messages: Vec<Message<Timeline>>,
 ) -> WatchContinuation {
     if messages.is_empty() {
         return WatchContinuation::Continues;
@@ -167,13 +168,19 @@ fn deliver_messages<Manager: ServiceManager, Finishing>(
     }
 }
 
-pub async fn run_screen<Manager: ServiceManager, Failure, Finishing, Abandoning, Console: Backend>(
-    model: &mut BootWatch<Manager>,
+pub async fn run_screen<
+    Timeline: BootTimeline<Manager: ServiceManager>,
+    Failure,
+    Finishing,
+    Abandoning,
+    Console: Backend,
+>(
+    model: &mut BootWatch<Timeline>,
     inputs: ScreenInputs<
-        impl Stream<Item = Result<Vec<Message<Manager>>, Failure>>,
-        impl Stream<Item = Message<Manager>>,
+        impl Stream<Item = Result<Vec<Message<Timeline>>, Failure>>,
+        impl Stream<Item = Message<Timeline>>,
     >,
-    mut perform: impl FnMut(Command) -> Performed<Manager, Finishing>,
+    mut perform: impl FnMut(Command) -> Performed<Timeline, Finishing>,
     abandonment: impl Fn(PromptDeadline, PromptAsker) -> Abandoning,
     clock: impl Fn() -> Duration,
     mut drawn: impl FnMut(),
@@ -181,7 +188,7 @@ pub async fn run_screen<Manager: ServiceManager, Failure, Finishing, Abandoning,
 ) -> Result<(), Failure>
 where
     Failure: From<ConsoleSessionError>,
-    Finishing: Future<Output = Result<Vec<Message<Manager>>, Failure>>,
+    Finishing: Future<Output = Result<Vec<Message<Timeline>>, Failure>>,
     Abandoning: Future<Output = Result<(), Failure>>,
     ConsoleSessionError: From<Console::Error>,
 {
@@ -205,10 +212,10 @@ where
             }
         }
         let mut wakeup = pin!(next_wakeup(&wanted, clock()));
-        let arrived = poll_fn(|context| -> Poll<Result<Vec<Message<Manager>>, Failure>> {
+        let arrived = poll_fn(|context| -> Poll<Result<Vec<Message<Timeline>>, Failure>> {
             let mut arrived = Vec::new();
             let mut deliver =
-                |batch: Result<Vec<Message<Manager>>, Failure>| -> Result<(), Failure> {
+                |batch: Result<Vec<Message<Timeline>>, Failure>| -> Result<(), Failure> {
                     arrived.extend(batch?);
                     Ok(())
                 };
@@ -249,8 +256,8 @@ where
     }
 }
 
-fn draw_screen<Manager: ServiceManager, Console: Backend>(
-    model: &mut BootWatch<Manager>,
+fn draw_screen<Timeline: BootTimeline<Manager: ServiceManager>, Console: Backend>(
+    model: &mut BootWatch<Timeline>,
     now: Duration,
     drawn: &mut impl FnMut(),
     terminal: &mut Terminal<Console>,

@@ -1,6 +1,6 @@
 use std::future::pending;
 
-use bootvine_screen::boot_model::{Phase, Scope};
+use bootvine_screen::boot_model::Scope;
 use futures::{StreamExt, stream, stream::FuturesUnordered};
 use tracing::{debug, info, warn};
 
@@ -10,8 +10,8 @@ use crate::{
     monotonic_clock::monotonic_now,
     systemd_bus::{BusConnection, UserManagerLink},
     systemd_terms::{
-        BootChange, BootvineUnitKey, JobType, ManagerInstance, RootRequest, UnitKind, UnitName,
-        UserId,
+        BootChange, BootvineUnitKey, JobType, ManagerInstance, RootRequest, SystemdManagerStage,
+        UnitKind, UnitName, UserId,
     },
 };
 
@@ -121,7 +121,7 @@ impl UserManagerFeed {
             return Ok(UserManagerOpening::Gone);
         };
         let mut tracker = BootTracker::new(
-            Phase::SystemShutdown,
+            SystemdManagerStage::Shutdown,
             Scope::User,
             RootRequest::ManagerDefault,
         );
@@ -176,8 +176,7 @@ impl UserManagerFeed {
                 | BootChange::SetRoot(_)
                 | BootChange::SetHandoff(_)
                 | BootChange::SetOrigin(_)
-                | BootChange::SwitchRoot { .. }
-                | BootChange::ManagerConnected { .. }
+                | BootChange::ReachMilestone { .. }
                 | BootChange::ForgetJobs(_)
                 | BootChange::ManagerExited { .. }
                 | BootChange::BootFinished => None,

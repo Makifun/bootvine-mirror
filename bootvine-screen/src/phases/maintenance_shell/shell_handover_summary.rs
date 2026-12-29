@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::BootTimeline;
 use ratatui_core::{
     buffer::Buffer,
     layout::{Constraint::Length, Layout, Rect},
@@ -18,15 +18,15 @@ use crate::{
     },
 };
 
-pub struct ShellHandoverSummary<'a, Manager: UnitVocabulary> {
-    pub boot_tracker: &'a BootTracker<Manager>,
+pub struct ShellHandoverSummary<'a, Timeline: BootTimeline> {
+    pub boot_tracker: &'a BootTracker<Timeline>,
     pub screen_look: ScreenLook,
     pub drawn_at: Duration,
     pub boot_origin: &'a BootOrigin,
 }
 
-impl<Manager: UnitVocabulary> ShellHandoverSummary<'_, Manager> {
-    fn phase_summary(&self) -> PhaseSummary<'_, Manager> {
+impl<Timeline: BootTimeline> ShellHandoverSummary<'_, Timeline> {
+    fn phase_summary(&self) -> PhaseSummary<'_, Timeline> {
         PhaseSummary {
             state: self.boot_tracker,
             now: self.drawn_at,
@@ -44,7 +44,7 @@ impl<Manager: UnitVocabulary> ShellHandoverSummary<'_, Manager> {
     }
 }
 
-impl<Manager: UnitVocabulary> Widget for ShellHandoverSummary<'_, Manager> {
+impl<Timeline: BootTimeline> Widget for ShellHandoverSummary<'_, Timeline> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let phase_summary = self.phase_summary();
         let failure_panel = failures_with_own_cause(self.boot_tracker, &self.screen_look);

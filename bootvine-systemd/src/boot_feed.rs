@@ -8,7 +8,7 @@ use std::{
 };
 
 use bootvine_screen::boot_model::{
-    BootProgress, JournalExcerpt, Phase, Scope, UnitDescription, UnitTimeouts,
+    BootProgress, JournalExcerpt, Scope, UnitDescription, UnitTimeouts,
 };
 use bootvine_service_manager::unit_facts::{BootvineJobDirection, UnitStateReport};
 use futures::{FutureExt, Stream, StreamExt, future::select, stream, stream::FuturesUnordered};
@@ -38,7 +38,7 @@ use crate::{
     },
     systemd_terms::{
         ActiveState, Activity, BootChange, BootvineUnitKey, JobId, JobResult, JobType, RootRequest,
-        UnitFacts,
+        SystemdManagerStage, SystemdMilestone, UnitFacts,
     },
     user_manager_feed::{
         UserManagerFeed, UserManagerWake, changes_after_wake, follow_stopping_user_managers,
@@ -154,7 +154,7 @@ fn connected_inputs(changes: Vec<BootChange>) -> Vec<FeedBatch> {
 pub(crate) struct BootTracker {
     scope: Scope,
     target: RootRequest,
-    pub(crate) phase: Phase,
+    pub(crate) stage: SystemdManagerStage,
     pub(crate) unit_paths: HashMap<OwnedObjectPath, BootvineUnitKey>,
     queued_jobs: HashMap<BootvineUnitKey, JobId>,
     pub(crate) explained_failures: HashSet<BootvineUnitKey>,
@@ -182,10 +182,10 @@ struct FeedProgress<'feed> {
 }
 
 impl BusFeed {
-    fn new(phase: Phase, scope: Scope, target: RootRequest) -> Self {
+    fn new(stage: SystemdManagerStage, scope: Scope, target: RootRequest) -> Self {
         Self {
             link: Link::connecting(ConnectAttempt::First),
-            tracker: BootTracker::new(phase, scope, target),
+            tracker: BootTracker::new(stage, scope, target),
             user_manager_feeds: Vec::new(),
         }
     }
@@ -223,7 +223,7 @@ impl BusFeed {
                 let followed = async {
                     let mut changes = received?;
                     changes.extend(self.tracker.finished_journal_reads());
-                    if self.tracker.phase == Phase::SystemShutdown {
+                    if self.tracker.stage == SystemdManagerStage::Shutdown {
                         let user_manager_changes =
                             follow_stopping_user_managers(&mut self.user_manager_feeds, &changes)
                                 .await?;
@@ -254,7 +254,7 @@ impl BusFeed {
             .tracker
             .start_watching(&mut connection, attempt)
             .await?;
-        if self.tracker.phase == Phase::SystemShutdown {
+        if self.tracker.stage == SystemdManagerStage::Shutdown {
             let user_manager_changes =
                 follow_stopping_user_managers(&mut self.user_manager_feeds, &changes).await?;
             changes.extend(user_manager_changes);
@@ -307,9 +307,12 @@ impl BusFeed {
             }
             Ok(RootSwitchOutcome::EnteredNewRoot) => {
                 self.link = Link::connecting(ConnectAttempt::Again);
-                vec![Ok(vec![BootChange::SwitchRoot { at }])]
+                vec![Ok(vec![BootChange::ReachMilestone {
+                    milestone: SystemdMilestone::SwitchRootStarted,
+                    at,
+                }])]
             }
-            Ok(RootSwitchOutcome::NotQueued) if tracker.phase == Phase::SystemShutdown => {
+            Ok(RootSwitchOutcome::NotQueued) if tracker.stage == SystemdManagerStage::Shutdown => {
                 self.link = Link::Finished;
                 vec![Ok(vec![BootChange::ManagerExited { at }])]
             }
@@ -333,11 +336,11 @@ enum FeedWakeReason<JournalRead> {
 }
 
 impl BootTracker {
-    pub(crate) fn new(phase: Phase, scope: Scope, target: RootRequest) -> Self {
+    pub(crate) fn new(stage: SystemdManagerStage, scope: Scope, target: RootRequest) -> Self {
         Self {
             scope,
             target,
-            phase,
+            stage,
             unit_paths: HashMap::new(),
             queued_jobs: HashMap::new(),
             explained_failures: HashSet::new(),
@@ -451,7 +454,7 @@ impl BootTracker {
         connection: &mut BusConnection,
     ) -> Result<BootvineUnitKey, LinkFailure> {
         let RootRequest::Named(target) = &self.target else {
-            if self.phase != Phase::SystemShutdown {
+            if self.stage != SystemdManagerStage::Shutdown {
                 return Ok(connection
                     .manager_instance()
                     .unit_named(&connection.default_target().await?));
@@ -494,7 +497,7 @@ impl BootTracker {
                 .await?;
         }
         connection.subscribe().await?;
-        let shutting_down = self.phase == Phase::SystemShutdown;
+        let shutting_down = self.stage == SystemdManagerStage::Shutdown;
         let jobs: Vec<JobListing> = connection
             .list_jobs()
             .await?
@@ -541,26 +544,29 @@ impl BootTracker {
             .await?;
         info!(
             unit = %root,
-            phase = self.phase.label(),
+            stage = %self.stage,
             pid = process::id(),
             transport = %connection.transport(),
             "{WATCHING_MESSAGE}",
         );
         let job_orderings = self.listed_job_orderings(connection, &jobs).await?;
         let queued_at = monotonic_now();
-        Ok(once(BootChange::ManagerConnected { at: queued_at })
-            .chain(boot_progress)
-            .chain(tracked_root.into_change())
-            .chain(tracked_handoff.into_change())
-            .chain(handoff)
-            .chain(tracked_changes)
-            .chain(once(BootChange::SetRoot(root)))
-            .chain(
-                jobs.into_iter()
-                    .map(|job| self.queued_job_change(job, queued_at)),
-            )
-            .chain(job_orderings)
-            .collect())
+        Ok(once(BootChange::ReachMilestone {
+            milestone: SystemdMilestone::ManagerConnected,
+            at: queued_at,
+        })
+        .chain(boot_progress)
+        .chain(tracked_root.into_change())
+        .chain(tracked_handoff.into_change())
+        .chain(handoff)
+        .chain(tracked_changes)
+        .chain(once(BootChange::SetRoot(root)))
+        .chain(
+            jobs.into_iter()
+                .map(|job| self.queued_job_change(job, queued_at)),
+        )
+        .chain(job_orderings)
+        .collect())
     }
 
     pub(crate) fn queued_job_change(&mut self, job: JobListing, at: Duration) -> BootChange {
@@ -758,7 +764,7 @@ impl BootTracker {
         at: Duration,
     ) -> Result<Vec<BootChange>, LinkFailure> {
         let kind = connection.job_type(job).await?;
-        if kind == JobType::Stop && self.phase != Phase::SystemShutdown {
+        if kind == JobType::Stop && self.stage != SystemdManagerStage::Shutdown {
             return Ok(Vec::new());
         }
         let tracked = match self.track(connection, &unit).await? {
@@ -803,11 +809,11 @@ impl BootTracker {
 }
 
 pub(crate) fn boot_change_stream(
-    phase: Phase,
+    stage: SystemdManagerStage,
     scope: Scope,
     target: RootRequest,
 ) -> impl Stream<Item = FeedBatch> + 'static {
-    unfold_carrying(BusFeed::new(phase, scope, target), |mut feed| async move {
+    unfold_carrying(BusFeed::new(stage, scope, target), |mut feed| async move {
         let inputs = feed.next_inputs().await?;
         Some(CarriedItem {
             item: inputs,
@@ -821,18 +827,20 @@ pub(crate) fn boot_change_stream(
 mod tests {
     use std::time::Duration;
 
-    use bootvine_screen::boot_model::{Phase, RootRequest, Scope};
+    use bootvine_screen::boot_model::{RootRequest, Scope};
 
     use super::BootTracker;
     use crate::{
         systemd_bus::JobListing,
-        systemd_terms::{BootChange, JobId, JobResult, JobType, ManagerInstance},
+        systemd_terms::{
+            BootChange, JobId, JobResult, JobType, ManagerInstance, SystemdManagerStage,
+        },
     };
 
     #[test]
     fn a_removed_job_that_was_replaced_does_not_finish_the_unit() {
         let mut tracker = BootTracker::new(
-            Phase::StageTwoStartup,
+            SystemdManagerStage::Userspace,
             Scope::System,
             RootRequest::ManagerDefault,
         );

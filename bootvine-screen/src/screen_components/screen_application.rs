@@ -1,6 +1,6 @@
 use std::{fmt::Debug, hash::Hash, path::PathBuf, rc::Rc, time::Duration};
 
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::BootTimeline;
 use derive_where::derive_where;
 
 use crate::{
@@ -25,8 +25,8 @@ use crate::{
     screen_settings::color_scheme::Colors,
 };
 
-pub struct BootWatch<Manager: UnitVocabulary> {
-    pub boot_screen: BootScreen<Manager>,
+pub struct BootWatch<Timeline: BootTimeline> {
+    pub boot_screen: BootScreen<Timeline>,
     pub boot_origin: BootOrigin,
     pub screen_colors: Colors,
     pub watch_scope: Scope,
@@ -36,8 +36,8 @@ pub struct BootWatch<Manager: UnitVocabulary> {
 }
 
 #[derive_where(Debug)]
-pub enum Message<Manager: UnitVocabulary> {
-    Boot(Vec<BootChange<Manager>>),
+pub enum Message<Timeline: BootTimeline> {
+    Boot(Vec<BootChange<Timeline::Manager>>),
     Tick,
     KeyPressed(KeyPress),
     PasswordRequestsListed(Vec<PasswordRequest>),
@@ -87,17 +87,17 @@ const _: () = {
     let _ = diffable::<Subscription>;
 };
 
-pub enum ScreenView<'a, Manager: UnitVocabulary> {
-    Boot(BootView<'a, Manager>),
-    ShellSummary(ShellHandoverSummary<'a, Manager>),
+pub enum ScreenView<'a, Timeline: BootTimeline> {
+    Boot(BootView<'a, Timeline>),
+    ShellSummary(ShellHandoverSummary<'a, Timeline>),
     Unchanged,
 }
 
-impl<Manager: UnitVocabulary> Component for BootWatch<Manager> {
-    type Message = Message<Manager>;
+impl<Timeline: BootTimeline> Component for BootWatch<Timeline> {
+    type Message = Message<Timeline>;
     type Action = Vec<Command>;
 
-    fn update(&mut self, message: Message<Manager>, now: Duration) -> Vec<Command> {
+    fn update(&mut self, message: Message<Timeline>, now: Duration) -> Vec<Command> {
         match message {
             Message::Boot(changes) => self.follow_boot_changes(changes, now),
             Message::Tick => {
@@ -130,10 +130,10 @@ impl<Manager: UnitVocabulary> Component for BootWatch<Manager> {
     }
 }
 
-impl<Manager: UnitVocabulary> Viewed for BootWatch<Manager> {
-    type View<'view> = ScreenView<'view, Manager>;
+impl<Timeline: BootTimeline> Viewed for BootWatch<Timeline> {
+    type View<'view> = ScreenView<'view, Timeline>;
 
-    fn view(&self, now: Duration) -> ScreenView<'_, Manager> {
+    fn view(&self, now: Duration) -> ScreenView<'_, Timeline> {
         let now = self.boot_screen.boot_tracker.screen_clock(now);
         let look = ScreenLook {
             screen_colors: self.screen_colors,
@@ -169,7 +169,7 @@ impl<Manager: UnitVocabulary> Viewed for BootWatch<Manager> {
     }
 }
 
-impl<Manager: UnitVocabulary> BootWatch<Manager> {
+impl<Timeline: BootTimeline> BootWatch<Timeline> {
     #[must_use]
     pub fn subscriptions(&self) -> Vec<Subscription> {
         let animating = matches!(
@@ -186,14 +186,14 @@ impl<Manager: UnitVocabulary> BootWatch<Manager> {
 
     fn follow_boot_changes(
         &mut self,
-        changes: Vec<BootChange<Manager>>,
+        changes: Vec<BootChange<Timeline::Manager>>,
         now: Duration,
     ) -> Vec<Command> {
         let origin = match self
             .boot_screen
             .update(BootScreenMessage::Changed(changes), now)
         {
-            PhaseChange::Entered(_) => Some(Command::ReadOrigin),
+            PhaseChange::Entered => Some(Command::ReadOrigin),
             PhaseChange::Unchanged => None,
         };
         let pending_switch = match self.console_claim.own_terminal_switch() {

@@ -1,6 +1,6 @@
 use nf_icons::nf;
 
-use crate::boot_model::{Phase, boot_origin::OriginRole};
+use crate::boot_model::boot_origin::OriginRole;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NerdIcons {
@@ -27,13 +27,13 @@ pub const SLICE_ICON: &str = nf!("nf-fa-sitemap");
 pub const SERVICE_ICON: &str = nf!("nf-fa-gear");
 pub const TARGET_ICON: &str = nf!("nf-fa-bullseye");
 pub const SCOPE_ICON: &str = nf!("nf-fa-cube");
-const MODULE_LOADING_ICON: &str = nf!("nf-fa-microchip");
-const INITRD_STARTUP_ICON: &str = nf!("nf-fa-rocket");
-const ROOT_SWITCH_ICON: &str = nf!("nf-oct-arrow_switch");
-const STAGE_TWO_STARTUP_ICON: &str = nf!("nf-fa-gears");
-const CONSOLE_HANDOVER_ICON: &str = nf!("nf-fa-terminal");
-const SHUTDOWN_ICON: &str = nf!("nf-fa-power_off");
-const USER_SESSION_ICON: &str = nf!("nf-fa-user");
+pub const MODULE_LOADING_ICON: &str = nf!("nf-fa-microchip");
+pub const INITRD_STARTUP_ICON: &str = nf!("nf-fa-rocket");
+pub const ROOT_SWITCH_ICON: &str = nf!("nf-oct-arrow_switch");
+pub const STAGE_TWO_STARTUP_ICON: &str = nf!("nf-fa-gears");
+pub const CONSOLE_HANDOVER_ICON: &str = nf!("nf-fa-terminal");
+pub const SHUTDOWN_ICON: &str = nf!("nf-fa-power_off");
+pub const USER_SESSION_ICON: &str = nf!("nf-fa-user");
 const ALL_ICONS: [&str; 26] = [
     MODULE_LOADING_ICON,
     INITRD_STARTUP_ICON,
@@ -96,19 +96,6 @@ impl NerdIcons {
     #[must_use]
     pub fn lock_icon(self) -> String {
         self.shown(LOCK_ICON)
-    }
-
-    #[must_use]
-    pub fn phase_icon(self, phase: Phase) -> String {
-        self.shown(match phase {
-            Phase::InitrdModuleLoading | Phase::StageTwoModuleLoading => MODULE_LOADING_ICON,
-            Phase::InitrdStartup => INITRD_STARTUP_ICON,
-            Phase::RealRootSwitch => ROOT_SWITCH_ICON,
-            Phase::StageTwoStartup => STAGE_TWO_STARTUP_ICON,
-            Phase::ConsoleHandover => CONSOLE_HANDOVER_ICON,
-            Phase::SystemShutdown => SHUTDOWN_ICON,
-            Phase::UserSessionStartup => USER_SESSION_ICON,
-        })
     }
 
     pub(super) fn drawn_symbols(self) -> impl Iterator<Item = char> {

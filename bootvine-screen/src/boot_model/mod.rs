@@ -17,16 +17,20 @@ use std::{
     time::Duration,
 };
 
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::{BootTimeline, JobResultOf, JobTypeOf, UnitNameOf};
 pub use bootvine_service_manager::{
     boot_change::{BootChange, JournalExcerpt, JournalLine, LineSeverity},
-    boot_phase::{
-        BootProgress, ConsolePrompt, Phase, RootRequest, RunRequest, Scope, UnknownPhaseLabel,
+    boot_phase::{BootProgress, ConsolePrompt, RootRequest, RunRequest, Scope},
+    boot_timeline::{
+        BootvineBootEnd, BootvineDisplayHandover, BootvineEarlierPhases, BootvineOwnPhase,
+        BootvinePhase, BootvinePhaseDrawing, BootvinePhaseStep, BootvineRootSwitchMark,
+        BootvineUnwaitedUnits,
     },
     unit_facts::{
         Activity, BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
-        BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole, JobFailure, RunDeadline,
-        TimeLimit, TransitionTime, UnitDescription, UnitFacts, UnitStateReport, UnitTimeouts,
+        BootvineTrackedUnits, BootvineUnitDrawing, BootvineUnitMilestone, BootvineUnitProgress,
+        BootvineUnitRole, JobFailure, RunDeadline, TimeLimit, TransitionTime, UnitDescription,
+        UnitFacts, UnitStateReport, UnitTimeouts,
     },
 };
 use derive_where::derive_where;
@@ -36,12 +40,12 @@ pub use self::{
     forest_layout::{BootTreeNode, FinishedPhaseTree, RootTargetProgress, UnitSummary},
     unit_status::UnitStatus,
 };
-use crate::phases::{console_handover::DisplayHandoff, kernel_module_loading::ModuleLoading};
+use crate::phases::console_handover::DisplayHandoff;
 
 #[derive_where(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct PendingJob<Manager: UnitVocabulary> {
+pub(crate) struct PendingJob<Timeline: BootTimeline> {
     queued_at: Duration,
-    job_type: Manager::JobType,
+    job_type: JobTypeOf<Timeline>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -58,30 +62,30 @@ pub enum FailureExplanation {
 }
 
 #[derive_where(Clone, Debug, PartialEq, Eq)]
-pub struct FailedUnit<Manager: UnitVocabulary> {
-    pub unit: Manager::UnitName,
+pub struct FailedUnit<Timeline: BootTimeline> {
+    pub unit: UnitNameOf<Timeline>,
     pub label: String,
     pub failure: JobFailure,
     pub explanation: FailureExplanation,
 }
 
 #[derive_where(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum JobProgress<Manager: UnitVocabulary> {
+pub(crate) enum JobProgress<Timeline: BootTimeline> {
     NoJob,
-    Pending(PendingJob<Manager>),
+    Pending(PendingJob<Timeline>),
     Removed {
-        job_type: Manager::JobType,
-        result: Manager::JobResult,
+        job_type: JobTypeOf<Timeline>,
+        result: JobResultOf<Timeline>,
         at: Duration,
     },
 }
 
 #[derive_where(Clone, Debug)]
-pub(crate) struct UnitRecord<Manager: UnitVocabulary> {
-    pub(crate) facts: UnitFacts<Manager>,
-    pub(crate) activity: Activity<Manager>,
-    pub(crate) progress: JobProgress<Manager>,
-    pub(crate) waits_for: BTreeSet<Manager::UnitName>,
+pub(crate) struct UnitRecord<Timeline: BootTimeline> {
+    pub(crate) facts: UnitFacts<Timeline::Manager>,
+    pub(crate) activity: Activity<Timeline::Manager>,
+    pub(crate) progress: JobProgress<Timeline>,
+    pub(crate) waits_for: BTreeSet<UnitNameOf<Timeline>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -120,8 +124,8 @@ pub struct FinishedRun {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct FinishedPhase {
-    pub phase: Phase,
+pub struct FinishedPhase<Phase> {
+    pub phase: BootvinePhase<Phase>,
     pub finished_units: usize,
     pub failed_units: usize,
     pub started_at: Duration,
@@ -129,15 +133,15 @@ pub struct FinishedPhase {
 }
 
 #[derive_where(Clone, Debug, PartialEq, Eq)]
-pub enum Root<Manager: UnitVocabulary> {
+pub enum Root<Timeline: BootTimeline> {
     Unresolved,
-    Awaiting(Manager::UnitName),
-    Queued(Manager::UnitName),
+    Awaiting(UnitNameOf<Timeline>),
+    Queued(UnitNameOf<Timeline>),
 }
 
-impl<Manager: UnitVocabulary> Root<Manager> {
+impl<Timeline: BootTimeline> Root<Timeline> {
     #[must_use]
-    pub fn unit(&self) -> Option<&Manager::UnitName> {
+    pub fn unit(&self) -> Option<&UnitNameOf<Timeline>> {
         match self {
             Self::Unresolved => None,
             Self::Awaiting(unit) | Self::Queued(unit) => Some(unit),
@@ -146,22 +150,22 @@ impl<Manager: UnitVocabulary> Root<Manager> {
 }
 
 #[derive_where(Clone, Debug)]
-pub struct BootTracker<Manager: UnitVocabulary> {
-    pub phase: Phase,
+pub struct BootTracker<Timeline: BootTimeline> {
+    pub phase: BootvinePhase<Timeline::Phase>,
     pub origin: Duration,
-    pub root: Root<Manager>,
-    pub failed: Vec<FailedUnit<Manager>>,
-    pub finished_phases: Vec<FinishedPhase>,
-    pub finished_phase_trees: Vec<FinishedPhaseTree>,
+    pub root: Root<Timeline>,
+    pub failed: Vec<FailedUnit<Timeline>>,
+    pub finished_phases: Vec<FinishedPhase<Timeline::Phase>>,
+    pub finished_phase_trees: Vec<FinishedPhaseTree<Timeline::Phase>>,
     pub finished_runs: Vec<FinishedRun>,
-    pub handoff: DisplayHandoff<Manager>,
+    pub handoff: DisplayHandoff<Timeline>,
     pub run_ending: RunEnding,
     pub shutdown_successor: String,
-    pub(crate) module_loading: ModuleLoading<Manager>,
+    pub(crate) unit_milestones: Vec<BootvineUnitMilestone<Timeline::Manager>>,
     pub(crate) finished_units_in_earlier_roots: usize,
     pub(crate) finished_units_in_closed_phases: usize,
     pub(crate) failed_units_in_closed_phases: usize,
-    pub(crate) shell_units: Vec<Manager::UnitName>,
-    pub(crate) units: BTreeMap<Manager::UnitName, UnitRecord<Manager>>,
+    pub(crate) shell_units: Vec<UnitNameOf<Timeline>>,
+    pub(crate) units: BTreeMap<UnitNameOf<Timeline>, UnitRecord<Timeline>>,
     pub(crate) latest_report: Duration,
 }

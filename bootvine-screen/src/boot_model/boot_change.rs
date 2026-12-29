@@ -1,22 +1,22 @@
 use std::time::Duration;
 
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::BootTimeline;
 
 use super::{BootChange, BootTracker, RunEnding};
 use crate::phases::console_handover::DisplayHandoff;
 
-impl<Manager: UnitVocabulary> BootTracker<Manager> {
+impl<Timeline: BootTimeline> BootTracker<Timeline> {
     #[must_use]
     pub fn screen_clock(&self, now: Duration) -> Duration {
         now.max(self.latest_report)
     }
 
-    pub fn apply(&mut self, changes: Vec<BootChange<Manager>>) {
+    pub fn apply(&mut self, changes: Vec<BootChange<Timeline::Manager>>) {
         changes.into_iter().for_each(|change| self.update(change));
-        self.follow_module_loading();
+        self.follow_unit_milestones();
     }
 
-    pub fn update(&mut self, change: BootChange<Manager>) {
+    pub fn update(&mut self, change: BootChange<Timeline::Manager>) {
         match change {
             BootChange::TrackUnit { facts, activity } => self.track_unit(facts, activity),
             BootChange::UpdateActivity { unit, activity } => self.update_activity(&unit, activity),
@@ -39,8 +39,7 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
                 self.origin = origin;
                 self.latest_report = self.latest_report.max(origin);
             }
-            BootChange::SwitchRoot { at } => self.switch_root(at),
-            BootChange::ManagerConnected { at } => self.connect_in_real_root(at),
+            BootChange::ReachMilestone { milestone, at } => self.reach_milestone(milestone, at),
             BootChange::ForgetJobs(units) => self.forget_jobs(&units),
             BootChange::ManagerExited { at } => {
                 let at = at.max(self.origin);

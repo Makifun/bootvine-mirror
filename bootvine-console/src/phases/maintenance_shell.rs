@@ -7,7 +7,7 @@ use bootvine_screen::screen_components::{
     component::Viewed,
     screen_application::{BootWatch, ScreenView},
 };
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::{boot_timeline::BootTimeline, service_manager::ServiceManager};
 use crossterm::{
     cursor::{MoveTo, Show},
     execute,
@@ -28,8 +28,8 @@ use crate::console_session::screen_loop::overwrite_every_cell;
 
 const ROWS_LEFT_FOR_SHELL: u16 = 8;
 
-pub(crate) fn print_shell_summary<Manager: ServiceManager>(
-    model: &BootWatch<Manager>,
+pub(crate) fn print_shell_summary<Timeline: BootTimeline<Manager: ServiceManager>>(
+    model: &BootWatch<Timeline>,
     now: Duration,
 ) -> io::Result<()> {
     let ScreenView::ShellSummary(summary) = model.view(now) else {

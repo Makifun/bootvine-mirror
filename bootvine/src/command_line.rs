@@ -33,7 +33,11 @@ use bootvine_screen::{
     boot_model::{BootProgress, RootRequest, RunRequest, Scope},
     screen_settings::config_file::{Config, Timing},
 };
-use bootvine_service_manager::{STARTING_MESSAGE, service_manager::ServiceManager};
+use bootvine_service_manager::{
+    STARTING_MESSAGE,
+    boot_timeline::BootTimeline,
+    service_manager::{ServiceManager, UnitVocabulary},
+};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jiff::fmt::friendly::SpanParser;
 use ser_nix::Error as NixError;
@@ -177,8 +181,8 @@ enum DefaultsFormat {
     Nix,
 }
 
-pub fn run_command_line<Manager: ServiceManager + Default>() -> ExitCode {
-    let service_manager = Manager::default();
+pub fn run_command_line<Timeline: BootTimeline<Manager: ServiceManager + Default>>() -> ExitCode {
+    let service_manager = Timeline::Manager::default();
     let cli = Cli::parse();
     match cli.command {
         Some(Command::Defaults(options)) => report_outcome(
@@ -241,7 +245,7 @@ pub fn run_command_line<Manager: ServiceManager + Default>() -> ExitCode {
         }
         #[cfg(feature = "fontconfig")]
         Some(Command::CopyFontFiles(options)) => report_outcome(copy_font_files(&options)),
-        None => watch_boot(service_manager, cli.watch),
+        None => watch_boot::<Timeline>(service_manager, cli.watch),
     }
 }
 
@@ -310,8 +314,8 @@ fn log_to_journal() {
     }
 }
 
-fn watch_boot<Manager: ServiceManager>(
-    service_manager: Manager,
+fn watch_boot<Timeline: BootTimeline<Manager: ServiceManager>>(
+    service_manager: Timeline::Manager,
     options: WatchOptions,
 ) -> ExitCode {
     log_to_journal();
@@ -321,7 +325,7 @@ fn watch_boot<Manager: ServiceManager>(
         default_panic_hook(panic_info);
     }));
     info!(version = env!("CARGO_PKG_VERSION"), "{STARTING_MESSAGE}");
-    match watch_settings(options) {
+    match watch_settings::<Timeline>(options) {
         Ok(settings) => report_outcome(run(service_manager, &settings)),
         Err(preparation_error) => report_outcome(Err::<(), _>(preparation_error)),
     }
@@ -335,9 +339,9 @@ enum WatchPreparationError {
     TerminalFont(#[from] TerminalFontError),
 }
 
-fn watch_settings<Manager: ServiceManager>(
+fn watch_settings<Timeline: BootTimeline<Manager: ServiceManager>>(
     options: WatchOptions,
-) -> Result<Settings<Manager>, WatchPreparationError> {
+) -> Result<Settings<Timeline>, WatchPreparationError> {
     let config_file_error = |source| ConfigFileError {
         path: options.config.clone(),
         source,
@@ -360,7 +364,7 @@ fn watch_settings<Manager: ServiceManager>(
         target: options
             .target
             .map_or(RootRequest::ManagerDefault, |target| {
-                RootRequest::Named(Manager::named_unit(&target))
+                RootRequest::Named(Timeline::Manager::named_unit(&target))
             }),
         timing: Timing {
             keep_final_frame_for: options.hold.unwrap_or(config.timing.keep_final_frame_for),

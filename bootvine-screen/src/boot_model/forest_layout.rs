@@ -4,7 +4,10 @@ use std::{
     time::Duration,
 };
 
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::{
+    boot_timeline::{BootTimeline, UnitNameOf},
+    service_manager::UnitVocabulary,
+};
 use petgraph::{
     Direction::Incoming,
     algo::{
@@ -18,13 +21,13 @@ use petgraph::{
 };
 
 use super::{
-    BootTracker, BootvineUnitDrawing, BootvineUnitRole, Phase, UnitDescription, UnitFacts,
-    UnitStatus,
+    BootTracker, BootvinePhase, BootvineUnitDrawing, BootvineUnitRole, BootvineUnwaitedUnits,
+    UnitDescription, UnitFacts, UnitStatus,
     unit_facts::{display_label, shown_description},
     waiting_graph::WaitingGraph,
 };
 
-type NestingGraph<'units, Manager> = DiGraphMap<&'units <Manager as UnitVocabulary>::UnitName, ()>;
+type NestingGraph<'units, Timeline> = DiGraphMap<&'units UnitNameOf<Timeline>, ()>;
 
 struct NestingEdge {
     waiter: NodeIndex,
@@ -60,8 +63,8 @@ pub enum BootTreeNode {
 }
 
 #[derive(Clone, Debug)]
-pub struct FinishedPhaseTree {
-    pub phase: Phase,
+pub struct FinishedPhaseTree<Phase> {
+    pub phase: BootvinePhase<Phase>,
     pub tree_nodes: Vec<BootTreeNode>,
 }
 
@@ -153,9 +156,9 @@ impl BootTreeNode {
     }
 }
 
-fn without_cycles<Manager: UnitVocabulary>(
-    mut waiting_graph: WaitingGraph<'_, Manager>,
-) -> WaitingGraph<'_, Manager> {
+fn without_cycles<Timeline: BootTimeline>(
+    mut waiting_graph: WaitingGraph<'_, Timeline>,
+) -> WaitingGraph<'_, Timeline> {
     let cycle_edges: HashSet<_> = greedy_feedback_arc_set(&waiting_graph)
         .map(|edge| edge.id())
         .collect();
@@ -163,9 +166,9 @@ fn without_cycles<Manager: UnitVocabulary>(
     waiting_graph
 }
 
-fn nesting_graph<'units, Manager: UnitVocabulary>(
-    acyclic_graph: &WaitingGraph<'units, Manager>,
-) -> NestingGraph<'units, Manager> {
+fn nesting_graph<'units, Timeline: BootTimeline>(
+    acyclic_graph: &WaitingGraph<'units, Timeline>,
+) -> NestingGraph<'units, Timeline> {
     let topological_order =
         toposort(acyclic_graph, None).expect("removing the feedback arcs leaves no cycle");
     let (toposorted_graph, _) =
@@ -183,7 +186,7 @@ fn nesting_graph<'units, Manager: UnitVocabulary>(
             .cmp(&right.waiter)
             .then_with(|| left.dependency.cmp(&right.dependency))
     });
-    let mut nesting = NestingGraph::<Manager>::new();
+    let mut nesting = NestingGraph::<Timeline>::new();
     acyclic_graph.node_weights().for_each(|unit| {
         nesting.add_node(*unit);
     });
@@ -197,7 +200,7 @@ fn nesting_graph<'units, Manager: UnitVocabulary>(
     nesting
 }
 
-impl<Manager: UnitVocabulary> BootTracker<Manager> {
+impl<Timeline: BootTimeline> BootTracker<Timeline> {
     #[must_use]
     pub fn waiting_forest(&self, finished_since: Duration) -> Vec<BootTreeNode> {
         self.forest(finished_since, FinishedLeafRoots::Dropped)
@@ -216,24 +219,18 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
             FinishedLeafRoots::Dropped => drawn_root(node),
             FinishedLeafRoots::Kept => Some(node),
         };
-        let nesting = nesting_graph::<Manager>(&without_cycles::<Manager>(
+        let nesting = nesting_graph::<Timeline>(&without_cycles::<Timeline>(
             self.waiting_graph(finished_since),
         ));
-        let root_target: Vec<&Manager::UnitName> = self
+        let root_target: Vec<&UnitNameOf<Timeline>> = self
             .root
             .unit()
             .filter(|root| nesting.contains_node(root))
             .into_iter()
             .collect();
-        let unwaited_units: Vec<&Manager::UnitName> = match self.phase {
-            Phase::UserSessionStartup => Vec::new(),
-            Phase::InitrdModuleLoading
-            | Phase::InitrdStartup
-            | Phase::RealRootSwitch
-            | Phase::StageTwoModuleLoading
-            | Phase::StageTwoStartup
-            | Phase::ConsoleHandover
-            | Phase::SystemShutdown => nesting
+        let unwaited_units: Vec<&UnitNameOf<Timeline>> = match self.phase_drawing().unwaited_units {
+            BootvineUnwaitedUnits::Hidden => Vec::new(),
+            BootvineUnwaitedUnits::Drawn => nesting
                 .nodes()
                 .filter(|unit| {
                     !root_target.contains(unit)
@@ -241,7 +238,7 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
                 })
                 .collect(),
         };
-        let children_of = depth_first_children::<Manager>(
+        let children_of = depth_first_children::<Timeline>(
             &nesting,
             root_target.iter().chain(&unwaited_units).copied(),
         );
@@ -259,8 +256,8 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
 
     fn tree_node(
         &self,
-        unit: &Manager::UnitName,
-        children_of: &HashMap<&Manager::UnitName, Vec<&Manager::UnitName>>,
+        unit: &UnitNameOf<Timeline>,
+        children_of: &HashMap<&UnitNameOf<Timeline>, Vec<&UnitNameOf<Timeline>>>,
     ) -> BootTreeNode {
         let record = &self.units[unit];
         let mut child_units = children_of.get(unit).cloned().unwrap_or_default();
@@ -277,11 +274,12 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
     }
 }
 
-fn depth_first_children<'units, Manager: UnitVocabulary>(
-    nesting: &NestingGraph<'units, Manager>,
-    roots: impl Iterator<Item = &'units Manager::UnitName>,
-) -> HashMap<&'units Manager::UnitName, Vec<&'units Manager::UnitName>> {
-    let mut children_of: HashMap<&Manager::UnitName, Vec<&Manager::UnitName>> = HashMap::new();
+fn depth_first_children<'units, Timeline: BootTimeline>(
+    nesting: &NestingGraph<'units, Timeline>,
+    roots: impl Iterator<Item = &'units UnitNameOf<Timeline>>,
+) -> HashMap<&'units UnitNameOf<Timeline>, Vec<&'units UnitNameOf<Timeline>>> {
+    let mut children_of: HashMap<&UnitNameOf<Timeline>, Vec<&UnitNameOf<Timeline>>> =
+        HashMap::new();
     depth_first_search(nesting, roots, |event| {
         if let DfsEvent::TreeEdge(waiter, dependency) = event {
             children_of.entry(waiter).or_default().push(dependency);

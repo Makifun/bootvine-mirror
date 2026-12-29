@@ -9,7 +9,7 @@ use std::{
 use bootvine_screen::screen_components::{
     console_claim::ConsoleMessage, passphrase_input::KeyPress, screen_application::Message,
 };
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::{boot_timeline::BootTimeline, service_manager::ServiceManager};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use futures::{Stream, StreamExt, stream};
 use rustix::{
@@ -88,9 +88,9 @@ impl ConsoleContentWatch {
     }
 }
 
-pub fn console_overwrite_inputs<Manager: ServiceManager>(
+pub fn console_overwrite_inputs<Timeline: BootTimeline<Manager: ServiceManager>>(
     watch: Rc<ConsoleContentWatch>,
-) -> impl Stream<Item = Message<Manager>> {
+) -> impl Stream<Item = Message<Timeline>> {
     stream::unfold(watch, |watch| async move {
         loop {
             let mut readiness = watch
@@ -129,8 +129,8 @@ pub fn foreground_terminal_switches() -> io::Result<Option<impl Stream<Item = io
     })))
 }
 
-pub fn terminal_switch_inputs<Manager: ServiceManager>()
--> io::Result<Option<impl Stream<Item = io::Result<Message<Manager>>>>> {
+pub fn terminal_switch_inputs<Timeline: BootTimeline<Manager: ServiceManager>>()
+-> io::Result<Option<impl Stream<Item = io::Result<Message<Timeline>>>>> {
     Ok(foreground_terminal_switches()?
         .map(|switches| switches.map(|switched| switched.map(Message::TerminalActivated))))
 }
@@ -185,7 +185,9 @@ fn pressed_key(event: &Event) -> Option<KeyPress> {
     })
 }
 
-fn key_messages<Manager: ServiceManager>(events: &[Event]) -> Vec<Message<Manager>> {
+fn key_messages<Timeline: BootTimeline<Manager: ServiceManager>>(
+    events: &[Event],
+) -> Vec<Message<Timeline>> {
     events
         .iter()
         .filter_map(pressed_key)
@@ -193,16 +195,16 @@ fn key_messages<Manager: ServiceManager>(events: &[Event]) -> Vec<Message<Manage
         .collect()
 }
 
-pub fn key_inputs<Manager: ServiceManager>()
--> io::Result<impl Stream<Item = io::Result<Vec<Message<Manager>>>>> {
+pub fn key_inputs<Timeline: BootTimeline<Manager: ServiceManager>>()
+-> io::Result<impl Stream<Item = io::Result<Vec<Message<Timeline>>>>> {
     Ok(
         items_when_readable(io::stdin(), |_| drain_terminal_events())?
             .map(|drained| drained.map(|events| key_messages(&events))),
     )
 }
 
-pub fn termination_inputs<Manager: ServiceManager>()
--> io::Result<impl Stream<Item = Message<Manager>>> {
+pub fn termination_inputs<Timeline: BootTimeline<Manager: ServiceManager>>()
+-> io::Result<impl Stream<Item = Message<Timeline>>> {
     let mut terminate = signal(SignalKind::terminate())?;
     Ok(stream::once(async move {
         terminate.recv().await;

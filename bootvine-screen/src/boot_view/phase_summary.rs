@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::boot_timeline::BootTimeline;
 use ratatui_core::{
     buffer::Buffer,
     layout::Rect,
@@ -17,15 +17,15 @@ use super::{
     unit_tree::{Columns, TIMEOUT_HEADER, TreeConnectors, UnitLabels},
 };
 use crate::{
-    boot_model::{BootTracker, Phase, Root, RunEnding},
+    boot_model::{BootTracker, BootvineOwnPhase, BootvinePhase, Root, RunEnding},
     screen_glyphs::Glyphs,
     screen_settings::color_scheme::PhaseColors,
 };
 
 const AWAITING_MANAGER: &str = "waiting for the system manager";
 
-pub(crate) struct PhaseSummary<'a, Manager: UnitVocabulary> {
-    pub state: &'a BootTracker<Manager>,
+pub(crate) struct PhaseSummary<'a, Timeline: BootTimeline> {
+    pub state: &'a BootTracker<Timeline>,
     pub now: Duration,
     pub colors: &'a PhaseColors,
     pub glyphs: &'a Glyphs,
@@ -38,7 +38,7 @@ pub(crate) struct CurrentPhaseRow {
     pub elapsed: Line<'static>,
 }
 
-impl<Manager: UnitVocabulary> PhaseSummary<'_, Manager> {
+impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
     pub(crate) fn height(&self) -> u16 {
         u16::try_from(self.state.finished_phases.len())
             .expect("a boot passes fewer phases than a terminal has rows")
@@ -56,16 +56,19 @@ impl<Manager: UnitVocabulary> PhaseSummary<'_, Manager> {
                     .trim_end()
                     .to_owned()
                     .fg(self.colors.branches),
-                label: finished_phase.phase.label().fg(self.colors.finished_label),
+                label: finished_phase
+                    .phase
+                    .to_string()
+                    .fg(self.colors.finished_label),
                 kind: format!(
                     "{}Phase",
-                    self.glyphs.icons.phase_icon(finished_phase.phase)
+                    self.glyphs.icons.shown(
+                        BootTracker::<Timeline>::bootvine_phase_drawing(finished_phase.phase)
+                            .nerd_icon
+                    )
                 )
                 .fg(self.colors.description),
-                description: finished_phase
-                    .phase
-                    .description()
-                    .fg(self.colors.description),
+                description: Span::default(),
                 took: RUNNING_ELAPSED
                     .unsigned_duration_to_string(
                         &finished_phase
@@ -106,29 +109,25 @@ impl<Manager: UnitVocabulary> PhaseSummary<'_, Manager> {
             (_, RunEnding::ManagerExited { .. }) => {
                 format!("Handing over to {}", self.state.shutdown_successor)
             }
-            (Phase::ConsoleHandover, RunEnding::Ongoing | RunEnding::BootFinished) => format!(
+            (
+                BootvinePhase::OfBootvine(BootvineOwnPhase::ConsoleHandover),
+                RunEnding::Ongoing | RunEnding::BootFinished,
+            ) => format!(
                 "Handing the console to {}",
                 self.state
                     .started_display_manager()
                     .map_or_else(|| "the login prompt".to_owned(), ToString::to_string)
             ),
-            (
-                Phase::InitrdModuleLoading
-                | Phase::InitrdStartup
-                | Phase::RealRootSwitch
-                | Phase::StageTwoModuleLoading
-                | Phase::StageTwoStartup
-                | Phase::SystemShutdown
-                | Phase::UserSessionStartup,
-                RunEnding::Ongoing | RunEnding::BootFinished,
-            ) => self.state.phase.description().to_owned(),
+            (BootvinePhase::OfTimeline(_), RunEnding::Ongoing | RunEnding::BootFinished) => {
+                String::new()
+            }
         };
         CurrentPhaseRow {
             label: Line::from(vec![
                 TreeConnectors::from(self.glyphs.tree)
                     .last_branch
                     .fg(self.colors.branches),
-                self.state.phase.label().fg(self.colors.current).bold(),
+                self.state.phase.to_string().fg(self.colors.current).bold(),
                 if self.state.root == Root::Unresolved {
                     format!(" {} {AWAITING_MANAGER}", self.glyphs.separator).fg(self.colors.current)
                 } else {
@@ -137,7 +136,9 @@ impl<Manager: UnitVocabulary> PhaseSummary<'_, Manager> {
             ]),
             kind: Line::from(format!(
                 "{}Phase",
-                self.glyphs.icons.phase_icon(self.state.phase)
+                self.glyphs
+                    .icons
+                    .shown(self.state.phase_drawing().nerd_icon)
             ))
             .fg(self.colors.description),
             description: description.fg(self.colors.description),
@@ -146,7 +147,7 @@ impl<Manager: UnitVocabulary> PhaseSummary<'_, Manager> {
     }
 }
 
-impl<Manager: UnitVocabulary> PhaseSummary<'_, Manager> {
+impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
     pub(crate) fn column_names(&self, columns: &Columns, unit_labels: UnitLabels) -> Row<'static> {
         let column_name = |name: &'static str| Line::from(name).fg(self.colors.description);
         let phase_indent = text_width(&TreeConnectors::from(self.glyphs.tree).branch);

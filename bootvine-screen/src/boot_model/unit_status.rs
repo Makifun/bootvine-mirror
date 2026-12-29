@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bootvine_service_manager::service_manager::UnitVocabulary;
+use bootvine_service_manager::{boot_timeline::BootTimeline, service_manager::UnitVocabulary};
 
 use super::{
     BootvineJobDirection, BootvineJobEnding, BootvineUnitProgress, JobFailure, JobProgress,
@@ -23,7 +23,7 @@ pub enum UnitStatus {
     NoJob,
 }
 
-impl<Manager: UnitVocabulary> UnitRecord<Manager> {
+impl<Timeline: BootTimeline> UnitRecord<Timeline> {
     pub(super) fn transition_started(&self, direction: BootvineJobDirection) -> TransitionTime {
         match direction {
             BootvineJobDirection::Stop => self.activity.active_exit,
@@ -33,8 +33,8 @@ impl<Manager: UnitVocabulary> UnitRecord<Manager> {
         }
     }
 
-    fn running_status(&self, job: PendingJob<Manager>) -> UnitStatus {
-        let direction = Manager::job_direction(job.job_type);
+    fn running_status(&self, job: PendingJob<Timeline>) -> UnitStatus {
+        let direction = Timeline::Manager::job_direction(job.job_type);
         let since = match self.transition_started(direction) {
             TransitionTime::At(started_at) => started_at,
             TransitionTime::Unreported => job.queued_at,
@@ -55,8 +55,8 @@ impl<Manager: UnitVocabulary> UnitRecord<Manager> {
     }
 }
 
-impl<Manager: UnitVocabulary> From<&UnitRecord<Manager>> for UnitStatus {
-    fn from(record: &UnitRecord<Manager>) -> Self {
+impl<Timeline: BootTimeline> From<&UnitRecord<Timeline>> for UnitStatus {
+    fn from(record: &UnitRecord<Timeline>) -> Self {
         match (record.progress, record.activity.state.progress()) {
             (JobProgress::NoJob, _) => Self::NoJob,
             (
@@ -70,12 +70,14 @@ impl<Manager: UnitVocabulary> From<&UnitRecord<Manager>> for UnitStatus {
                 JobProgress::Pending(_),
                 BootvineUnitProgress::NotStarted | BootvineUnitProgress::Started,
             ) => Self::Waiting,
-            (JobProgress::Removed { result, at, .. }, _) => match Manager::job_ending(result) {
-                BootvineJobEnding::Failed(failure) => Self::Failed(failure),
-                ending @ (BootvineJobEnding::Done | BootvineJobEnding::Dropped) => {
-                    Self::Finished { ending, at }
+            (JobProgress::Removed { result, at, .. }, _) => {
+                match Timeline::Manager::job_ending(result) {
+                    BootvineJobEnding::Failed(failure) => Self::Failed(failure),
+                    ending @ (BootvineJobEnding::Done | BootvineJobEnding::Dropped) => {
+                        Self::Finished { ending, at }
+                    }
                 }
-            },
+            }
         }
     }
 }

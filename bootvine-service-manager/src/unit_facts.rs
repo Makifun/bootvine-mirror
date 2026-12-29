@@ -177,3 +177,15 @@ pub enum BootvineKindTag {
     },
     Untagged,
 }
+
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub struct BootvineUnitMilestone<Manager: UnitVocabulary> {
+    pub unit: Manager::UnitName,
+    pub milestone: Manager::Milestone,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BootvineTrackedUnits {
+    Kept,
+    Forgotten,
+}

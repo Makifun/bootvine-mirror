@@ -214,8 +214,8 @@ def assert_terminal_font_probed(font_name):
     )
 
 
-def bootvine_watched(phase):
-    return "watching the boot" in machine.succeed(f"journalctl -b -u bootvine 'PHASE={phase}' -o cat")
+def bootvine_watched(stage):
+    return "watching the boot" in machine.succeed(f"journalctl -b -u bootvine 'STAGE={stage}' -o cat")
 
 
 def logged_field_values(message, field):

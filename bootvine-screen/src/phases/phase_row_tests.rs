@@ -4,9 +4,10 @@ use ratatui_core::{buffer::Buffer, layout::Rect, widgets::Widget};
 
 use crate::{
     boot_model::{
-        BootChange, BootTracker, BootvineJobEnding, FinishedPhase, Phase, boot_origin::BootOrigin,
+        BootChange, BootTracker, BootvineJobEnding, BootvineOwnPhase, BootvinePhase, FinishedPhase,
+        boot_origin::BootOrigin,
     },
-    boot_test_fixtures::{TestManager, queue_unit, waiting},
+    boot_test_fixtures::{Phase, TestMilestone, TestTimeline, queue_unit, waiting},
     boot_view::{BootView, ScreenLook, ShownPrompt},
     phases::viewer_succession::CarriedPhases,
     screen_components::boot_screen::BootScreen,
@@ -20,15 +21,15 @@ fn seconds(count: u64) -> Duration {
     Duration::from_secs(count)
 }
 
-fn finished_labels(state: &BootTracker<TestManager>) -> Vec<&'static str> {
+fn finished_labels(state: &BootTracker<TestTimeline>) -> Vec<String> {
     state
         .finished_phases
         .iter()
-        .map(|finished_phase| finished_phase.phase.label())
+        .map(|finished_phase| finished_phase.phase.to_string())
         .collect()
 }
 
-fn initrd_until_real_root() -> BootTracker<TestManager> {
+fn initrd_until_real_root() -> BootTracker<TestTimeline> {
     let mut state = BootTracker::new(Phase::InitrdModuleLoading);
     queue_unit(&mut state, waiting(MODULE_LOADER, &[]), Duration::ZERO);
     queue_unit(&mut state, waiting("udev.service", &[]), Duration::ZERO);
@@ -43,7 +44,10 @@ fn initrd_until_real_root() -> BootTracker<TestManager> {
             result: BootvineJobEnding::Done,
             at: seconds(2),
         },
-        BootChange::SwitchRoot { at: seconds(3) },
+        BootChange::ReachMilestone {
+            milestone: TestMilestone::SwitchRootStarted,
+            at: seconds(3),
+        },
     ]);
     state
 }
@@ -53,20 +57,26 @@ fn module_loading_ends_when_the_loader_finishes() {
     let mut state = BootTracker::new(Phase::InitrdModuleLoading);
     queue_unit(&mut state, waiting(MODULE_LOADER, &[]), Duration::ZERO);
     state.apply(Vec::new());
-    assert_eq!(state.phase, Phase::InitrdModuleLoading);
+    assert_eq!(
+        state.phase,
+        BootvinePhase::OfTimeline(Phase::InitrdModuleLoading)
+    );
     state.apply(vec![BootChange::FinishJob {
         unit: MODULE_LOADER.to_owned(),
         result: BootvineJobEnding::Done,
         at: seconds(1),
     }]);
-    assert_eq!(state.phase, Phase::InitrdStartup);
+    assert_eq!(state.phase, BootvinePhase::OfTimeline(Phase::InitrdStartup));
     assert_eq!(state.finished_phases[0].reached_at, seconds(1));
 }
 
 #[test]
 fn every_phase_until_stage_two_leaves_a_row_with_its_own_unit_count() {
     let mut state = initrd_until_real_root();
-    state.apply(vec![BootChange::ManagerConnected { at: seconds(4) }]);
+    state.apply(vec![BootChange::ReachMilestone {
+        milestone: TestMilestone::ManagerConnected,
+        at: seconds(4),
+    }]);
     assert_eq!(
         finished_labels(&state),
         ["Initrd: systemd-modules-load", "Initrd", "Root switch"]
@@ -77,7 +87,10 @@ fn every_phase_until_stage_two_leaves_a_row_with_its_own_unit_count() {
         .map(|finished_phase| finished_phase.finished_units)
         .collect();
     assert_eq!(unit_counts, [1, 1, 0]);
-    assert_eq!(state.phase, Phase::StageTwoModuleLoading);
+    assert_eq!(
+        state.phase,
+        BootvinePhase::OfTimeline(Phase::StageTwoModuleLoading)
+    );
     assert_eq!(state.tally().done, 2);
 }
 
@@ -87,7 +100,10 @@ fn the_console_handover_closes_the_stage_two_row_once() {
     state.enter_console_handover(seconds(5));
     state.enter_console_handover(seconds(6));
     assert_eq!(finished_labels(&state), ["Stage 2"]);
-    assert_eq!(state.phase, Phase::ConsoleHandover);
+    assert_eq!(
+        state.phase,
+        BootvinePhase::OfBootvine(BootvineOwnPhase::ConsoleHandover)
+    );
 }
 
 #[test]
@@ -97,8 +113,14 @@ fn a_following_viewer_keeps_the_rows_of_earlier_phases() {
     following_viewer.carry_phases(CarriedPhases {
         finished_phases: leaving_viewer.finished_phases,
     });
-    assert_eq!(following_viewer.phase, Phase::RealRootSwitch);
-    following_viewer.apply(vec![BootChange::ManagerConnected { at: seconds(4) }]);
+    assert_eq!(
+        following_viewer.phase,
+        BootvinePhase::OfTimeline(Phase::RealRootSwitch)
+    );
+    following_viewer.apply(vec![BootChange::ReachMilestone {
+        milestone: TestMilestone::ManagerConnected,
+        at: seconds(4),
+    }]);
     assert_eq!(
         finished_labels(&following_viewer),
         ["Initrd: systemd-modules-load", "Initrd", "Root switch"]
@@ -108,10 +130,10 @@ fn a_following_viewer_keeps_the_rows_of_earlier_phases() {
 
 #[test]
 fn a_shutdown_viewer_carries_no_boot_rows() {
-    let mut shutdown_viewer = BootTracker::new(Phase::SystemShutdown);
+    let mut shutdown_viewer = BootTracker::<TestTimeline>::new(Phase::SystemShutdown);
     shutdown_viewer.carry_phases(CarriedPhases {
         finished_phases: vec![FinishedPhase {
-            phase: Phase::StageTwoStartup,
+            phase: BootvinePhase::OfTimeline(Phase::StageTwoStartup),
             finished_units: 3,
             failed_units: 0,
             started_at: seconds(1),
@@ -138,7 +160,7 @@ fn labels_of_earlier_versions_still_name_a_phase() {
     );
 }
 
-fn drawn_rows(state: &BootTracker<TestManager>, now: Duration, screen_height: u16) -> Vec<String> {
+fn drawn_rows(state: &BootTracker<TestTimeline>, now: Duration, screen_height: u16) -> Vec<String> {
     let mut boot_screen = BootScreen::new(state.clone(), Timing::default(), now);
     boot_screen.project(now);
     let area = Rect::new(0, 0, 120, screen_height);
@@ -166,9 +188,12 @@ fn drawn_rows(state: &BootTracker<TestManager>, now: Duration, screen_height: u1
 }
 
 #[test]
-fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
+fn a_phase_row_puts_its_name_and_kind_in_the_columns_of_the_units() {
     let mut state = initrd_until_real_root();
-    state.apply(vec![BootChange::ManagerConnected { at: seconds(4) }]);
+    state.apply(vec![BootChange::ReachMilestone {
+        milestone: TestMilestone::ManagerConnected,
+        at: seconds(4),
+    }]);
     queue_unit(
         &mut state,
         waiting("multi-user.target", &["app.service"]),
@@ -209,17 +234,15 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
         ),
         "drawn {rows:#?}"
     );
-    assert_eq!(
-        column_of("Initrd: systemd-modules-load", "Loads the kernel"),
-        column_of("Kind", "Description"),
-        "drawn {rows:#?}"
-    );
 }
 
 #[test]
 fn a_finished_phase_keeps_its_units_below_its_row_on_a_tall_screen() {
     let mut state = initrd_until_real_root();
-    state.apply(vec![BootChange::ManagerConnected { at: seconds(4) }]);
+    state.apply(vec![BootChange::ReachMilestone {
+        milestone: TestMilestone::ManagerConnected,
+        at: seconds(4),
+    }]);
     queue_unit(&mut state, waiting("app.service", &[]), seconds(4));
     let rows = drawn_rows(&state, seconds(5), 40);
     let row_of = |row_text: &str| {
