@@ -52,6 +52,7 @@ pkgs.runCommand "alpine-openrc-check"
     cat screen.txt
     grep -q "=== end of bootvine screen ===" screen.txt
     grep -q broken-example screen.txt
+    grep -q Runlevels screen.txt
     mkdir -p $out
     cp serial.log screen.txt $out/
   ''
