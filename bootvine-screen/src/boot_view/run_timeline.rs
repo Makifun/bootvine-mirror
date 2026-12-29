@@ -171,7 +171,7 @@ impl<Phase: Display> RunTimeline<'_, Phase> {
             color: self.colors.queued_bar,
         });
         let running_bar = match self.glyphs.growing_tip {
-            GrowingTip::Eighths(tips) => tips[7],
+            GrowingTip::Eighths([.., full_cell]) => full_cell,
             GrowingTip::Arrow(_) => self.glyphs.bead,
         };
         let ran = Segment {
@@ -197,7 +197,7 @@ const LEGEND_MARGIN: u16 = 4;
 impl<Phase: Display> RunTimeline<'_, Phase> {
     fn legend(&self) -> Line<'static> {
         let running_bar = match self.glyphs.growing_tip {
-            GrowingTip::Eighths(tips) => tips[7],
+            GrowingTip::Eighths([.., full_cell]) => full_cell,
             GrowingTip::Arrow(_) => self.glyphs.bead,
         };
         let keyed = |symbol: char, color: Color, meaning: &'static str| {
@@ -307,9 +307,10 @@ impl<Phase: Display> Widget for RunTimeline<'_, Phase> {
                 });
                 axis.tick_offsets().for_each(|offset| {
                     let label = axis.label(offset);
+                    let [_, axis_end] = axis.bounds();
                     let label_position = (axis.origin + offset)
                         .as_secs_f64()
-                        .min(axis.bounds()[1] - axis.columns_to_seconds(label.len() - 1));
+                        .min(axis_end - axis.columns_to_seconds(label.len() - 1));
                     ctx.print(label_position, label_row, label.fg(axis_color));
                 });
             })
@@ -345,15 +346,16 @@ struct TimeAxis {
 
 impl TimeAxis {
     fn new(origin: Duration, now: Duration, width: u16) -> Self {
+        let [smallest_step, .., largest_step] = AXIS_STEPS;
         let elapsed = now
             .checked_sub(origin)
             .expect("the screen clock never runs behind a reported timestamp")
-            .max(AXIS_STEPS[0]);
+            .max(smallest_step);
         let max_labels = u128::from((width / ANNOTATION_COLUMN_WIDTH).max(1));
         let step = AXIS_STEPS
             .into_iter()
             .find(|step| elapsed.as_nanos().div_ceil(step.as_nanos()) <= max_labels)
-            .unwrap_or(AXIS_STEPS[AXIS_STEPS.len() - 1]);
+            .unwrap_or(largest_step);
         let steps = u32::try_from(
             elapsed
                 .as_nanos()

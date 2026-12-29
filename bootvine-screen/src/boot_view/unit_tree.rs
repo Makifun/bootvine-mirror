@@ -195,8 +195,11 @@ fn spinner_at(now: Duration, frames: &'static [&'static str]) -> &'static str {
 fn label_only_columns(width: u16, timeout: TimeoutColumn) -> Columns {
     let constraints = with_trailing_columns(vec![Fill(1)], timeout);
     let solved = solved_widths(&constraints, width);
+    let [label, ..] = &*solved else {
+        panic!("the layout solves one area for each constraint");
+    };
     Columns {
-        label: solved[0].width,
+        label: label.width,
         constraints,
         annotations: AnnotationColumns::Hidden,
         state: StateColumn::Hidden,
@@ -220,10 +223,10 @@ impl Columns {
 }
 
 fn annotated_columns(width: u16, timeout: TimeoutColumn) -> Columns {
-    let (state, state_constraint, description_index) = if width >= NARROWEST_SCREEN_WITH_STATES {
-        (StateColumn::Shown, vec![Length(STATE_COLUMN_WIDTH)], 3)
+    let (state, state_constraint) = if width >= NARROWEST_SCREEN_WITH_STATES {
+        (StateColumn::Shown, vec![Length(STATE_COLUMN_WIDTH)])
     } else {
-        (StateColumn::Hidden, Vec::new(), 2)
+        (StateColumn::Hidden, Vec::new())
     };
     let constraints = with_trailing_columns(
         [Fill(LABEL_SHARE), Length(ANNOTATION_COLUMN_WIDTH)]
@@ -234,10 +237,17 @@ fn annotated_columns(width: u16, timeout: TimeoutColumn) -> Columns {
         timeout,
     );
     let solved = solved_widths(&constraints, width);
+    let (label, description) = match (state, &*solved) {
+        (StateColumn::Shown, [label, _, _, description, ..])
+        | (StateColumn::Hidden, [label, _, description, ..]) => (label, description),
+        (StateColumn::Shown | StateColumn::Hidden, _) => {
+            panic!("the layout solves one area for each constraint")
+        }
+    };
     Columns {
-        label: solved[0].width,
+        label: label.width,
         annotations: AnnotationColumns::Shown {
-            description_width: solved[description_index].width,
+            description_width: description.width,
         },
         state,
         constraints,

@@ -131,9 +131,12 @@ impl BootTreeNode {
 
     fn foldable_links(&self) -> usize {
         successors(Some(self), |cursor| {
-            (cursor.chain_role() == ChainRole::Link
-                && cursor.child_nodes()[0].chain_role() == ChainRole::Link)
-                .then(|| &cursor.child_nodes()[0])
+            match (cursor.chain_role(), cursor.child_nodes()) {
+                (ChainRole::Link, [only_child]) if only_child.chain_role() == ChainRole::Link => {
+                    Some(only_child)
+                }
+                (ChainRole::Link | ChainRole::End, _) => None,
+            }
         })
         .count()
         .checked_sub(1)

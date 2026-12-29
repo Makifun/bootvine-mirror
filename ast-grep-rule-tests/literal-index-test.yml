@@ -1,0 +1,8 @@
+id: literal-index
+valid:
+  - "fn label_width(solved: &[Rect]) -> u16 { let [label, ..] = solved else { panic!() }; label.width }"
+  - "fn record(units: &Units, unit: &UnitName) -> &UnitRecord { &units[unit] }"
+  - "fn frame(frames: &[&str], step: usize) -> &str { frames[step % frames.len()] }"
+invalid:
+  - "fn label_width(solved: &[Rect]) -> u16 { solved[0].width }"
+  - "fn description_width(solved: &[Rect]) -> u16 { solved[3].width }"

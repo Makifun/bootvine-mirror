@@ -257,12 +257,11 @@ fn sender_name_in(message: &[u8]) -> Option<TextValue> {
 
 fn relabel_well_known_sender(message: &mut [u8]) {
     if let Some(TextValue { start, length }) = sender_name_in(message)
-        && length >= 2
-        && let Some(name) = message.get_mut(start..start + length)
-        && name[0] != UNIQUE_NAME_MARKER
-        && name[1] != b'.'
+        && let Some([first_byte, second_byte, ..]) = message.get_mut(start..start + length)
+        && *first_byte != UNIQUE_NAME_MARKER
+        && *second_byte != b'.'
     {
-        name[0] = UNIQUE_NAME_MARKER;
+        *first_byte = UNIQUE_NAME_MARKER;
     }
 }
 

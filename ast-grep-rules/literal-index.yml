@@ -1,0 +1,14 @@
+id: literal-index
+language: rust
+severity: error
+message: "A literal index names a position, not what is stored there."
+note: "Bind the elements by name with an array or slice pattern, or use first() or last()."
+files:
+  - "*/src/**/*.rs"
+ignores:
+  - "**/*_tests.rs"
+rule:
+  kind: index_expression
+  has:
+    kind: integer_literal
+    nthChild: 2

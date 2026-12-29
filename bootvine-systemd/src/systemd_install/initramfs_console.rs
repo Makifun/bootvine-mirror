@@ -159,7 +159,8 @@ mod tests {
 
     #[test]
     fn the_shipped_unit_starts_after_the_known_console_units() {
-        let ordered_units = units_ordered_around(PACKAGED_UNITS[0].contents);
+        let [viewer_unit, ..] = &PACKAGED_UNITS;
+        let ordered_units = units_ordered_around(viewer_unit.contents);
         [
             "dracut-cmdline-ask.service",
             "breakpoint-pre-udev.service",

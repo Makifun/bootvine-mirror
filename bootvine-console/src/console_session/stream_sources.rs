@@ -80,7 +80,8 @@ impl ConsoleContentWatch {
         let mut watched = [PollFd::new(self.contents.get_ref(), PollFlags::PRI)];
         poll(&mut watched, Some(&Timespec::default()))
             .expect("polling the contents of bootvine's console succeeds");
-        if watched[0].revents().contains(PollFlags::PRI) {
+        let [console_contents] = watched;
+        if console_contents.revents().contains(PollFlags::PRI) {
             ConsoleOverwrite::Overwritten
         } else {
             ConsoleOverwrite::Untouched

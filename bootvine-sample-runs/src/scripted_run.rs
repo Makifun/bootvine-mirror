@@ -379,7 +379,11 @@ impl Script {
         describe: fn(&str) -> Option<&'static str>,
         now: Duration,
     ) -> Vec<BootChange> {
-        once(BootChange::SetRoot(self.steps[0].unit_key()))
+        let opening_step = self
+            .steps
+            .first()
+            .expect("a scripted run has at least one step");
+        once(BootChange::SetRoot(opening_step.unit_key()))
             .chain(self.jobs.iter().map(|job| BootChange::TrackUnit {
                 facts: job.facts(describe),
                 activity: job.initial_activity(),

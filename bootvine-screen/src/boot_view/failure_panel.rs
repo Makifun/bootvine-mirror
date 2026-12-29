@@ -14,7 +14,6 @@ use ratatui_widgets::table::{Row, Table};
 use super::{
     fit_width, rule,
     screen_spacing::{COLUMN_GAP_WIDTH, TEXT_ROW_HEIGHT, text_width},
-    solved_widths,
 };
 use crate::{
     boot_model::{
@@ -134,19 +133,19 @@ impl<'a, Timeline: BootTimeline> FailurePanel<'a, Timeline> {
             .map(|failed| text_width(suffix_reason(&telling_line(failed))))
             .max()
             .unwrap_or_default();
-        let solved = solved_widths(
-            &[
+        let [_, label, telling_line, reason] = Rect::new(0, 0, width, TEXT_ROW_HEIGHT).layout(
+            &Layout::horizontal([
                 Length(text_width(self.glyphs.failed)),
                 Max(widest_label),
                 Min(TELLING_LINE_MIN_WIDTH),
                 Max(widest_reason),
-            ],
-            width,
+            ])
+            .spacing(COLUMN_GAP_WIDTH),
         );
         ColumnWidths {
-            label: solved[1].width,
-            telling_line: solved[2].width,
-            reason: solved[3].width,
+            label: label.width,
+            telling_line: telling_line.width,
+            reason: reason.width,
         }
     }
 

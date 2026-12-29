@@ -98,8 +98,9 @@ mod tests {
 
     #[test]
     fn the_expected_unit_runs_the_binary_of_its_prefix() {
+        let [viewer_unit, ..] = &PACKAGED_UNITS;
         let expected = expected_unit_contents(
-            &PACKAGED_UNITS[0],
+            viewer_unit,
             Path::new("/nix/store/hash-bootvine/lib/systemd/system/bootvine.service"),
         );
         assert!(expected.contains("/nix/store/hash-bootvine/bin/bootvine"));
