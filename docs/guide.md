@@ -29,21 +29,38 @@ _`boot-on-vt` demo · the kernel console's look, with Terminus's glyphs and 16 c
 From top to bottom:
 
 1. **The header**: the host name, the system and its generation on NixOS
-   (otherwise the `PRETTY_NAME` from `os-release`), and the kernel. Once the
-   boot has left the initrd, the total time since the kernel started sits on the
-   right.
+   (otherwise the `PRETTY_NAME` from `os-release`), and the kernel. Right of
+   them systemd reports on itself, under its own property names:
+   `SystemState` (`initializing`, `starting`, `running`, `degraded`,
+   `maintenance`, `stopping`), `NJobs` (jobs still queued), `NInstalledJobs`
+   (jobs queued since it started) and `NFailedUnits`. Once the boot has left
+   the initrd, the total time since the kernel started sits on the right.
 2. **The phases**: a row for each [phase](architecture.md#phases), in the
    same columns as the units:
    - the label, such as `Initrd: systemd-modules-load` (the part of the initrd
      until `systemd-modules-load.service` has finished), `Initrd` and
      `Root switch`, with how many units finished in the phase and how many of
      them failed;
-   - `Phase` in the `Kind` column, what happens in the phase under
-     `Description`, and how long it took under `Running`;
+   - `Phase` in the `Kind` column and how long it took under `Running`;
    - when rows are left over, a finished phase keeps the units that finished
      in it below its row, the most recent phase first, cut with `… N more`;
    - the phase still running is the last row, with its units below it. During
      `Hand-over` its description names what the console is handed to.
+   What happens in each phase, in the names NixOS gives them (a build for
+   another systemd distribution says `Switch root`, `Userspace` and
+   `User manager`, as systemd does):
+
+   | Phase | What happens |
+   | --- | --- |
+   | Initrd: systemd-modules-load | Loads the kernel modules listed for the initrd |
+   | Initrd | Devices appear, the root file system is unlocked and mounted |
+   | Root switch | systemd re-executes itself from the root file system |
+   | Stage 2: systemd-modules-load | Loads the kernel modules listed for the system |
+   | Stage 2 | Mounts, network and services up to the default target |
+   | Hand-over | The display manager or a login prompt takes the console |
+   | Shutdown | Services stop, then file systems unmount |
+   | User | Services of the user session up to its default target |
+
 3. **The tree** of units with a pending job, below the running phase. Each
    unit is nested under the unit waiting on it, below the target the boot is
    heading for, such as `graphical.target`:
@@ -54,6 +71,10 @@ From top to bottom:
      marks are in [marks per font](#marks-per-font);
    - a failed unit in bold red broke or timed out; dimmed red failed only
      because a unit it needed did;
+   - on a console at least 180 columns wide, the `State` column prints what
+     the init system says about the unit, in its own words: the type of the pending job and the unit's state, such as
+     `start: activating` or `stop: deactivating`, or the job's type and
+     result once it is gone, such as `start: done` or `start: timeout`;
    - the `Running` column counts up while a unit runs, and after 5 seconds the
      `Timeout` column shows the limit systemd will stop it at, red once it
      is passed;
@@ -187,6 +208,9 @@ On a poweroff, reboot or halt the tree turns around:
   it;
 - each unit being stopped sits under the units that have to stop before it,
   so the unit holding up the shutdown is at the bottom of its branch;
+- a user's session, `user@1000.service`, opens into the units its own
+  `systemd --user` is still stopping, so a session that holds up the
+  shutdown shows which of its services does;
 - the screen stays until systemd hands over to `systemd-shutdown`.
 
 ## Passphrase prompts

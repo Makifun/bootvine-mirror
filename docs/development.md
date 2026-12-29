@@ -7,7 +7,7 @@
 | `bootvine/` | the published crate: the `bootvine` binary, which is the command line only |
 | `bootvine-console/` | the console session: taking over the terminal, the live runtime and the screen loop |
 | `bootvine-screen/` | the screen as data and pure functions |
-| `bootvine-service-manager/` | the `ServiceManager` trait the init crates implement, with the types and errors it shares and the install and health procedures written against it |
+| `bootvine-service-manager/` | the `ServiceManager` traits the init crates implement and the `BootTimeline` trait, with the types and errors it shares and the install and health procedures written against it |
 | `bootvine-systemd/`, `bootvine-openrc/` | the systemd and OpenRC sides |
 | `scripted-demos/` | the scripted demos and the VHS tapes that record them |
 | `vm-tests/` | the VM checks: `nixos/` with sample machines, the flows that run on them and shared features and helpers, and `distributions/` for other distributions |
@@ -21,15 +21,23 @@ Work inside the dev shell (`direnv allow` once, with
 [direnv](https://direnv.net)). Version control is
 [jj](https://github.com/jj-vcs/jj), not the `git` CLI.
 
-`cargo build` and `cargo test` act on every crate. `bootvine` builds for
-systemd by default, or for OpenRC with `--no-default-features --features openrc`.
-The service manager is chosen at compile time, so the two features exclude each
-other; lint both builds before committing.
+`cargo build` and `cargo test` act on every crate. The service manager and the
+boot timeline are chosen at compile time, by three features of `bootvine`:
+
+| Features | Service manager | Phases named after |
+| --- | --- | --- |
+| default (`nixos`, which enables `systemd`) | systemd | NixOS: `Stage 2`, `Root switch` |
+| `--no-default-features --features systemd` | systemd | systemd: `Userspace`, `Switch root` |
+| `--no-default-features --features openrc` | OpenRC | OpenRC: `Runlevels` |
+
+`systemd` and `openrc` exclude each other; lint all three builds before
+committing.
 
 ## Before committing
 
 ```sh
 cargo clippy --workspace --all-targets
+cargo clippy -p bootvine --all-targets --no-default-features --features systemd
 cargo clippy -p bootvine --all-targets --no-default-features --features openrc
 ast-grep scan --error
 cargo fmt --all
@@ -129,7 +137,7 @@ journalctl -b -t bootvine -o json --output-fields=MESSAGE,HOST,RUN,FINISHED_PHAS
 | `starting bootvine` | `VERSION` | the process started |
 | `drew the first frame` | `TOOK_MS` | the end of the blank stretch before a viewer shows anything |
 | `connected to the system manager` | `ATTEMPT`, `TOOK_MS` | units can be listed; `Again` follows a root switch |
-| `watching the boot` | `UNIT`, `PHASE`, `PID`, `TRANSPORT` | the phase this viewer started in |
+| `watching the boot` | `UNIT`, `STAGE`, `PID`, `TRANSPORT` | the stage of systemd this viewer started in: `initrd`, `userspace`, `shutdown` or `user-manager` |
 | `phase finished` | `FINISHED_PHASE`, `NEXT_PHASE`, `TOOK_MS`, `UNITS`, `FAILED` | every phase boundary |
 | `lost the connection to the system manager` | | PID 1 re-executes at the root switch, or exits at shutdown |
 | `another viewer follows, leaving the last frame in front` | | the virtual-terminal viewer makes way for kmscon |

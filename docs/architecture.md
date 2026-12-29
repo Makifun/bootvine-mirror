@@ -251,19 +251,41 @@ A boot passes through phases, and so does the code: each crate has a
 across them (`maintenance_shell`, `viewer_succession`, `hibernation_resume`).
 Each finished phase leaves a row on screen and a bar on the timeline.
 
-| Phase (`Phase` variant) | Row | Starts when | Ends when | Module |
-| --- | --- | --- | --- | --- |
-| `InitrdModuleLoading` | Initrd: systemd-modules-load | bootvine starts in the initrd | `systemd-modules-load.service` has finished | `kernel_module_loading` |
-| `InitrdStartup` | Initrd | | PID 1 closes its socket to switch root | |
-| `RealRootSwitch` | Root switch | | bootvine reaches the manager in the real root | `real_root_switch` |
-| `StageTwoModuleLoading` | Stage 2: systemd-modules-load | | `systemd-modules-load.service` has finished | `kernel_module_loading` |
-| `StageTwoStartup` | Stage 2 | | the default target is reached or a display manager starts | `stage_two_startup` |
-| `ConsoleHandover` | Hand-over | | another program takes the console, or the wait runs out | `console_handover` |
-| `SystemShutdown` | Shutdown | `shutdown.target` is queued | systemd hands over to `systemd-shutdown` | `system_shutdown` |
-| `UserSessionStartup` | User | `bootvine --user` starts | the session's default target is reached | |
+A phase is not a notion of the init system. The service manager reports where
+it is and what it reached; how those stretch into phases, and what the phases
+are called, belongs to the operating system. Two operating systems that share
+a service manager can therefore lay out their boot differently:
 
-- A manager that does not track module loading, such as OpenRC, starts in
-  `StageTwoStartup`.
+- **The service manager** reports its stage when a viewer starts
+  (`SystemdManagerStage`: `initrd`, `userspace`, `shutdown`, `user-manager`)
+  and its milestones while it runs (`SystemdMilestone`: the manager answered,
+  the kernel modules are loaded, the switch to the real root started), as
+  `BootChange::ReachMilestone`.
+- **The boot timeline** (`BootTimeline`) names the phases, picks the one a
+  stage starts in and the one a milestone leads to, and says how each is
+  drawn. It is chosen when bootvine is built, like the service manager.
+- **bootvine's own phase**, `Hand-over`, is kept apart from the timeline's
+  (`BootvinePhase`), since no init system knows about it.
+
+| Timeline | Built with | Phases |
+| --- | --- | --- |
+| `NixosStages` | the `nixos` feature, in the default set | Initrd: systemd-modules-load, Initrd, Root switch, Stage 2: systemd-modules-load, Stage 2, Shutdown, User |
+| `SystemdStages` | the `systemd` feature alone | Initrd: systemd-modules-load, Initrd, Switch root, Userspace: systemd-modules-load, Userspace, Shutdown, User manager |
+| `OpenrcRunlevels` | the `openrc` feature | Runlevels, Shutdown, User services |
+
+The phases of a systemd machine, in NixOS's names and systemd's:
+
+| NixOS | systemd | Ends when | Module |
+| --- | --- | --- | --- |
+| Initrd: systemd-modules-load | Initrd: systemd-modules-load | `systemd-modules-load.service` has finished | `kernel_module_loading` |
+| Initrd | Initrd | PID 1 closes its socket to switch root | |
+| Root switch | Switch root | the manager in the real root reports that userspace started (`UserspaceTimestampMonotonic`) | `real_root_switch` |
+| Stage 2: systemd-modules-load | Userspace: systemd-modules-load | `systemd-modules-load.service` has finished | `kernel_module_loading` |
+| Stage 2 | Userspace | the default target is reached or a display manager starts | `stage_two_startup` |
+| Hand-over | Hand-over | another program takes the console, or the wait runs out | `console_handover` |
+| Shutdown | Shutdown | systemd hands over to `systemd-shutdown` | `system_shutdown` |
+| User | User manager | the session's default target is reached | |
+
 - When [another viewer follows](#a-viewer-that-follows), the leaving viewer
   writes its finished phases to `/run/bootvine/finished-phases.toml` and the
   following one starts with those rows. The units of those phases are not
@@ -320,6 +342,27 @@ short:
 
 If the display manager switches terminals while it stops, it is no longer
 running, so bootvine takes the console back.
+
+#### User managers
+
+To PID 1, a user's whole session is one unit, `user@UID.service`, and its stop
+job stays pending for as long as anything in the session refuses to stop. The
+units behind it belong to another manager: the `systemd --user` of that user,
+with its own units, jobs and private socket. As soon as a stop job for
+`user@UID.service` is queued, bootvine connects to
+`/run/user/UID/systemd/private` as root, subscribes, and feeds that manager's
+jobs into the same tree, below `user@UID.service`:
+
+- a unit is keyed by the manager that owns it and its name
+  (`BootvineUnitKey`), since both managers have a `dbus.service` and number
+  their jobs from one;
+- which job waits for which comes from the manager itself (`GetJobBefore`),
+  for the system manager and the user managers alike;
+- a user manager that is already gone, or whose socket disappears while
+  bootvine connects, is an expected outcome and leaves `user@UID.service` as
+  a single row;
+- only the shutdown viewer follows user managers. During boot
+  `user@UID.service` stays one row.
 
 `VT_ACTIVATE` only queues a switch. While the terminal in front is in
 `VT_PROCESS` mode, as logind keeps a graphical session's terminal, the kernel
@@ -511,12 +554,12 @@ answered by `ConsoleSuccessorAnswered`.
 
 | Crate | Holds | Depends on |
 | --- | --- | --- |
-| `bootvine-service-manager` | the `ServiceManager` trait and the plain data it names: `BootChange`, `Phase`, unit names and facts, password requests, the manager vocabulary, `ConsoleSessionError`, `InstallError` | `futures-core`, serde, toml, zeroize |
+| `bootvine-service-manager` | the `ServiceManager` traits, the `BootTimeline` trait and the plain data they name: `BootChange`, unit facts, password requests, the `Bootvine…` answers, `ConsoleSessionError`, `InstallError` | `futures-core`, serde, toml, zeroize |
 | `bootvine-screen` | the components and their views: `Component`, `Viewed`, `BootWatch`, `Message`, `Command`, `Subscription`; settings parsing | `bootvine-service-manager`, ratatui's core and widgets, serde, petgraph, `futures-core` and other pure libraries |
-| `bootvine-systemd` | `SystemdLink`: the job feed over the private socket, journal lines, the password agent, status output and the systemd vocabulary | `bootvine-service-manager`, `bootvine-screen`, zbus, sdjournal, tokio, rustix |
-| `bootvine-openrc` | `OpenrcLink`: service state from `/run/openrc`, the dependency cache and the OpenRC vocabulary | `bootvine-service-manager`, `bootvine-screen`, inotify, rustix |
-| `bootvine-console` | the live runtime, the console (virtual terminal, `/dev/vcs12`, printk, font, resume console) and the screen loop, generic over `ServiceManager`; the install and health procedures written against the trait, config reading and the monotonic clock | the screen and trait crates, tokio, crossterm, rustix, inotify |
-| `bootvine` | the command line; `main` picks the `ServiceManager` implementation | the console, screen and trait crates, and the one init crate its `systemd` or `openrc` feature enables |
+| `bootvine-systemd` | `SystemdLink`: the job feed over the private socket, journal lines, the password agent, status output, systemd's terms, and the timelines `NixosStages` and `SystemdStages` | `bootvine-service-manager`, `bootvine-screen`, zbus, sdjournal, tokio, rustix |
+| `bootvine-openrc` | `OpenrcLink`: service state from `/run/openrc`, the dependency cache, OpenRC's terms and the timeline `OpenrcRunlevels` | `bootvine-service-manager`, `bootvine-screen`, inotify, rustix |
+| `bootvine-console` | the live runtime, the console (virtual terminal, `/dev/vcs12`, printk, font, resume console) and the screen loop, generic over the `BootTimeline`; the install and health procedures written against the trait, config reading and the monotonic clock | the screen and trait crates, tokio, crossterm, rustix, inotify |
+| `bootvine` | the command line; `main` picks the `BootTimeline`, and with it the service manager | the console, screen and trait crates, and the one init crate its `systemd` or `openrc` feature enables |
 
 Each init crate exports its link struct, its error type and its vocabulary;
 everything else is private, and `#![deny(unreachable_pub)]` keeps it so.
@@ -540,10 +583,23 @@ The compiler keeps this shape:
 
 ### Service managers
 
-One trait, `ServiceManager` in `bootvine-service-manager`, is everything the
-runtime asks of an init system. Each init crate implements it directly, and
-`bootvine`'s `main` is the only place that names one: the `systemd` and
-`openrc` features exclude each other. An init crate's error types absorb the
+`ServiceManager` in `bootvine-service-manager` is everything the runtime asks
+of an init system. It is the sum of four traits, so each part of bootvine
+asks only for what it uses, and an init system that lacks a capability keeps
+the trait's default:
+
+| Trait | Holds | Defaults |
+| --- | --- | --- |
+| `UnitVocabulary` | the init system's own terms as associated types (`UnitName`, `UnitState`, `JobType`, `JobResult`, `FailureReason`, `ManagerStage`, `Milestone`, `ManagerReport`), all `Display`, and what the shared model must know about them | a unit is labelled by its name and drawn plain; no shell units, no unit milestones |
+| `BootFeed` | the stream of `BootChange`s, the manager's stage, whether the boot still runs | none |
+| `ConsoleInteraction` | passwords, prompts of other programs, the display manager, the console's successor, the init system's status output | nothing to answer, nothing to silence |
+| `SystemInstall` | packaged files, initramfs hooks, activating, deactivating, the health check | no initramfs hooks, nothing to reload |
+
+The screen crate is generic over a `BootTimeline` and reaches the unit
+vocabulary through its `Manager`; it never sees the other three traits. Each
+init crate implements the traits directly, and `bootvine`'s `main` is the
+only place that names a timeline: the `systemd` and `openrc` features exclude
+each other, and `nixos` adds NixOS's phase names to `systemd`. An init crate's error types absorb the
 shared `ConsoleSessionError` and `InstallError` through `From`, so the generic
 code in `bootvine` returns `Manager::ManagerError` or `Manager::InstallError`:
 
@@ -553,19 +609,21 @@ code in `bootvine` returns `Manager::ManagerError` or `Manager::InstallError`:
   still running, answering a password, whether a shell or the display manager
   is starting, and keeping the init system's own status output quiet while the
   screen runs.
-- **Plain calls** for what is known at once: the vocabulary, the starting
-  phase, whether a prompt shows right now.
-- **Associated types** for the init system's own terms: `UnitName`,
-  `UnitState`, `JobType` and `JobResult`. systemd fills them with its unit
-  names, `ActiveState`, job types and job results; OpenRC with a service or
-  runlevel and its service states. The screen's model, messages and views
-  take the manager as a type parameter and store these values as they are.
+- **Plain calls** for what is known at once: the manager's stage, whether a
+  prompt shows right now.
+- **Associated types** for the init system's own terms. systemd fills them
+  with its unit names (keyed by the manager that owns them), `ActiveState`,
+  job types, job results and `SystemState`; OpenRC with a service or runlevel
+  and its service states. The model stores these values as they are, and the
+  screen prints them through `Display`: the `State` column of a unit and the
+  manager's report in the header are the init system's words, not bootvine's.
 - **Associated functions** for what the shared model must know about those
-  terms: a unit's label and how it is drawn (`unit_label`, `unit_drawing`),
-  how far a unit state is (`unit_progress`), which way a job goes
-  (`job_direction`) and how it ended (`job_ending`). Their answers are the
-  `Bootvine…` enums, the only vocabulary the tree, tally and phases reason
-  with.
+  terms: how a unit is drawn (`unit_label`, `unit_drawing`), how far a unit
+  state is (`unit_progress`), which way a job goes (`job_direction`) and how
+  it ended (`job_ending`). Their answers are the `Bootvine…` enums, the only
+  vocabulary the tree, tally and phases reason with. A type whose name starts
+  with `Bootvine` is bootvine's own notion; every other term is the init
+  system's.
 
 Errors are the link's own `ManagerError`, also for a lost boot feed. No stream
 or future is boxed and no channel lies between them: the loop pins the merged
@@ -576,8 +634,8 @@ future; the loop polls those beside the inputs and feeds their messages
 back to `update`. Console commands stay `Performed::Now`, so their effects keep
 their order.
 
-`bootvine` builds with the `systemd` feature by default and `openrc` on
-request. At start it detects the running manager (`/run/systemd/system`, then
+`bootvine` builds with the `nixos` and `systemd` features by default and
+`openrc` on request. At start it detects the running manager (`/run/systemd/system`, then
 `/run/openrc/softlevel`) among the compiled-in links and runs the same generic
 code with it. A build for Alpine or Gentoo leaves out `systemd` and so has
 neither zbus nor the journal reader.
