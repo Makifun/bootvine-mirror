@@ -327,7 +327,7 @@ impl PasswordPopup<'_> {
 
 impl Widget for PasswordPopup<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        buf.set_style(area, Style::new().fg(self.colors.backdrop));
+        buf.set_style(area, Style::new().fg(self.colors.backdrop).bg(Color::Reset));
         let paragraph = self.paragraph();
         let wanted_width = u16::try_from(paragraph.line_width().min(usize::from(u16::MAX)))
             .expect("the width is capped at u16::MAX")
