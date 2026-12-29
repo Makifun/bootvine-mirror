@@ -23,22 +23,24 @@ Work inside the dev shell (`direnv allow` once, with
 [jj](https://github.com/jj-vcs/jj), not the `git` CLI.
 
 `cargo build` and `cargo test` act on every crate. The service manager and the
-boot timeline are chosen at compile time, by three features of `bootvine`:
+boot timeline are chosen at compile time, by features of `bootvine`:
 
 | Features | Service manager | Phases named after |
 | --- | --- | --- |
 | default (`nixos`, which enables `systemd`) | systemd | NixOS: `Stage 2`, `Root switch` |
 | `--no-default-features --features systemd` | systemd | systemd: `Userspace`, `Switch root` |
+| `--no-default-features --features dracut` | systemd | dracut's hook points in the initrd, then systemd's |
 | `--no-default-features --features openrc` | OpenRC | OpenRC: `Runlevels` |
 
-`systemd` and `openrc` exclude each other; lint all three builds before
-committing.
+`systemd` and `openrc` exclude each other, and so do `nixos` and `dracut`;
+lint all four builds before committing.
 
 ## Before committing
 
 ```sh
 cargo clippy --workspace --all-targets
 cargo clippy -p bootvine --all-targets --no-default-features --features systemd
+cargo clippy -p bootvine --all-targets --no-default-features --features dracut
 cargo clippy -p bootvine --all-targets --no-default-features --features openrc
 ast-grep scan --error
 cargo fmt --all
@@ -112,9 +114,25 @@ clash with [QEMU](https://www.qemu.org).
 ### Checks on other distributions
 
 The checks in `vm-tests/distributions/` boot a distribution image in QEMU and
-read a report from the serial console. They use `bootvine-static-systemd` or
-`bootvine-static-openrc`, since those images have no Nix store. To update one, change the release and hash of the image at
-the top of its `check.nix`; `nix build` prints the new hash after a mismatch.
+read a report from the serial console. They use a static bootvine, since
+those images have no Nix store, and each asserts the phases of the timeline
+its build was compiled with:
+
+| Check | Image | Static package | Timeline |
+| --- | --- | --- | --- |
+| `vm-fedora-dracut` | Fedora Cloud | `bootvine-static-dracut` | `DracutStages` |
+| `vm-ubuntu-dracut` | Ubuntu cloud image | `bootvine-static-dracut` | `DracutStages` |
+| `vm-arch-mkinitcpio` | Arch Linux cloud image | `bootvine-static-systemd` | `SystemdStages` |
+| `vm-alpine-openrc` | Alpine | `bootvine-static-openrc` | `OpenrcRunlevels` |
+
+The three systemd checks share `cloud-image-check.nix`: cloud-init installs
+bootvine and rebuilds the initramfs on a first boot, and a second boot prints
+`bootvine health` and the phase boundaries from the journal. They are in the
+`distributions` group only, so `nu tasks/vm-checks.nu run quick` and CI do
+not run them. To update one, change the release and hash of the image at the
+top of its `check.nix`; `nix build` prints the new hash after a mismatch.
+Arch's mirror keeps only recent image builds, so that one needs a new build
+number now and then.
 
 ## Reading a boot from the journal
 

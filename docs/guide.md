@@ -48,7 +48,9 @@ From top to bottom:
      `Hand-over` its description names what the console is handed to.
    What happens in each phase, in the names NixOS gives them (a build for
    another systemd distribution says `Switch root`, `Userspace` and
-   `User manager`, as systemd does):
+   `User manager`, as systemd does, and a build for a dracut initramfs
+   splits `Initrd` at dracut's hook points: `pre-udev`, `initqueue`, `mount`
+   and `pre-pivot`):
 
    | Phase | What happens |
    | --- | --- |

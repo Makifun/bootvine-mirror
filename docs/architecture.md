@@ -271,6 +271,7 @@ a service manager can therefore lay out their boot differently:
 | --- | --- | --- |
 | `NixosStages` | the `nixos` feature, in the default set | Initrd: systemd-modules-load, Initrd, Root switch, Stage 2: systemd-modules-load, Stage 2, Shutdown, User |
 | `SystemdStages` | the `systemd` feature alone | Initrd: systemd-modules-load, Initrd, Switch root, Userspace: systemd-modules-load, Userspace, Shutdown, User manager |
+| `DracutStages` | the `dracut` feature | Initrd: dracut pre-udev, Initrd: dracut initqueue, Initrd: dracut mount, Initrd: dracut pre-pivot, then as `SystemdStages` from Switch root on |
 | `OpenrcRunlevels` | the `openrc` feature | Runlevels, Shutdown, User services |
 
 The phases of a systemd machine, in NixOS's names and systemd's:
@@ -285,6 +286,22 @@ The phases of a systemd machine, in NixOS's names and systemd's:
 | Hand-over | Hand-over | another program takes the console, or the wait runs out | `console_handover` |
 | Shutdown | Shutdown | systemd hands over to `systemd-shutdown` | `system_shutdown` |
 | User | User manager | the session's default target is reached | |
+
+A timeline can also end a phase when a unit of the operating system has
+finished, by naming it in `BootTimeline::phase_units`: the feed keeps such a
+unit's state, and the model enters the unit's phase once it has settled, only
+ever forwards. `DracutStages` uses this for the hook points of a dracut
+initrd, which run as units in the order dracut.bootup(7) gives:
+
+| Phase | Ends when |
+| --- | --- |
+| Initrd: dracut pre-udev | `dracut-pre-udev.service` has finished: the command line is parsed and the hooks before udev ran |
+| Initrd: dracut initqueue | `dracut-initqueue.service` has finished: udev found the devices the root needs |
+| Initrd: dracut mount | `dracut-mount.service` has finished: the root file system is mounted on `/sysroot` |
+| Initrd: dracut pre-pivot | PID 1 closes its socket to switch root |
+
+Arch Linux's mkinitcpio with the `systemd` hook has no such hook units, so it
+uses `SystemdStages`.
 
 - When [another viewer follows](#a-viewer-that-follows), the leaving viewer
   writes its finished phases to `/run/bootvine/finished-phases.toml` and the
@@ -599,7 +616,8 @@ The screen crate is generic over a `BootTimeline` and reaches the unit
 vocabulary through its `Manager`; it never sees the other three traits. Each
 init crate implements the traits directly, and `bootvine`'s `main` is the
 only place that names a timeline: the `systemd` and `openrc` features exclude
-each other, and `nixos` adds NixOS's phase names to `systemd`. An init crate's error types absorb the
+each other, and `nixos` or `dracut` lays out a systemd boot the way that
+operating system or initramfs generator does. An init crate's error types absorb the
 shared `ConsoleSessionError` and `InstallError` through `From`, so the generic
 code in `bootvine` returns `Manager::ManagerError` or `Manager::InstallError`:
 

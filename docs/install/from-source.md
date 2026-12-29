@@ -23,8 +23,12 @@ PID 1. Building needs Rust and a C toolchain, and no library headers.
    git clone https://codeberg.org/wvhulle/bootvine
    cd bootvine
    git checkout "$(git describe --tags --abbrev=0)"
-   cargo build --release --locked -p bootvine
+   cargo build --release --locked -p bootvine --no-default-features --features dracut,fontconfig,sample-runs
    ```
+
+   The feature picks how the boot is laid out in phases: `dracut` where
+   dracut builds the initramfs (Fedora, openSUSE, current Ubuntu), `systemd`
+   for any other systemd machine. The default features are NixOS's.
 
 3. Copy the binary and the systemd files into place, and enable the units,
    which show stage 2 and the shutdown:
