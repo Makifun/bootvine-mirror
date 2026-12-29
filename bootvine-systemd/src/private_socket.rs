@@ -276,7 +276,9 @@ mod tests {
     use zbus::{
         Connection, Guid, Message, MessageStream, connection::Builder as ConnectionBuilder,
         fdo::ConnectionCredentials, message::Type as MessageType, names::MemberName,
+        proxy::CacheProperties,
     };
+    use zbus_systemd::systemd1::ManagerProxy;
 
     use super::*;
 
@@ -400,6 +402,27 @@ mod tests {
             .build()
             .expect("a tokio runtime starts")
             .block_on(future)
+    }
+
+    #[test]
+    fn generated_proxy_calls_reach_the_caller() {
+        run_on_tokio(async {
+            let ConnectedPair { client, manager } =
+                connected_pair(|stream| ConnectionBuilder::socket(SystemdPrivateSocket(stream)))
+                    .await
+                    .expect("the client and the fake manager connect");
+            tokio::spawn(answer_like_systemd(manager));
+            let manager_proxy = ManagerProxy::builder(&client)
+                .cache_properties(CacheProperties::No)
+                .build()
+                .await
+                .expect("a proxy without a property cache builds without a call");
+            let target = timeout(Duration::from_secs(5), manager_proxy.get_default_target())
+                .await
+                .expect("the reply arrives in time")
+                .expect("the reply is accepted");
+            assert_eq!(target, "graphical.target");
+        });
     }
 
     #[test]

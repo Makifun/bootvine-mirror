@@ -12,13 +12,14 @@ use bootvine_screen::boot_model::{
     Activity, BootProgress, JobResult, JobType, Scope, UnitFacts, UnitKind,
 };
 use futures::{FutureExt, Stream, StreamExt, future::select};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio::{net::UnixStream, time::timeout};
 use zbus::{
-    Connection, DynamicType, MatchRule, Message, MessageStream, OwnedObjectPath, OwnedVariant,
-    Type, connection::Builder as ConnectionBuilder, message::Type as MessageType,
+    Connection, DynamicType, MatchRule, Message, MessageStream, OwnedObjectPath,
+    connection::Builder as ConnectionBuilder, message::Type as MessageType, proxy::CacheProperties,
     wire::DynamicDeserialize,
 };
+use zbus_systemd::systemd1::{JobProxy, ManagerProxy};
 
 use crate::{
     descriptor_streams::{CarriedItem, unfold_carrying},
@@ -34,7 +35,6 @@ const DESTINATION: &str = "org.freedesktop.systemd1";
 const MANAGER_PATH: &str = "/org/freedesktop/systemd1";
 const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
 const UNIT_INTERFACE: &str = "org.freedesktop.systemd1.Unit";
-const JOB_INTERFACE: &str = "org.freedesktop.systemd1.Job";
 const PROPERTIES_INTERFACE: &str = "org.freedesktop.DBus.Properties";
 const PRIVATE_SOCKET: &str = "/run/systemd/private";
 const SIGNAL_QUEUE_CAPACITY: NonZeroUsize = NonZeroUsize::new(4096).expect("4096 is not zero");
@@ -85,22 +85,21 @@ pub(crate) struct JobListing {
     pub(crate) kind: JobType,
 }
 
-#[derive(Deserialize, Type)]
-struct ListedJob {
-    id: u32,
-    unit: String,
-    kind: String,
-    _job_state: String,
-    _job_path: OwnedObjectPath,
-    _unit_path: OwnedObjectPath,
-}
+type ListedJob = (
+    u32,
+    String,
+    String,
+    String,
+    OwnedObjectPath,
+    OwnedObjectPath,
+);
 
 impl From<ListedJob> for JobListing {
-    fn from(listed_job: ListedJob) -> Self {
+    fn from((id, unit, kind, _job_state, _job_path, _unit_path): ListedJob) -> Self {
         Self {
-            id: listed_job.id,
-            unit: listed_job.unit,
-            kind: JobType::from(listed_job.kind.as_str()),
+            id,
+            unit,
+            kind: JobType::from(kind.as_str()),
         }
     }
 }
@@ -172,6 +171,7 @@ async fn private_socket_connection() -> Result<Connection, LinkFailure> {
 
 pub(crate) struct BusConnection {
     connection: Connection,
+    manager: ManagerProxy<'static>,
     signal_stream: MessageStream,
     signal_stream_state: SignalStreamState,
     transport: BusTransport,
@@ -209,8 +209,13 @@ impl BusConnection {
         let signal_stream =
             MessageStream::for_match_rule(signal_rule, &connection, Some(SIGNAL_QUEUE_CAPACITY))
                 .await?;
+        let manager = ManagerProxy::builder(&connection)
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?;
         Ok(Self {
             connection,
+            manager,
             signal_stream,
             signal_stream_state: SignalStreamState::Open,
             transport,
@@ -261,6 +266,13 @@ impl BusConnection {
         }
     }
 
+    async fn answered<Answer>(
+        &mut self,
+        pending_answer: impl Future<Output = zbus::Result<Answer>>,
+    ) -> Result<Answer, LinkFailure> {
+        Ok(timeout(CALL_TIMEOUT, self.keeping_signals_until(pending_answer)).await???)
+    }
+
     async fn call<Arguments: Serialize + DynamicType>(
         &mut self,
         path: &str,
@@ -269,93 +281,82 @@ impl BusConnection {
         arguments: &Arguments,
     ) -> Result<Message, LinkFailure> {
         let connection = self.connection.clone();
-        let pending_reply =
-            connection.call_method(Some(DESTINATION), path, Some(interface), member, arguments);
-        Ok(timeout(CALL_TIMEOUT, self.keeping_signals_until(pending_reply)).await???)
-    }
-
-    async fn manager_call<Arguments: Serialize + DynamicType>(
-        &mut self,
-        member: &str,
-        arguments: &Arguments,
-    ) -> Result<Message, LinkFailure> {
-        self.call(MANAGER_PATH, MANAGER_INTERFACE, member, arguments)
-            .await
-    }
-
-    async fn property(
-        &mut self,
-        path: &str,
-        interface: &str,
-        property: &str,
-    ) -> Result<OwnedVariant, LinkFailure> {
-        let property_reply = self
-            .call(path, PROPERTIES_INTERFACE, "Get", &(interface, property))
-            .await?;
-        Ok(property_reply.body().deserialize()?)
+        self.answered(connection.call_method(
+            Some(DESTINATION),
+            path,
+            Some(interface),
+            member,
+            arguments,
+        ))
+        .await
     }
 
     pub(crate) async fn subscribe(&mut self) -> Result<(), LinkFailure> {
-        self.manager_call("Subscribe", &()).await?;
-        Ok(())
+        let manager = self.manager.clone();
+        self.answered(manager.subscribe()).await
     }
 
     pub(crate) async fn change_status_output(
         &mut self,
         output: StatusOutput,
     ) -> Result<(), LinkFailure> {
-        self.manager_call("SetShowStatus", &(output.show_status_mode(),))
-            .await?;
-        Ok(())
+        let manager = self.manager.clone();
+        self.answered(manager.set_show_status(output.show_status_mode().to_owned()))
+            .await
     }
 
     pub(crate) async fn default_target(&mut self) -> Result<String, LinkFailure> {
-        let default_target_reply = self.manager_call("GetDefaultTarget", &()).await?;
-        Ok(default_target_reply.body().deserialize()?)
+        let manager = self.manager.clone();
+        self.answered(manager.get_default_target()).await
     }
 
     pub(crate) async fn boot_progress(&mut self) -> Result<BootProgress, LinkFailure> {
-        let finished = self
-            .property(MANAGER_PATH, MANAGER_INTERFACE, "FinishTimestampMonotonic")
-            .await?;
-        Ok(match u64::try_from(finished)? {
-            0 => BootProgress::InProgress,
-            _ => BootProgress::Finished,
-        })
+        let manager = self.manager.clone();
+        Ok(
+            match self.answered(manager.finish_timestamp_monotonic()).await? {
+                0 => BootProgress::InProgress,
+                _ => BootProgress::Finished,
+            },
+        )
     }
 
     pub(crate) async fn list_jobs(&mut self) -> Result<Vec<JobListing>, LinkFailure> {
-        let job_list_reply = self.manager_call("ListJobs", &()).await?;
-        let listed_jobs: Vec<ListedJob> = job_list_reply.body().deserialize()?;
+        let manager = self.manager.clone();
+        let listed_jobs = self.answered(manager.list_jobs()).await?;
         Ok(listed_jobs.into_iter().map(JobListing::from).collect())
     }
 
     pub(crate) async fn job_type(&mut self, job: &OwnedObjectPath) -> Result<JobType, LinkFailure> {
-        let kind = match self.property(job.as_str(), JOB_INTERFACE, "JobType").await {
-            Err(LinkFailure::UnknownObject) => {
-                return Ok(JobType::Unknown);
-            }
-            call_answer => call_answer?,
-        };
-        Ok(JobType::from(String::try_from(kind)?.as_str()))
+        let connection = self.connection.clone();
+        let job_proxy = JobProxy::builder(&connection)
+            .path(job.clone())
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?;
+        match self.answered(job_proxy.job_type()).await {
+            Err(LinkFailure::UnknownObject) => Ok(JobType::Unknown),
+            kind => Ok(JobType::from(kind?.as_str())),
+        }
+    }
+
+    async fn unit_path(&mut self, name: &str) -> Result<OwnedObjectPath, LinkFailure> {
+        let manager = self.manager.clone();
+        self.answered(manager.get_unit(name.to_owned())).await
     }
 
     pub(crate) async fn fetch_unit(&mut self, name: &str) -> Result<UnitLookup, LinkFailure> {
-        let path: OwnedObjectPath = match self.manager_call("GetUnit", &(name,)).await {
+        let path = match self.unit_path(name).await {
             Err(LinkFailure::NoSuchUnit) => {
                 return Ok(UnitLookup::NotLoaded);
             }
-            call_answer => call_answer?.body().deserialize()?,
+            call_answer => call_answer?,
         };
         self.lookup_at(name, path).await
     }
 
     pub(crate) async fn load_unit(&mut self, name: &str) -> Result<UnitLookup, LinkFailure> {
-        let path: OwnedObjectPath = self
-            .manager_call("LoadUnit", &(name,))
-            .await?
-            .body()
-            .deserialize()?;
+        let manager = self.manager.clone();
+        let path = self.answered(manager.load_unit(name.to_owned())).await?;
         self.lookup_at(name, path).await
     }
 
@@ -395,11 +396,11 @@ impl BusConnection {
         let Some(interface) = kind_interface(UnitKind::from(name)) else {
             return Ok(FailureReason::Unexplained);
         };
-        let path: OwnedObjectPath = match self.manager_call("GetUnit", &(name,)).await {
+        let path = match self.unit_path(name).await {
             Err(LinkFailure::NoSuchUnit) => {
                 return Ok(FailureReason::Unexplained);
             }
-            call_answer => call_answer?.body().deserialize()?,
+            call_answer => call_answer?,
         };
         match self.all_properties(&path, interface).await {
             Err(LinkFailure::UnknownObject) => Ok(FailureReason::Unexplained),

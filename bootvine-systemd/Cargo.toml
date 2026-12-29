@@ -45,4 +45,5 @@ tokio = { version = "1.54.0", default-features = false, features = [
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 unicode_names2_macros = "4.0.0"
 zbus = { version = "6.3.0", default-features = false, features = ["tokio", "p2p"] }
+zbus_systemd = { version = "0.26201.0", default-features = false, features = ["systemd1", "zbus-async-tokio"] }
 zeroize = "1.9.1"
