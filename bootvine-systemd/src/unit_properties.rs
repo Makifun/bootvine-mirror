@@ -5,7 +5,9 @@ use bootvine_screen::boot_model::{
 };
 use zbus::{DeserializeDict, Type};
 
-use crate::systemd_terms::{ActiveState, Activity, UnitFacts, UnitKind, UnitName};
+use crate::systemd_terms::{
+    ActiveState, Activity, UnitFacts, UnitKind, UnitName, UnrecognisedActiveState,
+};
 
 const SERVICE_INTERFACE: &str = "org.freedesktop.systemd1.Service";
 const MOUNT_INTERFACE: &str = "org.freedesktop.systemd1.Mount";
@@ -126,12 +128,13 @@ pub(crate) fn unit_facts_from(
 impl From<&UnitProperties> for Activity {
     fn from(properties: &UnitProperties) -> Self {
         Activity {
-            state: properties
-                .active_state
-                .as_deref()
-                .map_or(UnitStateReport::Unreported, |state_name| {
-                    UnitStateReport::Reported(ActiveState::from(state_name))
-                }),
+            state: properties.active_state.as_deref().map_or(
+                UnitStateReport::Unreported,
+                |state_name| match ActiveState::try_from(state_name) {
+                    Ok(state) => UnitStateReport::Reported(state),
+                    Err(UnrecognisedActiveState) => UnitStateReport::Unreported,
+                },
+            ),
             inactive_exit: properties
                 .inactive_exit_timestamp_monotonic
                 .map_or(TransitionTime::Unreported, transition_time),

@@ -36,7 +36,9 @@ use bootvine_screen::{
     screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
 };
-use bootvine_service_manager::console_session_error::ConsoleSessionError;
+use bootvine_service_manager::{
+    console_session_error::ConsoleSessionError, unit_facts::BootvineJobDirection,
+};
 use bootvine_systemd::{
     SystemdLink,
     systemd_terms::{ActiveState, Activity, BootChange, JobResult, JobType, UnitFacts, UnitName},
@@ -226,22 +228,24 @@ impl ScriptedJob {
 
     fn initial_activity(&self) -> Activity {
         Activity {
-            state: match self.step.direction {
-                JobType::Stop => UnitStateReport::Reported(ActiveState::Active),
-                JobType::Start | JobType::Restart | JobType::Unknown => UnitStateReport::Unreported,
+            state: match BootvineJobDirection::from(self.step.direction) {
+                BootvineJobDirection::Stop => UnitStateReport::Reported(ActiveState::Active),
+                BootvineJobDirection::Start | BootvineJobDirection::Unknown => {
+                    UnitStateReport::Unreported
+                }
             },
             ..Activity::default()
         }
     }
 
     fn started_activity(&self, now: Duration) -> Activity {
-        match self.step.direction {
-            JobType::Stop => Activity {
+        match BootvineJobDirection::from(self.step.direction) {
+            BootvineJobDirection::Stop => Activity {
                 state: UnitStateReport::Reported(ActiveState::Deactivating),
                 active_exit: TransitionTime::At(now),
                 ..Activity::default()
             },
-            JobType::Start | JobType::Restart | JobType::Unknown => Activity {
+            BootvineJobDirection::Start | BootvineJobDirection::Unknown => Activity {
                 state: UnitStateReport::Reported(ActiveState::Activating),
                 inactive_exit: TransitionTime::At(now),
                 ..Activity::default()
@@ -251,18 +255,24 @@ impl ScriptedJob {
 
     fn settled_activity(&self, now: Duration) -> Activity {
         Activity {
-            state: match (self.step.ending, self.step.direction) {
+            state: match (
+                self.step.ending,
+                BootvineJobDirection::from(self.step.direction),
+            ) {
                 (StepEnding::Fails(_), _) => UnitStateReport::Reported(ActiveState::Failed),
-                (StepEnding::Succeeds, JobType::Stop) => {
+                (StepEnding::Succeeds, BootvineJobDirection::Stop) => {
                     UnitStateReport::Reported(ActiveState::Inactive)
                 }
-                (StepEnding::Succeeds, JobType::Start | JobType::Restart | JobType::Unknown) => {
-                    UnitStateReport::Reported(ActiveState::Active)
-                }
+                (
+                    StepEnding::Succeeds,
+                    BootvineJobDirection::Start | BootvineJobDirection::Unknown,
+                ) => UnitStateReport::Reported(ActiveState::Active),
             },
-            active_enter: match self.step.direction {
-                JobType::Stop => TransitionTime::Unreported,
-                JobType::Start | JobType::Restart | JobType::Unknown => TransitionTime::At(now),
+            active_enter: match BootvineJobDirection::from(self.step.direction) {
+                BootvineJobDirection::Stop => TransitionTime::Unreported,
+                BootvineJobDirection::Start | BootvineJobDirection::Unknown => {
+                    TransitionTime::At(now)
+                }
             },
             ..Activity::default()
         }

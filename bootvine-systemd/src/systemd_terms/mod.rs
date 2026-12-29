@@ -5,7 +5,7 @@ use bootvine_service_manager::{boot_change, boot_phase, manager_vocabulary, unit
 
 pub use self::{
     unit_name::UnitName,
-    unit_state::{ActiveState, JobResult, JobType, UnitKind},
+    unit_state::{ActiveState, JobResult, JobType, UnitKind, UnrecognisedActiveState},
 };
 use crate::systemd_link::SystemdLink;
 

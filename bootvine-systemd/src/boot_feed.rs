@@ -10,7 +10,7 @@ use std::{
 use bootvine_screen::boot_model::{
     BootProgress, FailureCause, JournalExcerpt, Phase, Scope, UnitDescription, UnitTimeouts,
 };
-use bootvine_service_manager::unit_facts::UnitStateReport;
+use bootvine_service_manager::unit_facts::{BootvineJobDirection, UnitStateReport};
 use futures::{FutureExt, Stream, StreamExt, future::select, stream, stream::FuturesUnordered};
 use tokio::{
     task::{JoinHandle, spawn_blocking},
@@ -412,7 +412,9 @@ impl BootTracker {
             .list_jobs()
             .await?
             .into_iter()
-            .filter(|job| shutting_down || matches!(job.kind, JobType::Start | JobType::Restart))
+            .filter(|job| {
+                shutting_down || BootvineJobDirection::from(job.kind) == BootvineJobDirection::Start
+            })
             .collect();
         self.arm_root_switch(jobs.iter().map(|job| &job.unit))?;
         let requested_root = self.requested_root(connection).await?;
@@ -505,7 +507,9 @@ impl BootTracker {
             }
             Signal::JobRemoved { id, unit, result } => {
                 let explanation = match result {
-                    JobResult::Failed => self.explain_failure(connection, unit, "failed").await?,
+                    JobResult::Failed | JobResult::Invalid | JobResult::Assert => {
+                        self.explain_failure(connection, unit, "failed").await?
+                    }
                     JobResult::Timeout => {
                         self.explain_failure(connection, unit, "timed out").await?
                     }
@@ -513,7 +517,12 @@ impl BootTracker {
                     | JobResult::Skipped
                     | JobResult::Canceled
                     | JobResult::Collected
-                    | JobResult::Dependency => None,
+                    | JobResult::Dependency
+                    | JobResult::Unsupported
+                    | JobResult::Once
+                    | JobResult::Frozen
+                    | JobResult::Concurrency
+                    | JobResult::Unknown => None,
                 };
                 once(BootChange::FinishJob { id, result, at })
                     .chain(explanation)
@@ -553,7 +562,9 @@ impl BootTracker {
                 | ActiveState::Active
                 | ActiveState::Deactivating
                 | ActiveState::Reloading
-                | ActiveState::Inactive,
+                | ActiveState::Inactive
+                | ActiveState::Maintenance
+                | ActiveState::Refreshing,
             ) => {
                 self.units_in_failed_state.remove(unit);
                 FailedStateChange::NotEntered

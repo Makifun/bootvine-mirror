@@ -9,31 +9,49 @@ use bootvine_service_manager::unit_facts::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActiveState {
-    Activating,
     Active,
-    Deactivating,
     Reloading,
-    Failed,
     Inactive,
+    Failed,
+    Activating,
+    Deactivating,
+    Maintenance,
+    Refreshing,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UnrecognisedActiveState;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JobResult {
     Done,
-    Skipped,
     Canceled,
-    Collected,
     Timeout,
-    Dependency,
     Failed,
+    Dependency,
+    Skipped,
+    Invalid,
+    Assert,
+    Unsupported,
+    Collected,
+    Once,
+    Frozen,
+    Concurrency,
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JobType {
-    Stop,
-    Unknown,
     Start,
+    VerifyActive,
+    Stop,
+    Reload,
+    ReloadOrStart,
     Restart,
+    TryRestart,
+    TryReload,
+    Nop,
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -145,7 +163,10 @@ impl From<ActiveState> for BootvineUnitProgress {
             ActiveState::Inactive => Self::NotStarted,
             ActiveState::Activating => Self::Starting,
             ActiveState::Active => Self::Started,
-            ActiveState::Deactivating | ActiveState::Reloading => Self::Changing,
+            ActiveState::Deactivating
+            | ActiveState::Reloading
+            | ActiveState::Maintenance
+            | ActiveState::Refreshing => Self::Changing,
             ActiveState::Failed => Self::Failed,
         }
     }
@@ -154,7 +175,14 @@ impl From<ActiveState> for BootvineUnitProgress {
 impl From<JobType> for BootvineJobDirection {
     fn from(job_type: JobType) -> Self {
         match job_type {
-            JobType::Start | JobType::Restart => Self::Start,
+            JobType::Start
+            | JobType::VerifyActive
+            | JobType::Reload
+            | JobType::ReloadOrStart
+            | JobType::Restart
+            | JobType::TryRestart
+            | JobType::TryReload
+            | JobType::Nop => Self::Start,
             JobType::Stop => Self::Stop,
             JobType::Unknown => Self::Unknown,
         }
@@ -165,8 +193,17 @@ impl From<JobResult> for BootvineJobEnding {
     fn from(result: JobResult) -> Self {
         match result {
             JobResult::Done => Self::Done,
-            JobResult::Skipped | JobResult::Canceled | JobResult::Collected => Self::Dropped,
-            JobResult::Failed => Self::Failed(JobFailure::Failed),
+            JobResult::Skipped
+            | JobResult::Canceled
+            | JobResult::Collected
+            | JobResult::Unsupported
+            | JobResult::Once
+            | JobResult::Frozen
+            | JobResult::Concurrency
+            | JobResult::Unknown => Self::Dropped,
+            JobResult::Failed | JobResult::Invalid | JobResult::Assert => {
+                Self::Failed(JobFailure::Failed)
+            }
             JobResult::Timeout => Self::Failed(JobFailure::Timeout),
             JobResult::Dependency => Self::Failed(JobFailure::Dependency),
         }
@@ -212,15 +249,20 @@ impl From<&str> for UnitKind {
     }
 }
 
-impl From<&str> for ActiveState {
-    fn from(state_name: &str) -> Self {
+impl TryFrom<&str> for ActiveState {
+    type Error = UnrecognisedActiveState;
+
+    fn try_from(state_name: &str) -> Result<Self, UnrecognisedActiveState> {
         match state_name {
-            "activating" => Self::Activating,
-            "active" => Self::Active,
-            "deactivating" => Self::Deactivating,
-            "reloading" => Self::Reloading,
-            "failed" => Self::Failed,
-            _ => Self::Inactive,
+            "active" => Ok(Self::Active),
+            "reloading" => Ok(Self::Reloading),
+            "inactive" => Ok(Self::Inactive),
+            "failed" => Ok(Self::Failed),
+            "activating" => Ok(Self::Activating),
+            "deactivating" => Ok(Self::Deactivating),
+            "maintenance" => Ok(Self::Maintenance),
+            "refreshing" => Ok(Self::Refreshing),
+            _ => Err(UnrecognisedActiveState),
         }
     }
 }
@@ -229,12 +271,19 @@ impl From<&str> for JobResult {
     fn from(result_name: &str) -> Self {
         match result_name {
             "done" => Self::Done,
-            "skipped" => Self::Skipped,
             "canceled" => Self::Canceled,
-            "collected" => Self::Collected,
             "timeout" => Self::Timeout,
+            "failed" => Self::Failed,
             "dependency" => Self::Dependency,
-            _ => Self::Failed,
+            "skipped" => Self::Skipped,
+            "invalid" => Self::Invalid,
+            "assert" => Self::Assert,
+            "unsupported" => Self::Unsupported,
+            "collected" => Self::Collected,
+            "once" => Self::Once,
+            "frozen" => Self::Frozen,
+            "concurrency" => Self::Concurrency,
+            _ => Self::Unknown,
         }
     }
 }
@@ -242,9 +291,16 @@ impl From<&str> for JobResult {
 impl From<&str> for JobType {
     fn from(type_name: &str) -> Self {
         match type_name {
+            "start" => Self::Start,
+            "verify-active" => Self::VerifyActive,
             "stop" => Self::Stop,
+            "reload" => Self::Reload,
+            "reload-or-start" => Self::ReloadOrStart,
             "restart" => Self::Restart,
-            _ => Self::Start,
+            "try-restart" => Self::TryRestart,
+            "try-reload" => Self::TryReload,
+            "nop" => Self::Nop,
+            _ => Self::Unknown,
         }
     }
 }

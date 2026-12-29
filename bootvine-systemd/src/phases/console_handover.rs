@@ -19,11 +19,17 @@ pub(crate) async fn queried_display_manager() -> Result<DisplayManager, LinkFail
     };
     Ok(match fetched.activity.state {
         UnitStateReport::Reported(
-            ActiveState::Active | ActiveState::Activating | ActiveState::Reloading,
+            ActiveState::Active
+            | ActiveState::Activating
+            | ActiveState::Reloading
+            | ActiveState::Refreshing,
         ) => DisplayManager::Running,
         UnitStateReport::Unreported
         | UnitStateReport::Reported(
-            ActiveState::Deactivating | ActiveState::Failed | ActiveState::Inactive,
+            ActiveState::Deactivating
+            | ActiveState::Failed
+            | ActiveState::Inactive
+            | ActiveState::Maintenance,
         ) => DisplayManager::NotRunning,
     })
 }
