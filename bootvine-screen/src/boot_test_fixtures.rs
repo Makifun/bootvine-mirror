@@ -5,9 +5,8 @@ use bootvine_service_manager::service_manager::UnitVocabulary;
 use crate::{
     boot_model::{
         Activity, BootTracker, BootvineJobDirection, BootvineJobEnding, BootvineKindTag,
-        BootvineLabelSource, BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole,
-        ManagerVocabulary, Phase, TransitionTime, UnitDescription, UnitFacts, UnitStateReport,
-        UnitTimeouts,
+        BootvineLabelSource, BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole, Phase,
+        TransitionTime, UnitDescription, UnitFacts, UnitStateReport, UnitTimeouts,
     },
     phases::kernel_module_loading::ModuleLoading,
     screen_glyphs::nerd_icons::{SERVICE_ICON, TARGET_ICON},
@@ -27,8 +26,24 @@ impl UnitVocabulary for TestManager {
 
     type FailureReason = String;
 
+    const SHUTDOWN_SUCCESSOR: &'static str = "systemd-shutdown";
+
     fn named_unit(written_name: &str) -> String {
         written_name.to_owned()
+    }
+
+    fn handoff_unit() -> String {
+        String::from(HANDOFF_UNIT)
+    }
+
+    fn shell_units() -> Vec<String> {
+        ["emergency.service", "rescue.service"]
+            .map(String::from)
+            .to_vec()
+    }
+
+    fn module_loading() -> ModuleLoading<Self> {
+        ModuleLoading::ByUnit(String::from("systemd-modules-load.service"))
     }
 
     fn unit_label(unit: &String) -> impl Display {
@@ -123,23 +138,12 @@ pub(crate) fn running(name: &str, after: &[&str], since: Duration) -> QueuedUnit
 
 pub(crate) const HANDOFF_UNIT: &str = "display-manager.service";
 
-pub(crate) fn test_vocabulary() -> ManagerVocabulary<TestManager> {
-    ManagerVocabulary {
-        module_loading: ModuleLoading::ByUnit(String::from("systemd-modules-load.service")),
-        handoff_unit: String::from(HANDOFF_UNIT),
-        shell_units: ["emergency.service", "rescue.service"]
-            .map(String::from)
-            .to_vec(),
-        shutdown_successor: "systemd-shutdown".to_owned(),
-    }
-}
-
 pub(crate) fn queued_boot(
     phase: Phase,
     queued_at: Duration,
     units: impl IntoIterator<Item = QueuedUnit>,
 ) -> BootTracker<TestManager> {
-    let mut state = BootTracker::new(phase, &test_vocabulary());
+    let mut state = BootTracker::new(phase);
     let mut queued_units = units.into_iter();
     if let Some(root_unit) = queued_units.next() {
         state.set_root(root_unit.facts.name.clone());

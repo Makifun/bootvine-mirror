@@ -183,7 +183,7 @@ impl<Manager: ServiceManager> LiveRuntime<Manager> {
                 OwnConsole::Elsewhere
             }
         };
-        let mut boot_tracker = BootTracker::new(settings.phase, &service_manager.vocabulary());
+        let mut boot_tracker = BootTracker::new(settings.phase);
         boot_tracker.carry_phases(recorded_finished_phases()?);
         let model = BootWatch {
             boot_screen: BootScreen::new(boot_tracker, settings.timing, monotonic_now()),

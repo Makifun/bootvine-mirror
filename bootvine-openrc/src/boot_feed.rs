@@ -428,7 +428,6 @@ mod tests {
     use super::*;
     use crate::{
         openrc_link::OpenrcLink,
-        openrc_vocabulary::openrc_vocabulary,
         state_directory::{ListedService, services_by_name},
     };
 
@@ -502,7 +501,7 @@ mod tests {
 
     #[test]
     fn a_failed_service_is_recorded_as_a_failure() {
-        let mut state = BootTracker::new(Phase::StageTwoStartup, &openrc_vocabulary());
+        let mut state = BootTracker::new(Phase::StageTwoStartup);
         let mut feed = opened_feed(&mut state);
         advance(
             &mut feed,
@@ -534,7 +533,7 @@ mod tests {
 
     #[test]
     fn the_boot_finishes_once_default_settles_and_reports_it_once() {
-        let mut state = BootTracker::new(Phase::StageTwoStartup, &openrc_vocabulary());
+        let mut state = BootTracker::new(Phase::StageTwoStartup);
         let mut feed = opened_feed(&mut state);
         let settled = snapshot(
             "default",
@@ -554,7 +553,7 @@ mod tests {
 
     #[test]
     fn a_service_still_starting_holds_the_boot_open() {
-        let mut state = BootTracker::new(Phase::StageTwoStartup, &openrc_vocabulary());
+        let mut state = BootTracker::new(Phase::StageTwoStartup);
         let mut feed = opened_feed(&mut state);
         let changes = advance(
             &mut feed,

@@ -5,7 +5,7 @@ use crate::{
     boot_model::{
         BootvineJobDirection, BootvineJobEnding, BootvineUnitProgress, JobFailure, UnitStateReport,
     },
-    boot_test_fixtures::{TestManager, facts, test_vocabulary},
+    boot_test_fixtures::{TestManager, facts},
     phases::maintenance_shell::ShellJob,
 };
 
@@ -32,7 +32,7 @@ fn labels(nodes: &[BootTreeNode]) -> Vec<&str> {
 
 #[test]
 fn a_failed_initrd_unit_is_not_counted_as_done_after_switching_root() {
-    let mut state = BootTracker::new(Phase::InitrdStartup, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::InitrdStartup);
     track_and_queue(
         &mut state,
         facts("cryptsetup.service"),
@@ -65,7 +65,7 @@ fn a_failed_initrd_unit_is_not_counted_as_done_after_switching_root() {
 
 #[test]
 fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
-    let mut state = BootTracker::new(Phase::InitrdStartup, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::InitrdStartup);
     track_and_queue(
         &mut state,
         facts("cryptsetup.service"),
@@ -84,7 +84,7 @@ fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
 
 #[test]
 fn a_replacing_job_takes_the_place_of_the_job_it_replaces() {
-    let mut state = BootTracker::new(Phase::StageTwoStartup, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::StageTwoStartup);
     track_and_queue(
         &mut state,
         facts("emergency.service"),
@@ -106,7 +106,7 @@ fn a_replacing_job_takes_the_place_of_the_job_it_replaces() {
 
 #[test]
 fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
-    let mut state = BootTracker::new(Phase::SystemShutdown, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::SystemShutdown);
     track_and_queue(&mut state, facts("app.service"), BootvineJobDirection::Stop);
     state.order_job(
         &String::from("app.service"),
@@ -129,7 +129,7 @@ fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
 
 #[test]
 fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
-    let mut state = BootTracker::new(Phase::UserSessionStartup, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::UserSessionStartup);
     track_and_queue(
         &mut state,
         facts("default.target"),
@@ -161,7 +161,7 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
 
 #[test]
 fn a_unit_tracked_in_the_failed_state_is_recorded_as_failed() {
-    let mut state = BootTracker::new(Phase::InitrdStartup, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::InitrdStartup);
     state.track_unit(
         facts("cryptsetup.service"),
         Activity {

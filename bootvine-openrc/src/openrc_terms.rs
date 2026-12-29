@@ -2,7 +2,7 @@ use std::fmt::{self, Display, Formatter};
 
 use bootvine_screen::screen_glyphs::nerd_icons::{SERVICE_ICON, TARGET_ICON};
 use bootvine_service_manager::{
-    boot_change, boot_phase, manager_vocabulary, unit_facts,
+    boot_change, boot_phase, unit_facts,
     unit_facts::{
         BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
         BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole, JobFailure,
@@ -15,7 +15,6 @@ pub(crate) type BootChange = boot_change::BootChange<OpenrcLink>;
 pub(crate) type UnitFacts = unit_facts::UnitFacts<OpenrcLink>;
 pub(crate) type Activity = unit_facts::Activity<OpenrcLink>;
 pub(crate) type RootRequest = boot_phase::RootRequest<OpenrcLink>;
-pub(crate) type ManagerVocabulary = manager_vocabulary::ManagerVocabulary<OpenrcLink>;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OpenrcUnit {

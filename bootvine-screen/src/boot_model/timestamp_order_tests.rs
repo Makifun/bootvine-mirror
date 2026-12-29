@@ -1,14 +1,14 @@
 use std::time::Duration;
 
 use super::{BootChange, BootTracker, Phase, RunEnding};
-use crate::boot_test_fixtures::{queued_boot, running, test_vocabulary, waiting};
+use crate::boot_test_fixtures::{TestManager, queued_boot, running, waiting};
 
 const ORIGIN: Duration = Duration::from_secs(20);
 const BEFORE_ORIGIN: Duration = Duration::from_secs(5);
 
 #[test]
 fn a_manager_exit_reported_before_the_origin_is_kept_at_the_origin() {
-    let mut state = BootTracker::new(Phase::SystemShutdown, &test_vocabulary());
+    let mut state = BootTracker::<TestManager>::new(Phase::SystemShutdown);
     state.update(BootChange::SetOrigin(ORIGIN));
     state.update(BootChange::ManagerExited { at: BEFORE_ORIGIN });
     assert_eq!(state.run_ending, RunEnding::ManagerExited { at: ORIGIN });
@@ -16,7 +16,7 @@ fn a_manager_exit_reported_before_the_origin_is_kept_at_the_origin() {
 
 #[test]
 fn a_root_switch_reported_before_the_origin_is_reached_at_the_origin() {
-    let mut state = BootTracker::new(Phase::InitrdStartup, &test_vocabulary());
+    let mut state = BootTracker::<TestManager>::new(Phase::InitrdStartup);
     state.update(BootChange::SetOrigin(ORIGIN));
     state.update(BootChange::SwitchRoot { at: BEFORE_ORIGIN });
     let initrd_phase = state

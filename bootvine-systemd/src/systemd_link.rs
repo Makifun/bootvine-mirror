@@ -28,7 +28,11 @@ use crate::{
     link_error::{LinkError, LinkFailure},
     password_agent::{console_prompt, password_request_stream, send_answer, until_abandoned},
     phases::{
-        console_handover::queried_display_manager, real_root_switch::INITRD_RELEASE,
+        console_handover::{HANDOFF_UNIT, queried_display_manager},
+        kernel_module_loading::MODULE_LOADING_UNIT,
+        maintenance_shell::SHELL_UNITS,
+        real_root_switch::INITRD_RELEASE,
+        system_shutdown::SHUTDOWN_SUCCESSOR,
         viewer_succession::queried_console_successor,
     },
     status_output::{change_status_output, restore_status_after_watch},
@@ -36,9 +40,8 @@ use crate::{
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
     systemd_terms::{
         ActiveState, BootChange, BootvineUnitKey, JobResult, JobType, ManagerInstance,
-        ManagerVocabulary, RootRequest,
+        ModuleLoading, RootRequest,
     },
-    systemd_vocabulary::systemd_vocabulary,
 };
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -62,8 +65,24 @@ impl UnitVocabulary for SystemdLink {
 
     type FailureReason = FailureReason;
 
+    const SHUTDOWN_SUCCESSOR: &'static str = SHUTDOWN_SUCCESSOR;
+
     fn named_unit(written_name: &str) -> BootvineUnitKey {
         ManagerInstance::System.unit_named(written_name)
+    }
+
+    fn handoff_unit() -> BootvineUnitKey {
+        ManagerInstance::System.unit_named(HANDOFF_UNIT)
+    }
+
+    fn shell_units() -> Vec<BootvineUnitKey> {
+        SHELL_UNITS
+            .map(|shell_unit| ManagerInstance::System.unit_named(shell_unit))
+            .to_vec()
+    }
+
+    fn module_loading() -> ModuleLoading {
+        ModuleLoading::ByUnit(ManagerInstance::System.unit_named(MODULE_LOADING_UNIT))
     }
 
     fn unit_label(unit: &BootvineUnitKey) -> impl Display {
@@ -89,10 +108,6 @@ impl UnitVocabulary for SystemdLink {
 
 impl BootFeed for SystemdLink {
     type ManagerError = LinkError;
-
-    fn vocabulary(&self) -> ManagerVocabulary {
-        systemd_vocabulary()
-    }
 
     fn starting_phase(&self, scope: Scope, request: RunRequest) -> Phase {
         match (request, scope) {

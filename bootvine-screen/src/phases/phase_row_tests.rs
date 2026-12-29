@@ -6,7 +6,7 @@ use crate::{
     boot_model::{
         BootChange, BootTracker, BootvineJobEnding, FinishedPhase, Phase, boot_origin::BootOrigin,
     },
-    boot_test_fixtures::{TestManager, queue_unit, test_vocabulary, waiting},
+    boot_test_fixtures::{TestManager, queue_unit, waiting},
     boot_view::{BootView, ScreenLook, ShownPrompt},
     phases::viewer_succession::CarriedPhases,
     screen_components::boot_screen::BootScreen,
@@ -29,7 +29,7 @@ fn finished_labels(state: &BootTracker<TestManager>) -> Vec<&'static str> {
 }
 
 fn initrd_until_real_root() -> BootTracker<TestManager> {
-    let mut state = BootTracker::new(Phase::InitrdModuleLoading, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::InitrdModuleLoading);
     queue_unit(&mut state, waiting(MODULE_LOADER, &[]), Duration::ZERO);
     queue_unit(&mut state, waiting("udev.service", &[]), Duration::ZERO);
     state.apply(vec![BootChange::FinishJob {
@@ -50,7 +50,7 @@ fn initrd_until_real_root() -> BootTracker<TestManager> {
 
 #[test]
 fn module_loading_ends_when_the_loader_finishes() {
-    let mut state = BootTracker::new(Phase::InitrdModuleLoading, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::InitrdModuleLoading);
     queue_unit(&mut state, waiting(MODULE_LOADER, &[]), Duration::ZERO);
     state.apply(Vec::new());
     assert_eq!(state.phase, Phase::InitrdModuleLoading);
@@ -83,7 +83,7 @@ fn every_phase_until_stage_two_leaves_a_row_with_its_own_unit_count() {
 
 #[test]
 fn the_console_handover_closes_the_stage_two_row_once() {
-    let mut state = BootTracker::new(Phase::StageTwoStartup, &test_vocabulary());
+    let mut state = BootTracker::new(Phase::StageTwoStartup);
     state.enter_console_handover(seconds(5));
     state.enter_console_handover(seconds(6));
     assert_eq!(finished_labels(&state), ["Stage 2"]);
@@ -93,7 +93,7 @@ fn the_console_handover_closes_the_stage_two_row_once() {
 #[test]
 fn a_following_viewer_keeps_the_rows_of_earlier_phases() {
     let leaving_viewer = initrd_until_real_root();
-    let mut following_viewer = BootTracker::new(Phase::StageTwoModuleLoading, &test_vocabulary());
+    let mut following_viewer = BootTracker::new(Phase::StageTwoModuleLoading);
     following_viewer.carry_phases(CarriedPhases {
         finished_phases: leaving_viewer.finished_phases,
     });
@@ -108,7 +108,7 @@ fn a_following_viewer_keeps_the_rows_of_earlier_phases() {
 
 #[test]
 fn a_shutdown_viewer_carries_no_boot_rows() {
-    let mut shutdown_viewer = BootTracker::new(Phase::SystemShutdown, &test_vocabulary());
+    let mut shutdown_viewer = BootTracker::new(Phase::SystemShutdown);
     shutdown_viewer.carry_phases(CarriedPhases {
         finished_phases: vec![FinishedPhase {
             phase: Phase::StageTwoStartup,

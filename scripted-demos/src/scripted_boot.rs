@@ -45,7 +45,6 @@ use bootvine_systemd::{
         ActiveState, Activity, BootChange, BootvineUnitKey, JobResult, JobType, ManagerInstance,
         UnitFacts, UserId,
     },
-    systemd_vocabulary,
 };
 
 type BootTracker = boot_model::BootTracker<SystemdLink>;
@@ -711,7 +710,7 @@ async fn play_scenario(
     console: DemoConsole,
 ) -> Result<(), ConsoleSessionError> {
     let script = Script::begin(scenario.steps);
-    let mut boot = BootTracker::new(scenario.phase, &systemd_vocabulary());
+    let mut boot = BootTracker::new(scenario.phase);
     boot.apply(script.opening_changes(scenario.describe, Duration::ZERO));
     let mut model = BootWatch {
         boot_screen: BootScreen::new(
@@ -806,7 +805,7 @@ mod tests {
     #[test]
     fn the_shutdown_demo_nests_user_units_under_their_user_manager() {
         let script = Script::begin(shutdown::SCENARIO.steps);
-        let mut tracker = BootTracker::new(Phase::SystemShutdown, &systemd_vocabulary());
+        let mut tracker = BootTracker::new(Phase::SystemShutdown);
         tracker.apply(script.opening_changes(shutdown::SCENARIO.describe, Duration::ZERO));
         let forest = tracker.waiting_forest(Duration::ZERO);
         let user_manager = node_labelled(&forest, "user@1000")

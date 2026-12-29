@@ -9,8 +9,8 @@ use tracing::info;
 use super::{
     Activity, BootTracker, BootvineJobDirection, BootvineUnitProgress, BootvineUnitRole,
     FailedUnit, FailureCause, FailureExplanation, FinishedPhase, FinishedPhaseTree, FinishedRun,
-    JobFailure, JobProgress, JournalExcerpt, JournalLines, ManagerVocabulary, PendingJob, Phase,
-    Root, RunEnding, RunOutcome, Tally, TransitionTime, UnitFacts, UnitRecord, UnitStatus,
+    JobFailure, JobProgress, JournalExcerpt, JournalLines, PendingJob, Phase, Root, RunEnding,
+    RunOutcome, Tally, TransitionTime, UnitFacts, UnitRecord, UnitStatus,
     unit_facts::display_label,
 };
 use crate::phases::console_handover::DisplayHandoff;
@@ -19,14 +19,14 @@ const SMALLEST_TIME_STEP: Duration = Duration::from_nanos(1);
 
 impl<Manager: UnitVocabulary> BootTracker<Manager> {
     #[must_use]
-    pub fn new(phase: Phase, vocabulary: &ManagerVocabulary<Manager>) -> Self {
+    pub fn new(phase: Phase) -> Self {
         let handoff = match phase {
             Phase::InitrdModuleLoading
             | Phase::InitrdStartup
             | Phase::RealRootSwitch
             | Phase::StageTwoModuleLoading
             | Phase::StageTwoStartup
-            | Phase::ConsoleHandover => DisplayHandoff::ToUnit(vocabulary.handoff_unit.clone()),
+            | Phase::ConsoleHandover => DisplayHandoff::ToUnit(Manager::handoff_unit()),
             Phase::UserSessionStartup | Phase::SystemShutdown => DisplayHandoff::NotExpected,
         };
         Self {
@@ -38,13 +38,13 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
             finished_runs: Vec::new(),
             handoff,
             run_ending: RunEnding::Ongoing,
-            module_loading: vocabulary.module_loading.clone(),
+            module_loading: Manager::module_loading(),
             finished_units_in_earlier_roots: 0,
             finished_phase_trees: Vec::new(),
             finished_units_in_closed_phases: 0,
             failed_units_in_closed_phases: 0,
-            shell_units: vocabulary.shell_units.clone(),
-            shutdown_successor: vocabulary.shutdown_successor.clone(),
+            shell_units: Manager::shell_units(),
+            shutdown_successor: Manager::SHUTDOWN_SUCCESSOR.to_owned(),
             units: BTreeMap::new(),
             latest_report: Duration::ZERO,
         }

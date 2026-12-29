@@ -16,6 +16,5 @@ pub use crate::{
     openrc_install::{FilePresence, OpenrcHealthFinding, OpenrcInstallError},
     openrc_link::OpenrcLink,
     openrc_terms::OpenrcUnit,
-    openrc_vocabulary::openrc_vocabulary,
     state_directory::ServiceState,
 };

@@ -21,9 +21,12 @@ use crate::{
     boot_feed::boot_change_stream,
     openrc_error::OpenrcError,
     openrc_install::{self, OpenrcHealthFinding, OpenrcInstallError},
-    openrc_terms::{BootChange, ManagerVocabulary, OpenrcUnit, RootRequest},
-    openrc_vocabulary::{BOOT_RUNLEVELS, PROMPTING_SERVICES, openrc_vocabulary},
-    phases::console_handover::read_display_manager,
+    openrc_terms::{BootChange, OpenrcUnit, RootRequest},
+    openrc_vocabulary::{BOOT_RUNLEVELS, PROMPTING_SERVICES},
+    phases::{
+        console_handover::{HANDOFF_SERVICE, read_display_manager},
+        system_shutdown::SHUTDOWN_SUCCESSOR,
+    },
     state_directory::{
         OpenrcPaths, Runlevel, RunlevelChange, ServiceState, StateSnapshot, read_snapshot,
         state_changes,
@@ -71,6 +74,12 @@ impl UnitVocabulary for OpenrcLink {
 
     type FailureReason = Infallible;
 
+    const SHUTDOWN_SUCCESSOR: &'static str = SHUTDOWN_SUCCESSOR;
+
+    fn handoff_unit() -> OpenrcUnit {
+        OpenrcUnit::Service(HANDOFF_SERVICE.to_owned())
+    }
+
     fn named_unit(written_name: &str) -> OpenrcUnit {
         OpenrcUnit::Runlevel(written_name.to_owned())
     }
@@ -94,10 +103,6 @@ impl UnitVocabulary for OpenrcLink {
 
 impl BootFeed for OpenrcLink {
     type ManagerError = OpenrcError;
-
-    fn vocabulary(&self) -> ManagerVocabulary {
-        openrc_vocabulary()
-    }
 
     fn starting_phase(&self, scope: Scope, request: RunRequest) -> Phase {
         match (request, scope) {

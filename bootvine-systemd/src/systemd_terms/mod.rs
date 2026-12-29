@@ -17,5 +17,4 @@ pub type BootChange = boot_change::BootChange<SystemdLink>;
 pub type UnitFacts = unit_facts::UnitFacts<SystemdLink>;
 pub type Activity = unit_facts::Activity<SystemdLink>;
 pub type RootRequest = boot_phase::RootRequest<SystemdLink>;
-pub type ManagerVocabulary = manager_vocabulary::ManagerVocabulary<SystemdLink>;
 pub type ModuleLoading = manager_vocabulary::ModuleLoading<SystemdLink>;

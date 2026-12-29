@@ -16,7 +16,6 @@ mod systemd_bus;
 mod systemd_install;
 mod systemd_link;
 pub mod systemd_terms;
-mod systemd_vocabulary;
 mod unit_properties;
 mod user_manager_feed;
 
@@ -27,5 +26,4 @@ pub use crate::{
     link_error::LinkError,
     systemd_install::{SystemdHealthFinding, SystemdInstallError, health_findings},
     systemd_link::SystemdLink,
-    systemd_vocabulary::systemd_vocabulary,
 };

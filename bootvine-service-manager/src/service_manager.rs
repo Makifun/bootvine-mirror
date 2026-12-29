@@ -17,7 +17,7 @@ use crate::{
     console_session_error::ConsoleSessionError,
     init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
     install_error::InstallError,
-    manager_vocabulary::ManagerVocabulary,
+    manager_vocabulary::ModuleLoading,
     password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
     unit_facts::{
         BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
@@ -32,7 +32,21 @@ pub trait UnitVocabulary: Clone + 'static {
     type JobResult: Copy + Debug + Eq + 'static;
     type FailureReason: Clone + Debug + Display + Eq + 'static;
 
+    const SHUTDOWN_SUCCESSOR: &'static str;
+
     fn named_unit(written_name: &str) -> Self::UnitName;
+
+    fn handoff_unit() -> Self::UnitName;
+
+    #[must_use]
+    fn shell_units() -> Vec<Self::UnitName> {
+        Vec::new()
+    }
+
+    #[must_use]
+    fn module_loading() -> ModuleLoading<Self> {
+        ModuleLoading::NotTracked
+    }
 
     fn unit_label(unit: &Self::UnitName) -> impl Display {
         unit
@@ -55,8 +69,6 @@ pub trait UnitVocabulary: Clone + 'static {
 
 pub trait BootFeed: UnitVocabulary {
     type ManagerError: Error + From<ConsoleSessionError> + 'static;
-
-    fn vocabulary(&self) -> ManagerVocabulary<Self>;
 
     fn starting_phase(&self, scope: Scope, request: RunRequest) -> Phase;
 

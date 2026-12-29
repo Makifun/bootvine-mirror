@@ -7,11 +7,3 @@ pub enum ModuleLoading<Manager: UnitVocabulary> {
     ByUnit(Manager::UnitName),
     NotTracked,
 }
-
-#[derive_where(Clone, Debug, PartialEq, Eq)]
-pub struct ManagerVocabulary<Manager: UnitVocabulary> {
-    pub module_loading: ModuleLoading<Manager>,
-    pub handoff_unit: Manager::UnitName,
-    pub shell_units: Vec<Manager::UnitName>,
-    pub shutdown_successor: String,
-}

@@ -23,7 +23,6 @@ pub use bootvine_service_manager::{
     boot_phase::{
         BootProgress, ConsolePrompt, Phase, RootRequest, RunRequest, Scope, UnknownPhaseLabel,
     },
-    manager_vocabulary::ManagerVocabulary,
     unit_facts::{
         Activity, BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
         BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole, JobFailure, RunDeadline,
