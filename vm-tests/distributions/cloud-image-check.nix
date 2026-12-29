@@ -29,7 +29,8 @@ let
       echo "${phasesStart}"
       journalctl -b -o verbose --no-pager | sed -n 's/^ *NEXT_PHASE=//p'
       echo "${phasesEnd}"
-      journalctl -b -o short-monotonic --no-pager _COMM=bootvine
+      journalctl -b -o short-monotonic --no-pager -u bootvine.service
+      systemctl show bootvine.service --property=ActiveState,SubState,Result,ExecMainStatus,NRestarts
       ${lib.concatStringsSep "\n      " reportCommands}
       echo "${reportEnd}"
     } > /dev/ttyS0 2>&1
