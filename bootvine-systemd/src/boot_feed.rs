@@ -37,8 +37,8 @@ use crate::{
         UnitLookup,
     },
     systemd_terms::{
-        ActiveState, Activity, BootChange, JobId, JobResult, JobType, RootRequest, UnitFacts,
-        UnitName,
+        ActiveState, Activity, BootChange, BootvineUnitKey, JobId, JobResult, JobType, RootRequest,
+        UnitFacts,
     },
 };
 
@@ -79,16 +79,16 @@ enum FailedStateChange {
 }
 
 enum TrackedUnit {
-    Known(UnitName),
+    Known(BootvineUnitKey),
     New {
         facts: Box<UnitFacts>,
         activity: Activity,
     },
-    NotLoaded(UnitName),
+    NotLoaded(BootvineUnitKey),
 }
 
 impl TrackedUnit {
-    fn name(&self) -> &UnitName {
+    fn name(&self) -> &BootvineUnitKey {
         match self {
             Self::Known(name) | Self::NotLoaded(name) => name,
             Self::New { facts, .. } => &facts.name,
@@ -106,7 +106,7 @@ impl TrackedUnit {
     }
 }
 
-fn queued_units(signals: &[Signal]) -> impl Iterator<Item = &UnitName> {
+fn queued_units(signals: &[Signal]) -> impl Iterator<Item = &BootvineUnitKey> {
     signals.iter().filter_map(|signal| {
         if let Signal::JobNew { unit, .. } = signal {
             Some(unit)
@@ -118,12 +118,12 @@ fn queued_units(signals: &[Signal]) -> impl Iterator<Item = &UnitName> {
 
 struct WaitingJob {
     id: JobId,
-    unit: UnitName,
+    unit: BootvineUnitKey,
 }
 
 pub(crate) type FeedBatch = Result<Vec<BootChange>, LinkError>;
 
-fn spawn_explanation(unit: UnitName, reason: FailureReason) -> JoinHandle<BootChange> {
+fn spawn_explanation(unit: BootvineUnitKey, reason: FailureReason) -> JoinHandle<BootChange> {
     spawn_blocking(move || {
         let journal_excerpt =
             settled_unit_messages(&unit.to_string(), LOG_LINES_KEPT, JOURNAL_SETTLING_PATIENCE)
@@ -151,9 +151,9 @@ pub(crate) struct BootTracker {
     scope: Scope,
     target: RootRequest,
     pub(crate) phase: Phase,
-    pub(crate) unit_paths: HashMap<OwnedObjectPath, UnitName>,
-    pub(crate) explained_failures: HashSet<UnitName>,
-    pub(crate) units_in_failed_state: HashSet<UnitName>,
+    pub(crate) unit_paths: HashMap<OwnedObjectPath, BootvineUnitKey>,
+    pub(crate) explained_failures: HashSet<BootvineUnitKey>,
+    pub(crate) units_in_failed_state: HashSet<BootvineUnitKey>,
     pub(crate) root_switch: RootSwitch,
     pending_journal_reads: FuturesUnordered<JoinHandle<BootChange>>,
 }
@@ -282,9 +282,9 @@ impl BusFeed {
                 vec![Ok(vec![BootChange::ManagerExited { at }])]
             }
             Ok(RootSwitchOutcome::NotQueued) => {
-                tracker.unit_paths.clear();
+                let tracked_units = tracker.unit_paths.drain().map(|(_, unit)| unit).collect();
                 self.link = Link::connecting(ConnectAttempt::Again);
-                vec![Ok(vec![BootChange::ForgetJobs])]
+                vec![Ok(vec![BootChange::ForgetJobs(tracked_units)])]
             }
         }
     }
@@ -372,14 +372,19 @@ impl BootTracker {
     async fn requested_root(
         &self,
         connection: &mut BusConnection,
-    ) -> Result<UnitName, LinkFailure> {
+    ) -> Result<BootvineUnitKey, LinkFailure> {
         let RootRequest::Named(target) = &self.target else {
             if self.phase != Phase::SystemShutdown {
-                return Ok(UnitName::from(connection.default_target().await?));
+                return Ok(connection
+                    .manager_instance()
+                    .unit_named(&connection.default_target().await?));
             }
-            return Ok(UnitName::from(SHUTDOWN_ROOT));
+            return Ok(connection.manager_instance().unit_named(SHUTDOWN_ROOT));
         };
-        Ok(target.clone())
+        Ok(BootvineUnitKey {
+            manager: connection.manager_instance(),
+            name: target.name.clone(),
+        })
     }
 
     async fn boot_progress_changes(
@@ -427,7 +432,10 @@ impl BootTracker {
         let tracked_root = self.track(connection, &requested_root).await?;
         let root = tracked_root.name().to_owned();
         let tracked_handoff = self
-            .track(connection, &UnitName::from(HANDOFF_UNIT))
+            .track(
+                connection,
+                &connection.manager_instance().unit_named(HANDOFF_UNIT),
+            )
             .await?;
         let handoff = match &tracked_handoff {
             TrackedUnit::NotLoaded(_) => None,
@@ -438,7 +446,11 @@ impl BootTracker {
         let watched_units = jobs
             .iter()
             .map(|job| job.unit.clone())
-            .chain(once(UnitName::from(MODULE_LOADING_UNIT)))
+            .chain(once(
+                connection
+                    .manager_instance()
+                    .unit_named(MODULE_LOADING_UNIT),
+            ))
             .collect();
         let tracked_changes = self
             .collect_changes(
@@ -498,7 +510,7 @@ impl BootTracker {
     async fn track(
         &mut self,
         connection: &mut BusConnection,
-        unit: &UnitName,
+        unit: &BootvineUnitKey,
     ) -> Result<TrackedUnit, LinkFailure> {
         if self.unit_paths.values().any(|known| known == unit) {
             return Ok(TrackedUnit::Known(unit.clone()));
@@ -579,7 +591,11 @@ impl BootTracker {
         })
     }
 
-    fn follow_failed_state(&mut self, unit: &UnitName, activity: Activity) -> FailedStateChange {
+    fn follow_failed_state(
+        &mut self,
+        unit: &BootvineUnitKey,
+        activity: Activity,
+    ) -> FailedStateChange {
         match activity.state {
             UnitStateReport::Reported(ActiveState::Failed)
                 if self.units_in_failed_state.insert(unit.clone()) =>
@@ -607,7 +623,7 @@ impl BootTracker {
     async fn explain_failure(
         &mut self,
         connection: &mut BusConnection,
-        unit: UnitName,
+        unit: BootvineUnitKey,
         job_result: JobResult,
     ) -> Result<Option<BootChange>, LinkFailure> {
         if !self.unit_paths.values().any(|known| *known == unit) {
@@ -632,7 +648,7 @@ impl BootTracker {
     async fn reload(
         &mut self,
         connection: &mut BusConnection,
-        unit: &UnitName,
+        unit: &BootvineUnitKey,
     ) -> Result<TrackedUnit, LinkFailure> {
         let UnitLookup::Loaded(fetched) = connection.load_unit(unit).await? else {
             return Ok(TrackedUnit::New {
@@ -661,7 +677,7 @@ impl BootTracker {
         connection: &mut BusConnection,
         id: JobId,
         job: &OwnedObjectPath,
-        unit: UnitName,
+        unit: BootvineUnitKey,
         at: Duration,
     ) -> Result<Vec<BootChange>, LinkFailure> {
         let kind = connection.job_type(job).await?;

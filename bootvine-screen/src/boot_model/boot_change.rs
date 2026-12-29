@@ -46,7 +46,7 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
             }
             BootChange::SwitchRoot { at } => self.switch_root(at),
             BootChange::ManagerConnected { at } => self.connect_in_real_root(at),
-            BootChange::ForgetJobs => self.forget_jobs(),
+            BootChange::ForgetJobs(units) => self.forget_jobs(&units),
             BootChange::ManagerExited { at } => {
                 let at = at.max(self.origin);
                 self.latest_report = self.latest_report.max(at);

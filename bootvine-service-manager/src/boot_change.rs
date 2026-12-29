@@ -70,7 +70,7 @@ pub enum BootChange<Manager: ServiceManager> {
     ManagerConnected {
         at: Duration,
     },
-    ForgetJobs,
+    ForgetJobs(Vec<Manager::UnitName>),
     ManagerExited {
         at: Duration,
     },

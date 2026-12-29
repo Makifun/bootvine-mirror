@@ -42,7 +42,8 @@ use bootvine_service_manager::{
 use bootvine_systemd::{
     FailureReason, MainStatus, ServiceFailure, ServiceResult, SystemdLink,
     systemd_terms::{
-        ActiveState, Activity, BootChange, JobId, JobResult, JobType, UnitFacts, UnitName,
+        ActiveState, Activity, BootChange, BootvineUnitKey, JobId, JobResult, JobType,
+        ManagerInstance, UnitFacts,
     },
     systemd_vocabulary,
 };
@@ -179,7 +180,7 @@ struct ScriptedJob {
 }
 
 impl ScriptedJob {
-    fn units_waited_for(&self, steps: &[Step]) -> Vec<UnitName> {
+    fn units_waited_for(&self, steps: &[Step]) -> Vec<BootvineUnitKey> {
         let own_direction = BootvineJobDirection::from(self.step.direction);
         self.step
             .after
@@ -191,12 +192,12 @@ impl ScriptedJob {
                         .any(|step| step.unit == **ordered_unit && step.direction == JobType::Stop)
             })
             .copied()
-            .map(UnitName::from)
+            .map(|ordered_unit| ManagerInstance::System.unit_named(ordered_unit))
             .collect()
     }
 
     fn facts(&self, describe: fn(&str) -> Option<&'static str>) -> UnitFacts {
-        let name = UnitName::from(self.step.unit);
+        let name = ManagerInstance::System.unit_named(self.step.unit);
         UnitFacts {
             name,
             description: describe(self.step.unit).map_or(UnitDescription::Missing, |description| {
@@ -221,7 +222,7 @@ impl ScriptedJob {
             return None;
         };
         Some(BootChange::ExplainFailure {
-            unit: UnitName::from(self.step.unit),
+            unit: ManagerInstance::System.unit_named(self.step.unit),
             reason: FailureReason::Service(ServiceFailure {
                 result: ServiceResult::ExitCode,
                 main_status: MainStatus::Reported(failure.exit_status),
@@ -353,22 +354,24 @@ impl Script {
         describe: fn(&str) -> Option<&'static str>,
         now: Duration,
     ) -> Vec<BootChange> {
-        once(BootChange::SetRoot(UnitName::from(self.steps[0].unit)))
-            .chain(self.jobs.iter().map(|job| BootChange::TrackUnit {
-                facts: job.facts(describe),
-                activity: job.initial_activity(),
-            }))
-            .chain(self.jobs.iter().map(|job| BootChange::QueueJob {
-                id: JobId::from(job.id),
-                unit: UnitName::from(job.step.unit),
-                kind: job.step.direction,
-                at: now,
-            }))
-            .chain(self.jobs.iter().map(|job| BootChange::OrderJob {
-                waiter: UnitName::from(job.step.unit),
-                waits_for: job.units_waited_for(self.steps),
-            }))
-            .collect()
+        once(BootChange::SetRoot(
+            ManagerInstance::System.unit_named(self.steps[0].unit),
+        ))
+        .chain(self.jobs.iter().map(|job| BootChange::TrackUnit {
+            facts: job.facts(describe),
+            activity: job.initial_activity(),
+        }))
+        .chain(self.jobs.iter().map(|job| BootChange::QueueJob {
+            id: JobId::from(job.id),
+            unit: ManagerInstance::System.unit_named(job.step.unit),
+            kind: job.step.direction,
+            at: now,
+        }))
+        .chain(self.jobs.iter().map(|job| BootChange::OrderJob {
+            waiter: ManagerInstance::System.unit_named(job.step.unit),
+            waits_for: job.units_waited_for(self.steps),
+        }))
+        .collect()
     }
 
     fn asking_step(&self) -> Option<AskingStep> {
@@ -482,7 +485,7 @@ impl Script {
             .iter()
             .filter(|job| starting.contains(job.step.unit))
             .map(|job| BootChange::UpdateActivity {
-                unit: UnitName::from(job.step.unit),
+                unit: ManagerInstance::System.unit_named(job.step.unit),
                 activity: job.started_activity(now),
             })
             .chain(
@@ -492,11 +495,11 @@ impl Script {
                     .flat_map(|job| {
                         [
                             BootChange::UpdateActivity {
-                                unit: UnitName::from(job.step.unit),
+                                unit: ManagerInstance::System.unit_named(job.step.unit),
                                 activity: job.settled_activity(now),
                             },
                             BootChange::FinishJob {
-                                unit: UnitName::from(job.step.unit),
+                                unit: ManagerInstance::System.unit_named(job.step.unit),
                                 id: JobId::from(job.id),
                                 result: job.outcome(),
                                 at: now,

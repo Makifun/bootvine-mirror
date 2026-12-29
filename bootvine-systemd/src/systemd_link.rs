@@ -34,8 +34,8 @@ use crate::{
     systemd_bus::{BusConnection, StatusOutput},
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
     systemd_terms::{
-        ActiveState, BootChange, JobId, JobResult, JobType, ManagerVocabulary, RootRequest,
-        UnitName,
+        ActiveState, BootChange, BootvineUnitKey, JobId, JobResult, JobType, ManagerInstance,
+        ManagerVocabulary, RootRequest,
     },
     systemd_vocabulary::systemd_vocabulary,
 };
@@ -54,23 +54,23 @@ impl ServiceManager for SystemdLink {
     type ManagerError = LinkError;
     type InstallError = SystemdInstallError;
     type HealthFinding = SystemdHealthFinding;
-    type UnitName = UnitName;
+    type UnitName = BootvineUnitKey;
     type UnitState = ActiveState;
     type JobId = JobId;
     type JobType = JobType;
     type JobResult = JobResult;
     type FailureReason = FailureReason;
 
-    fn named_unit(written_name: &str) -> UnitName {
-        UnitName::from(written_name)
+    fn named_unit(written_name: &str) -> BootvineUnitKey {
+        ManagerInstance::System.unit_named(written_name)
     }
 
-    fn unit_label(unit: &UnitName) -> String {
-        unit.short_label()
+    fn unit_label(unit: &BootvineUnitKey) -> String {
+        unit.name.short_label()
     }
 
-    fn unit_drawing(unit: &UnitName) -> BootvineUnitDrawing {
-        BootvineUnitDrawing::from(unit.kind())
+    fn unit_drawing(unit: &BootvineUnitKey) -> BootvineUnitDrawing {
+        BootvineUnitDrawing::from(unit.name.kind())
     }
 
     fn unit_progress(state: ActiveState) -> BootvineUnitProgress {

@@ -15,11 +15,11 @@ pub(crate) async fn queried_console_successor() -> Result<ConsoleSuccessor, Link
         .await?;
     let shell_starting = jobs.iter().any(|job| {
         BootvineJobDirection::from(job.kind) == BootvineJobDirection::Start
-            && SHELL_UNITS.map(UnitName::from).contains(&job.unit)
+            && SHELL_UNITS.map(UnitName::from).contains(&job.unit.name)
     });
     let viewer_starting = jobs.iter().any(|job| {
         BootvineJobDirection::from(job.kind) == BootvineJobDirection::Start
-            && job.unit == UnitName::from(VIEWER_UNIT)
+            && job.unit.name == UnitName::from(VIEWER_UNIT)
     });
     Ok(if shell_starting {
         ConsoleSuccessor::Shell

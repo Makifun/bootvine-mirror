@@ -8,7 +8,11 @@ use rustix::{
 };
 use tracing::warn;
 
-use crate::{boot_feed::BootTracker, link_error::LinkFailure, systemd_terms::UnitName};
+use crate::{
+    boot_feed::BootTracker,
+    link_error::LinkFailure,
+    systemd_terms::{BootvineUnitKey, UnitName},
+};
 
 const SYSROOT: &str = "/sysroot";
 const SWITCH_ROOT_UNIT: &str = "initrd-switch-root.service";
@@ -48,13 +52,13 @@ pub(crate) enum RootSwitchOutcome {
 impl BootTracker {
     pub(crate) fn arm_root_switch<'unit>(
         &mut self,
-        mut queued_units: impl Iterator<Item = &'unit UnitName>,
+        mut queued_units: impl Iterator<Item = &'unit BootvineUnitKey>,
     ) -> Result<(), LinkFailure> {
         if matches!(
             self.phase,
             Phase::InitrdModuleLoading | Phase::InitrdStartup
         ) && matches!(self.root_switch, RootSwitch::NotQueued)
-            && queued_units.any(|unit| *unit == UnitName::from(SWITCH_ROOT_UNIT))
+            && queued_units.any(|unit| unit.name == UnitName::from(SWITCH_ROOT_UNIT))
         {
             match Sysroot::hold() {
                 Err(Errno::NOENT) => warn!("the initrd has no new root to follow"),

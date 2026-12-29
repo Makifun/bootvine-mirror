@@ -10,6 +10,7 @@ use std::{
 
 use bootvine_screen::boot_model::{BootProgress, Scope};
 use futures::{FutureExt, Stream, StreamExt, future::select};
+use rustix::process::getuid;
 use serde::Serialize;
 use tokio::{net::UnixStream, time::timeout};
 use zbus::{
@@ -24,7 +25,9 @@ use crate::{
     failure_reason::ReportedFailure,
     link_error::LinkFailure,
     private_socket::SystemdPrivateSocket,
-    systemd_terms::{Activity, JobId, JobResult, JobType, UnitFacts, UnitName},
+    systemd_terms::{
+        Activity, BootvineUnitKey, JobId, JobResult, JobType, ManagerInstance, UnitFacts, UserId,
+    },
     unit_properties::{
         UnitKindProperties, UnitProperties, kind_interface, unit_facts_from, unit_id,
     },
@@ -48,11 +51,11 @@ pub(crate) enum Signal {
     JobNew {
         id: JobId,
         job: OwnedObjectPath,
-        unit: UnitName,
+        unit: BootvineUnitKey,
     },
     JobRemoved {
         id: JobId,
-        unit: UnitName,
+        unit: BootvineUnitKey,
         result: JobResult,
     },
     UnitChanged {
@@ -85,7 +88,7 @@ pub(crate) enum JobOrdering {
 
 pub(crate) struct JobListing {
     pub(crate) id: JobId,
-    pub(crate) unit: UnitName,
+    pub(crate) unit: BootvineUnitKey,
     pub(crate) kind: JobType,
 }
 
@@ -98,11 +101,14 @@ type ListedJob = (
     OwnedObjectPath,
 );
 
-impl From<ListedJob> for JobListing {
-    fn from((id, unit, kind, _job_state, _job_path, _unit_path): ListedJob) -> Self {
-        Self {
+impl ManagerInstance {
+    fn listed_job(
+        self,
+        (id, unit, kind, _job_state, _job_path, _unit_path): ListedJob,
+    ) -> JobListing {
+        JobListing {
             id: JobId::from(id),
-            unit: UnitName::from(unit),
+            unit: self.unit_named(&unit),
             kind: JobType::from(kind.as_str()),
         }
     }
@@ -179,6 +185,7 @@ pub(crate) struct BusConnection {
     signal_stream: MessageStream,
     signal_stream_state: SignalStreamState,
     transport: BusTransport,
+    manager_instance: ManagerInstance,
     early_signals: Vec<Signal>,
 }
 
@@ -223,8 +230,17 @@ impl BusConnection {
             signal_stream,
             signal_stream_state: SignalStreamState::Open,
             transport,
+            manager_instance: match scope {
+                Scope::System => ManagerInstance::System,
+                Scope::User => ManagerInstance::User(UserId::from(getuid().as_raw())),
+            },
             early_signals: Vec::new(),
         })
+    }
+
+    #[must_use]
+    pub(crate) fn manager_instance(&self) -> ManagerInstance {
+        self.manager_instance
     }
 
     #[must_use]
@@ -235,7 +251,8 @@ impl BusConnection {
     fn keep_arrived_signal(&mut self, signal_arrival: SignalArrival) -> Result<(), LinkFailure> {
         match signal_arrival {
             SignalArrival::Message(received) => {
-                if let BusMessage::Signal(signal) = parse_signal(&received?) {
+                if let BusMessage::Signal(signal) = parse_signal(self.manager_instance, &received?)
+                {
                     self.early_signals.push(signal);
                 }
             }
@@ -327,7 +344,10 @@ impl BusConnection {
     pub(crate) async fn list_jobs(&mut self) -> Result<Vec<JobListing>, LinkFailure> {
         let manager = self.manager.clone();
         let listed_jobs = self.answered(manager.list_jobs()).await?;
-        Ok(listed_jobs.into_iter().map(JobListing::from).collect())
+        Ok(listed_jobs
+            .into_iter()
+            .map(|listed_job| self.manager_instance.listed_job(listed_job))
+            .collect())
     }
 
     pub(crate) async fn jobs_waited_for(&mut self, job: JobId) -> Result<JobOrdering, LinkFailure> {
@@ -335,7 +355,10 @@ impl BusConnection {
         match self.answered(manager.get_job_before(u32::from(job))).await {
             Err(LinkFailure::NoSuchJob) => Ok(JobOrdering::JobGone),
             listed_jobs => Ok(JobOrdering::Ordered(
-                listed_jobs?.into_iter().map(JobListing::from).collect(),
+                listed_jobs?
+                    .into_iter()
+                    .map(|listed_job| self.manager_instance.listed_job(listed_job))
+                    .collect(),
             )),
         }
     }
@@ -345,7 +368,10 @@ impl BusConnection {
         match self.answered(manager.get_job_after(u32::from(job))).await {
             Err(LinkFailure::NoSuchJob) => Ok(JobOrdering::JobGone),
             listed_jobs => Ok(JobOrdering::Ordered(
-                listed_jobs?.into_iter().map(JobListing::from).collect(),
+                listed_jobs?
+                    .into_iter()
+                    .map(|listed_job| self.manager_instance.listed_job(listed_job))
+                    .collect(),
             )),
         }
     }
@@ -363,12 +389,15 @@ impl BusConnection {
         }
     }
 
-    async fn unit_path(&mut self, name: &UnitName) -> Result<OwnedObjectPath, LinkFailure> {
+    async fn unit_path(&mut self, name: &BootvineUnitKey) -> Result<OwnedObjectPath, LinkFailure> {
         let manager = self.manager.clone();
         self.answered(manager.get_unit(name.to_string())).await
     }
 
-    pub(crate) async fn fetch_unit(&mut self, name: &UnitName) -> Result<UnitLookup, LinkFailure> {
+    pub(crate) async fn fetch_unit(
+        &mut self,
+        name: &BootvineUnitKey,
+    ) -> Result<UnitLookup, LinkFailure> {
         let path = match self.unit_path(name).await {
             Err(LinkFailure::NoSuchUnit) => {
                 return Ok(UnitLookup::NotLoaded);
@@ -378,7 +407,10 @@ impl BusConnection {
         self.lookup_at(name, path).await
     }
 
-    pub(crate) async fn load_unit(&mut self, name: &UnitName) -> Result<UnitLookup, LinkFailure> {
+    pub(crate) async fn load_unit(
+        &mut self,
+        name: &BootvineUnitKey,
+    ) -> Result<UnitLookup, LinkFailure> {
         let manager = self.manager.clone();
         let path = self.answered(manager.load_unit(name.to_string())).await?;
         self.lookup_at(name, path).await
@@ -386,7 +418,7 @@ impl BusConnection {
 
     async fn lookup_at(
         &mut self,
-        name: &UnitName,
+        name: &BootvineUnitKey,
         path: OwnedObjectPath,
     ) -> Result<UnitLookup, LinkFailure> {
         match self.unit_at(name, path).await {
@@ -397,11 +429,11 @@ impl BusConnection {
 
     async fn unit_at(
         &mut self,
-        name: &UnitName,
+        name: &BootvineUnitKey,
         path: OwnedObjectPath,
     ) -> Result<FetchedUnit, LinkFailure> {
         let properties: UnitProperties = self.all_properties(&path, UNIT_INTERFACE).await?;
-        let kind_properties = match kind_interface(unit_id(name, &properties).kind()) {
+        let kind_properties = match kind_interface(unit_id(name, &properties).name.kind()) {
             Some(interface) => self.all_properties(&path, interface).await?,
             None => UnitKindProperties::default(),
         };
@@ -414,9 +446,9 @@ impl BusConnection {
 
     pub(crate) async fn failure_reason(
         &mut self,
-        name: &UnitName,
+        name: &BootvineUnitKey,
     ) -> Result<ReportedFailure, LinkFailure> {
-        let Some(interface) = kind_interface(name.kind()) else {
+        let Some(interface) = kind_interface(name.name.kind()) else {
             return Ok(ReportedFailure::NotReported);
         };
         let path = match self.unit_path(name).await {
@@ -500,7 +532,7 @@ impl BusConnection {
     }
 }
 
-fn parse_signal(message: &Message) -> BusMessage {
+fn parse_signal(manager: ManagerInstance, message: &Message) -> BusMessage {
     let header = message.header();
     let (MessageType::Signal, Some(interface), Some(member), Some(path)) = (
         header.message_type(),
@@ -519,7 +551,7 @@ fn parse_signal(message: &Message) -> BusMessage {
             BusMessage::Signal(Signal::JobNew {
                 id: JobId::from(id),
                 job,
-                unit: UnitName::from(unit),
+                unit: manager.unit_named(&unit),
             })
         }
         (MANAGER_INTERFACE, "JobRemoved") => {
@@ -529,7 +561,7 @@ fn parse_signal(message: &Message) -> BusMessage {
                 );
             BusMessage::Signal(Signal::JobRemoved {
                 id: JobId::from(id),
-                unit: UnitName::from(unit),
+                unit: manager.unit_named(&unit),
                 result: JobResult::from(result.as_str()),
             })
         }

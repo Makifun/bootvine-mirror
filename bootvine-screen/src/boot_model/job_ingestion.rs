@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap, hash_map::Entry},
+    collections::{BTreeMap, BTreeSet, btree_map::Entry},
     time::Duration,
 };
 
@@ -45,7 +45,7 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
             failed_units_in_closed_phases: 0,
             shell_units: vocabulary.shell_units.clone(),
             shutdown_successor: vocabulary.shutdown_successor.clone(),
-            units: HashMap::new(),
+            units: BTreeMap::new(),
             latest_report: Duration::ZERO,
         }
     }
@@ -276,11 +276,14 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
         self.phase = next_phase;
     }
 
-    pub fn forget_jobs(&mut self) {
-        self.units
-            .values_mut()
-            .filter(|record| matches!(record.progress, JobProgress::Pending(_)))
-            .for_each(|record| record.progress = JobProgress::NoJob);
+    pub fn forget_jobs(&mut self, units: &[Manager::UnitName]) {
+        units.iter().for_each(|unit| {
+            if let Some(record) = self.units.get_mut(unit)
+                && matches!(record.progress, JobProgress::Pending(_))
+            {
+                record.progress = JobProgress::NoJob;
+            }
+        });
     }
 
     #[must_use]

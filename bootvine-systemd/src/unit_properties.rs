@@ -6,7 +6,7 @@ use bootvine_screen::boot_model::{
 use zbus::{DeserializeDict, Type};
 
 use crate::systemd_terms::{
-    ActiveState, Activity, UnitFacts, UnitKind, UnitName, UnrecognisedActiveState,
+    ActiveState, Activity, BootvineUnitKey, UnitFacts, UnitKind, UnrecognisedActiveState,
 };
 
 const SERVICE_INTERFACE: &str = "org.freedesktop.systemd1.Service";
@@ -38,11 +38,11 @@ pub(crate) struct UnitKindProperties {
     pub(crate) status_text: Option<String>,
 }
 
-pub(crate) fn unit_id(name: &UnitName, properties: &UnitProperties) -> UnitName {
-    properties
-        .id
-        .as_deref()
-        .map_or_else(|| name.clone(), UnitName::from)
+pub(crate) fn unit_id(name: &BootvineUnitKey, properties: &UnitProperties) -> BootvineUnitKey {
+    properties.id.as_deref().map_or_else(
+        || name.clone(),
+        |listed_id| name.manager.unit_named(listed_id),
+    )
 }
 
 pub(crate) fn kind_interface(kind: UnitKind) -> Option<&'static str> {
@@ -102,13 +102,13 @@ fn timeouts_from(
 }
 
 pub(crate) fn unit_facts_from(
-    name: &UnitName,
+    name: &BootvineUnitKey,
     properties: &UnitProperties,
     kind_properties: &UnitKindProperties,
 ) -> UnitFacts {
     let id = unit_id(name, properties);
     UnitFacts {
-        timeouts: timeouts_from(id.kind(), properties, kind_properties),
+        timeouts: timeouts_from(id.name.kind(), properties, kind_properties),
         name: id,
         description: match properties.description.as_deref() {
             None | Some("") => UnitDescription::Missing,

@@ -13,7 +13,7 @@ mod waiting_forest_tests;
 mod waiting_graph;
 
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet},
     time::Duration,
 };
 
@@ -164,6 +164,6 @@ pub struct BootTracker<Manager: ServiceManager> {
     pub(crate) finished_units_in_closed_phases: usize,
     pub(crate) failed_units_in_closed_phases: usize,
     pub(crate) shell_units: Vec<Manager::UnitName>,
-    pub(crate) units: HashMap<Manager::UnitName, UnitRecord<Manager>>,
+    pub(crate) units: BTreeMap<Manager::UnitName, UnitRecord<Manager>>,
     pub(crate) latest_report: Duration,
 }
