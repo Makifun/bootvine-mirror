@@ -708,3 +708,97 @@ fn parse_signal(manager: ManagerInstance, message: &Message) -> BusMessage {
         _ => BusMessage::Unrelated,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use futures::future::try_join;
+    use tokio::runtime::Builder as RuntimeBuilder;
+    use zbus::Guid;
+
+    use super::*;
+
+    struct WatchedManager {
+        watching: BusConnection,
+        manager_end: Connection,
+    }
+
+    async fn watched_silent_manager() -> WatchedManager {
+        let (client_end, manager_end) = UnixStream::pair().expect("a socket pair opens");
+        let client = ConnectionBuilder::socket(SystemdPrivateSocket(client_end))
+            .p2p()
+            .build();
+        let manager = ConnectionBuilder::unix_stream(
+            manager_end
+                .into_std()
+                .expect("a tokio socket turns back into a std socket"),
+        )
+        .server(Guid::generate())
+        .p2p()
+        .build();
+        let (client, manager_end) = try_join(client, manager)
+            .await
+            .expect("the client and the silent manager connect");
+        WatchedManager {
+            watching: BusConnection::watching(
+                client,
+                BusTransport::PrivateSocket,
+                ManagerInstance::System,
+            )
+            .await
+            .expect("watching a peer needs no answer from it"),
+            manager_end,
+        }
+    }
+
+    fn run_on_tokio<Output>(future: impl Future<Output = Output>) -> Output {
+        RuntimeBuilder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a tokio runtime starts")
+            .block_on(future)
+    }
+
+    #[test]
+    fn a_manager_that_does_not_answer_in_time_leaves_the_report_out() {
+        run_on_tokio(async {
+            let WatchedManager {
+                mut watching,
+                manager_end: _silent_manager,
+            } = watched_silent_manager().await;
+            let changes = watching
+                .manager_report_changes()
+                .await
+                .expect("a silent manager is not a failure of the link");
+            assert!(changes.is_empty(), "reported {changes:?}");
+        });
+    }
+
+    #[test]
+    fn a_manager_that_closes_its_connection_during_the_report_is_a_disconnect() {
+        run_on_tokio(async {
+            let WatchedManager {
+                mut watching,
+                manager_end,
+            } = watched_silent_manager().await;
+            let closing_manager = tokio::spawn(async move {
+                MessageStream::from(&manager_end)
+                    .next()
+                    .await
+                    .expect("the report call reaches the manager")
+                    .expect("the report call is a readable message");
+                manager_end
+                    .close()
+                    .await
+                    .expect("the manager closes its end");
+            });
+            let outcome = watching.manager_report_changes().await;
+            closing_manager
+                .await
+                .expect("the manager closed after the call arrived");
+            assert!(
+                matches!(outcome, Err(LinkFailure::Disconnected)),
+                "ended with {outcome:?}"
+            );
+        });
+    }
+}
