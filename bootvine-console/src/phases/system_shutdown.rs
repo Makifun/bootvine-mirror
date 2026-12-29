@@ -6,8 +6,7 @@ use std::{
 
 use bootvine_screen::boot_model::{RootRequest, RunRequest, Scope};
 use bootvine_service_manager::{
-    console_session_error::ConsoleSessionError, monotonic_clock::monotonic_now,
-    service_manager::ServiceManager,
+    console_session_error::ConsoleSessionError, service_manager::ServiceManager,
 };
 use futures::{
     StreamExt, TryStreamExt,
@@ -17,13 +16,16 @@ use futures::{
 use rustix::{fs::OFlags, io::Errno, stdio::stdin};
 use tracing::{debug, info};
 
-use crate::console_session::{
-    console_takeover::{BOOTVINE_TERMINAL_NUMBER, StdinTerminal, VIRTUAL_TERMINAL_PREFIX},
-    saved_console_state::{console_runtime, save_console_state},
-    stream_sources::foreground_terminal_switches,
-    virtual_console_ioctls::{
-        activate_virtual_console, active_virtual_console, leave_drawing_to_display_server,
+use crate::{
+    console_session::{
+        console_takeover::{BOOTVINE_TERMINAL_NUMBER, StdinTerminal, VIRTUAL_TERMINAL_PREFIX},
+        saved_console_state::{console_runtime, save_console_state},
+        stream_sources::foreground_terminal_switches,
+        virtual_console_ioctls::{
+            activate_virtual_console, active_virtual_console, leave_drawing_to_display_server,
+        },
     },
+    monotonic_clock::monotonic_now,
 };
 
 enum ForegroundEvent {

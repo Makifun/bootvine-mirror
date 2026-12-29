@@ -17,10 +17,5 @@ workspace = true
 [dependencies]
 bootvine-screen = { version = "0.6.0", path = "../bootvine-screen" }
 futures-core = { version = "0.3.34", default-features = false }
-clap = { version = "4.6.7", default-features = false, features = [
-  "std",
-  "derive",
-] }
-rustix = { version = "1.1.5", features = ["process", "time"] }
 thiserror = "2.0.12"
 toml = { version = "1.1.8", features = ["preserve_order"] }

@@ -11,7 +11,6 @@ use bootvine_screen::boot_model::{
     ActiveState, Activity, BootChange, BootProgress, FailureCause, JobResult, JobType,
     JournalExcerpt, Phase, RootRequest, Scope, UnitDescription, UnitFacts, UnitName, UnitTimeouts,
 };
-use bootvine_service_manager::monotonic_clock::monotonic_now;
 use futures::{FutureExt, Stream, StreamExt, future::select, stream, stream::FuturesUnordered};
 use tokio::{
     task::{JoinHandle, spawn_blocking},
@@ -26,6 +25,7 @@ use crate::{
     failure_reason::FailureReason,
     journal_tail::settled_unit_messages,
     link_error::{LinkError, LinkFailure},
+    monotonic_clock::monotonic_now,
     phases::{
         console_handover::HANDOFF_UNIT,
         kernel_module_loading::MODULE_LOADING_UNIT,

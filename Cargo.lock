@@ -189,9 +189,7 @@ name = "bootvine-service-manager"
 version = "0.6.0"
 dependencies = [
  "bootvine-screen",
- "clap",
  "futures-core",
- "rustix 1.1.5",
  "thiserror 2.0.21",
  "toml",
 ]

@@ -9,14 +9,13 @@ use std::{
     process::Command,
 };
 
-use clap::{Args, ValueEnum};
-use rustix::process::geteuid;
-
-use crate::{
+use bootvine_service_manager::{
     init_system_install::{InitramfsGenerator, InitramfsSupport, PackagedFile},
     install_error::InstallError,
     service_manager::ServiceManager,
 };
+use clap::{Args, ValueEnum};
+use rustix::process::geteuid;
 
 #[derive(Args)]
 pub struct InstallTarget {

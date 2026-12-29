@@ -9,11 +9,11 @@ use bootvine_screen::boot_model::{
     ActiveState, Activity, BootChange, JobResult, JobType, Phase, TransitionTime, UnitDescription,
     UnitFacts, UnitKind, UnitName, UnitTimeouts,
 };
-use bootvine_service_manager::monotonic_clock::monotonic_now;
 use futures::{Stream, StreamExt, TryStreamExt, stream};
 
 use crate::{
     dependency_tree::{DependencyTree, ServiceOrdering},
+    monotonic_clock::monotonic_now,
     openrc_error::OpenrcError,
     openrc_vocabulary::milestone_runlevels,
     state_directory::{

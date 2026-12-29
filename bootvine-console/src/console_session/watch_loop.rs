@@ -7,8 +7,7 @@ use bootvine_screen::{
     screen_settings::{color_scheme::Colors, config_file::Timing},
 };
 use bootvine_service_manager::{
-    console_session_error::ConsoleSessionError, monotonic_clock::monotonic_now,
-    service_manager::ServiceManager,
+    console_session_error::ConsoleSessionError, service_manager::ServiceManager,
 };
 use rustix::stdio::stdin;
 use tracing::{info, info_span, warn};
@@ -20,6 +19,7 @@ use crate::{
         saved_console_state::console_runtime,
         screen_loop::run_screen,
     },
+    monotonic_clock::monotonic_now,
     phases::{maintenance_shell::print_shell_summary, viewer_succession::record_finished_phases},
 };
 

@@ -7,17 +7,16 @@ use std::{
     process::Command,
 };
 
-use rustix::process::geteuid;
-
-use crate::{
-    config_reading::{ConfigError, read_config_file},
+use bootvine_service_manager::{
     init_system_install::{HealthVerdict, write_health_report},
     install_error::InstallError,
     service_manager::ServiceManager,
 };
+use rustix::process::geteuid;
+
+use crate::config_reading::{ConfigError, read_config_file};
 
 const CONFIG_PATH: &str = "/etc/bootvine.toml";
-const RUNNING_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub enum OverallHealth {
     Healthy,
@@ -87,11 +86,12 @@ fn rerun_as_root() -> InstallError {
 
 pub fn report_health<Manager: ServiceManager>(
     service_manager: &Manager,
+    running_version: &'static str,
 ) -> Result<OverallHealth, Manager::InstallError> {
     if !geteuid().is_root() {
         return Err(rerun_as_root().into());
     }
-    let manager_findings = service_manager.health_findings(RUNNING_VERSION)?;
+    let manager_findings = service_manager.health_findings(running_version)?;
     let config_health = config_file_health();
     manager_findings
         .iter()

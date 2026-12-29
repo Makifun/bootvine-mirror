@@ -14,8 +14,7 @@ use bootvine_screen::{
     screen_settings::{color_scheme::Colors, config_file::Timing},
 };
 use bootvine_service_manager::{
-    console_session_error::ConsoleSessionError, monotonic_clock::monotonic_now,
-    service_manager::ServiceManager,
+    console_session_error::ConsoleSessionError, service_manager::ServiceManager,
 };
 use futures::{
     Stream, StreamExt,
@@ -38,6 +37,7 @@ use crate::{
         },
         terminal_font_coverage::{TerminalFontError, probe_hosted_terminal_glyphs},
     },
+    monotonic_clock::monotonic_now,
     phases::{
         hibernation_resume::{resume_marker_inputs, resume_marker_presence},
         viewer_succession::recorded_finished_phases,

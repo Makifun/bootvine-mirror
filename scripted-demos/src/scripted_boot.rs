@@ -9,9 +9,12 @@ use std::{
     time::Duration,
 };
 
-use bootvine_console::console_session::{
-    screen_loop::{Performed, ScreenInputs, run_screen},
-    stream_sources::{FRAME_INTERVAL, key_inputs},
+use bootvine_console::{
+    console_session::{
+        screen_loop::{Performed, ScreenInputs, run_screen},
+        stream_sources::{FRAME_INTERVAL, key_inputs},
+    },
+    monotonic_clock::monotonic_now,
 };
 use bootvine_screen::{
     boot_model::{
@@ -34,9 +37,7 @@ use bootvine_screen::{
     screen_glyphs::Glyphs,
     screen_settings::{color_scheme::Colors, config_file::Timing},
 };
-use bootvine_service_manager::{
-    console_session_error::ConsoleSessionError, monotonic_clock::monotonic_now,
-};
+use bootvine_service_manager::console_session_error::ConsoleSessionError;
 use bootvine_systemd::systemd_vocabulary;
 use futures::{StreamExt, stream};
 use ratatui::DefaultTerminal;

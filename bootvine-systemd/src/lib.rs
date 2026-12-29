@@ -6,6 +6,7 @@ mod descriptor_streams;
 mod failure_reason;
 mod journal_tail;
 mod link_error;
+mod monotonic_clock;
 mod password_agent;
 mod phases;
 mod private_socket;

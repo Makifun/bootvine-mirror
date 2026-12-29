@@ -11,6 +11,7 @@ use std::{
 #[cfg(feature = "fontconfig")]
 use bootvine_console::console_session::initrd_font_files::{CopyFontFilesOptions, copy_font_files};
 use bootvine_console::{
+    config_reading::{ConfigError, read_config_file},
     console_session::{
         live_runtime::hosted_console_look,
         saved_console_state::{
@@ -23,20 +24,16 @@ use bootvine_console::{
         hibernation_resume::{close_resume_console, open_resume_console},
         system_shutdown::take_shutdown_console,
     },
-};
-use bootvine_screen::{
-    boot_model::{BootProgress, RootRequest, RunRequest, Scope, UnitName},
-    screen_settings::config_file::{Config, Timing},
-};
-use bootvine_service_manager::{
-    STARTING_MESSAGE,
-    config_reading::{ConfigError, read_config_file},
-    service_manager::ServiceManager,
     system_install::{
         install_files::{InstallOptions, UninstallOptions, install_files, uninstall_files},
         install_health::{OverallHealth, report_health},
     },
 };
+use bootvine_screen::{
+    boot_model::{BootProgress, RootRequest, RunRequest, Scope, UnitName},
+    screen_settings::config_file::{Config, Timing},
+};
+use bootvine_service_manager::{STARTING_MESSAGE, service_manager::ServiceManager};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use jiff::fmt::friendly::SpanParser;
 use ser_nix::Error as NixError;
@@ -201,7 +198,7 @@ pub fn run_command_line<Manager: ServiceManager + Default>() -> ExitCode {
         Some(Command::Uninstall(options)) => {
             report_outcome(uninstall_files(&service_manager, &options))
         }
-        Some(Command::Health) => match report_health(&service_manager) {
+        Some(Command::Health) => match report_health(&service_manager, env!("CARGO_PKG_VERSION")) {
             Ok(OverallHealth::Healthy) => ExitCode::SUCCESS,
             Ok(OverallHealth::Unhealthy) => ExitCode::FAILURE,
             Err(error) => report_outcome(Err(error)),
