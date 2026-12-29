@@ -1,12 +1,12 @@
 use std::{cmp::Ordering, collections::HashMap, time::Duration};
 
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 use petgraph::graph::DiGraph;
 
 use super::{BootTracker, BootvineJobEnding, TransitionTime, UnitRecord, UnitStatus};
 
 pub(super) type WaitingGraph<'units, Manager> =
-    DiGraph<&'units <Manager as ServiceManager>::UnitName, ()>;
+    DiGraph<&'units <Manager as UnitVocabulary>::UnitName, ()>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum SiblingRank {
@@ -15,7 +15,7 @@ pub(super) enum SiblingRank {
     Waiting,
 }
 
-impl<Manager: ServiceManager> From<&UnitRecord<Manager>> for SiblingRank {
+impl<Manager: UnitVocabulary> From<&UnitRecord<Manager>> for SiblingRank {
     fn from(record: &UnitRecord<Manager>) -> Self {
         match UnitStatus::from(record) {
             UnitStatus::Running { since, .. } => Self::RunningSince(since),
@@ -32,7 +32,7 @@ impl<Manager: ServiceManager> From<&UnitRecord<Manager>> for SiblingRank {
     }
 }
 
-impl<Manager: ServiceManager> BootTracker<Manager> {
+impl<Manager: UnitVocabulary> BootTracker<Manager> {
     pub(super) fn sibling_order(
         &self,
         left: &Manager::UnitName,

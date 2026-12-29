@@ -10,7 +10,7 @@ use std::{
 use bootvine_service_manager::{
     init_system_install::{HealthVerdict, write_health_report},
     install_error::InstallError,
-    service_manager::ServiceManager,
+    service_manager::SystemInstall,
 };
 use rustix::process::geteuid;
 
@@ -84,7 +84,7 @@ fn rerun_as_root() -> InstallError {
     })
 }
 
-pub fn report_health<Manager: ServiceManager>(
+pub fn report_health<Manager: SystemInstall>(
     service_manager: &Manager,
     running_version: &'static str,
 ) -> Result<OverallHealth, Manager::InstallError> {

@@ -18,7 +18,7 @@ use bootvine_screen::{
 };
 use bootvine_service_manager::{
     init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
-    service_manager::ServiceManager,
+    service_manager::{BootFeed, ConsoleInteraction, SystemInstall, UnitVocabulary},
 };
 use futures::{Stream, StreamExt, TryStreamExt, stream};
 
@@ -65,15 +65,17 @@ impl From<&StateSnapshot> for BootProgress {
     }
 }
 
-impl ServiceManager for OpenrcLink {
-    type ManagerError = OpenrcError;
-    type InstallError = OpenrcInstallError;
-    type HealthFinding = OpenrcHealthFinding;
+impl UnitVocabulary for OpenrcLink {
     type UnitName = OpenrcUnit;
+
     type UnitState = ServiceState;
+
     type JobId = ();
+
     type JobType = ServiceState;
+
     type JobResult = ServiceState;
+
     type FailureReason = Infallible;
 
     fn named_unit(written_name: &str) -> OpenrcUnit {
@@ -99,45 +101,10 @@ impl ServiceManager for OpenrcLink {
     fn job_ending(reached_state: ServiceState) -> BootvineJobEnding {
         BootvineJobEnding::from(reached_state)
     }
+}
 
-    fn packaged_files(&self, _prefix: &Path, binary_path: &str) -> Vec<PackagedFile> {
-        openrc_install::packaged_files(binary_path)
-    }
-
-    fn packaged_directories(&self, _prefix: &Path) -> Vec<PathBuf> {
-        Vec::new()
-    }
-
-    fn initramfs_support(&self) -> InitramfsSupport {
-        InitramfsSupport::Unsupported
-    }
-
-    fn initramfs_hook_files(&self, _generator: InitramfsGenerator) -> Vec<PackagedFile> {
-        Vec::new()
-    }
-
-    fn activate(&self) -> Result<(), OpenrcInstallError> {
-        openrc_install::activate()
-    }
-
-    fn deactivate(&self, _prefix: &Path) -> Result<(), OpenrcInstallError> {
-        openrc_install::deactivate()
-    }
-
-    fn reload_units(&self) -> Result<(), OpenrcInstallError> {
-        Ok(())
-    }
-
-    fn health_findings(
-        &self,
-        _running_version: &'static str,
-    ) -> Result<Vec<OpenrcHealthFinding>, OpenrcInstallError> {
-        Ok(openrc_install::health_findings())
-    }
-
-    fn health_verdict(finding: &OpenrcHealthFinding) -> HealthVerdict {
-        finding.verdict()
-    }
+impl BootFeed for OpenrcLink {
+    type ManagerError = OpenrcError;
 
     fn vocabulary(&self) -> ManagerVocabulary {
         openrc_vocabulary()
@@ -167,7 +134,9 @@ impl ServiceManager for OpenrcLink {
     ) -> impl Stream<Item = Result<Vec<BootChange>, OpenrcError>> + use<> {
         boot_change_stream(self.paths.clone(), phase)
     }
+}
 
+impl ConsoleInteraction for OpenrcLink {
     fn password_requests(
         &self,
     ) -> impl Stream<Item = Result<Vec<PasswordRequest>, OpenrcError>> + use<> {
@@ -224,5 +193,50 @@ impl ServiceManager for OpenrcLink {
         watch: impl Future<Output = Result<StatusRelease, Outer>>,
     ) -> Result<(), Outer> {
         watch.await.map(drop)
+    }
+}
+
+impl SystemInstall for OpenrcLink {
+    type InstallError = OpenrcInstallError;
+
+    type HealthFinding = OpenrcHealthFinding;
+
+    fn packaged_files(&self, _prefix: &Path, binary_path: &str) -> Vec<PackagedFile> {
+        openrc_install::packaged_files(binary_path)
+    }
+
+    fn packaged_directories(&self, _prefix: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    fn initramfs_support(&self) -> InitramfsSupport {
+        InitramfsSupport::Unsupported
+    }
+
+    fn initramfs_hook_files(&self, _generator: InitramfsGenerator) -> Vec<PackagedFile> {
+        Vec::new()
+    }
+
+    fn activate(&self) -> Result<(), OpenrcInstallError> {
+        openrc_install::activate()
+    }
+
+    fn deactivate(&self, _prefix: &Path) -> Result<(), OpenrcInstallError> {
+        openrc_install::deactivate()
+    }
+
+    fn reload_units(&self) -> Result<(), OpenrcInstallError> {
+        Ok(())
+    }
+
+    fn health_findings(
+        &self,
+        _running_version: &'static str,
+    ) -> Result<Vec<OpenrcHealthFinding>, OpenrcInstallError> {
+        Ok(openrc_install::health_findings())
+    }
+
+    fn health_verdict(finding: &OpenrcHealthFinding) -> HealthVerdict {
+        finding.verdict()
     }
 }

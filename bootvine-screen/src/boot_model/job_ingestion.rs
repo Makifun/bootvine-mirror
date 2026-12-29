@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 use tracing::info;
 
 use super::{
@@ -17,7 +17,7 @@ use crate::phases::console_handover::DisplayHandoff;
 
 const SMALLEST_TIME_STEP: Duration = Duration::from_nanos(1);
 
-impl<Manager: ServiceManager> BootTracker<Manager> {
+impl<Manager: UnitVocabulary> BootTracker<Manager> {
     #[must_use]
     pub fn new(phase: Phase, vocabulary: &ManagerVocabulary<Manager>) -> Self {
         let handoff = match phase {

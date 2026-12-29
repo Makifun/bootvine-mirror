@@ -12,7 +12,7 @@ use std::{
 use bootvine_service_manager::{
     init_system_install::{InitramfsGenerator, InitramfsSupport, PackagedFile},
     install_error::InstallError,
-    service_manager::ServiceManager,
+    service_manager::SystemInstall,
 };
 use clap::{Args, ValueEnum};
 use rustix::process::geteuid;
@@ -132,7 +132,7 @@ impl InstallTarget {
         format!("{}/bin/bootvine", self.prefix.trim_end_matches('/'))
     }
 
-    fn every_installed_path(&self, service_manager: &impl ServiceManager) -> Vec<PathBuf> {
+    fn every_installed_path(&self, service_manager: &impl SystemInstall) -> Vec<PathBuf> {
         once(PathBuf::from(self.binary_path()))
             .chain(
                 service_manager
@@ -269,7 +269,7 @@ fn rerun_with_sudo() -> Result<(), InstallError> {
     }
 }
 
-pub fn install_files<Manager: ServiceManager>(
+pub fn install_files<Manager: SystemInstall>(
     service_manager: &Manager,
     options: &InstallOptions,
 ) -> Result<(), Manager::InstallError> {
@@ -310,7 +310,7 @@ pub fn install_files<Manager: ServiceManager>(
     Ok(())
 }
 
-pub fn uninstall_files<Manager: ServiceManager>(
+pub fn uninstall_files<Manager: SystemInstall>(
     service_manager: &Manager,
     options: &UninstallOptions,
 ) -> Result<(), Manager::InstallError> {

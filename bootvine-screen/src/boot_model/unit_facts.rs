@@ -1,9 +1,9 @@
 use bootvine_service_manager::{
-    service_manager::ServiceManager,
+    service_manager::UnitVocabulary,
     unit_facts::{BootvineLabelSource, UnitDescription, UnitFacts},
 };
 
-fn description_label<Manager: ServiceManager>(facts: &UnitFacts<Manager>) -> Option<&String> {
+fn description_label<Manager: UnitVocabulary>(facts: &UnitFacts<Manager>) -> Option<&String> {
     match (
         &facts.description,
         Manager::unit_drawing(&facts.name).label_source,
@@ -14,11 +14,11 @@ fn description_label<Manager: ServiceManager>(facts: &UnitFacts<Manager>) -> Opt
     }
 }
 
-pub(super) fn display_label<Manager: ServiceManager>(facts: &UnitFacts<Manager>) -> String {
+pub(super) fn display_label<Manager: UnitVocabulary>(facts: &UnitFacts<Manager>) -> String {
     description_label(facts).map_or_else(|| Manager::unit_label(&facts.name), Clone::clone)
 }
 
-pub(super) fn shown_description<Manager: ServiceManager>(
+pub(super) fn shown_description<Manager: UnitVocabulary>(
     facts: &UnitFacts<Manager>,
 ) -> UnitDescription {
     let UnitDescription::Text(description) = &facts.description else {

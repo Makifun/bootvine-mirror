@@ -1,6 +1,6 @@
 use std::{fmt::Debug, hash::Hash, path::PathBuf, rc::Rc, time::Duration};
 
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 use derive_where::derive_where;
 
 use crate::{
@@ -25,7 +25,7 @@ use crate::{
     screen_settings::color_scheme::Colors,
 };
 
-pub struct BootWatch<Manager: ServiceManager> {
+pub struct BootWatch<Manager: UnitVocabulary> {
     pub boot_screen: BootScreen<Manager>,
     pub boot_origin: BootOrigin,
     pub screen_colors: Colors,
@@ -36,7 +36,7 @@ pub struct BootWatch<Manager: ServiceManager> {
 }
 
 #[derive_where(Debug)]
-pub enum Message<Manager: ServiceManager> {
+pub enum Message<Manager: UnitVocabulary> {
     Boot(Vec<BootChange<Manager>>),
     Tick,
     KeyPressed(KeyPress),
@@ -87,13 +87,13 @@ const _: () = {
     let _ = diffable::<Subscription>;
 };
 
-pub enum ScreenView<'a, Manager: ServiceManager> {
+pub enum ScreenView<'a, Manager: UnitVocabulary> {
     Boot(BootView<'a, Manager>),
     ShellSummary(ShellHandoverSummary<'a, Manager>),
     Unchanged,
 }
 
-impl<Manager: ServiceManager> Component for BootWatch<Manager> {
+impl<Manager: UnitVocabulary> Component for BootWatch<Manager> {
     type Message = Message<Manager>;
     type Action = Vec<Command>;
 
@@ -130,7 +130,7 @@ impl<Manager: ServiceManager> Component for BootWatch<Manager> {
     }
 }
 
-impl<Manager: ServiceManager> Viewed for BootWatch<Manager> {
+impl<Manager: UnitVocabulary> Viewed for BootWatch<Manager> {
     type View<'view> = ScreenView<'view, Manager>;
 
     fn view(&self, now: Duration) -> ScreenView<'_, Manager> {
@@ -169,7 +169,7 @@ impl<Manager: ServiceManager> Viewed for BootWatch<Manager> {
     }
 }
 
-impl<Manager: ServiceManager> BootWatch<Manager> {
+impl<Manager: UnitVocabulary> BootWatch<Manager> {
     #[must_use]
     pub fn subscriptions(&self) -> Vec<Subscription> {
         let animating = matches!(

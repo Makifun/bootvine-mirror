@@ -1,4 +1,4 @@
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 use ratatui_core::{
     buffer::Buffer,
     layout::{
@@ -24,7 +24,7 @@ use crate::{
     screen_settings::color_scheme::FailureColors,
 };
 
-pub(crate) struct FailurePanel<'a, Manager: ServiceManager> {
+pub(crate) struct FailurePanel<'a, Manager: UnitVocabulary> {
     pub newest_first: Vec<&'a FailedUnit<Manager>>,
     pub colors: &'a FailureColors,
     pub glyphs: &'a Glyphs,
@@ -43,7 +43,7 @@ enum TellingLine<'a> {
     Unexplained,
 }
 
-struct ShownFailures<'a, Manager: ServiceManager> {
+struct ShownFailures<'a, Manager: UnitVocabulary> {
     shown: Vec<&'a FailedUnit<Manager>>,
     hidden_failures: usize,
 }
@@ -64,7 +64,7 @@ fn most_severe_line(lines: &[JournalLine]) -> Option<&JournalLine> {
         .or_else(|| lines.last())
 }
 
-fn telling_line<Manager: ServiceManager>(failed: &FailedUnit<Manager>) -> TellingLine<'_> {
+fn telling_line<Manager: UnitVocabulary>(failed: &FailedUnit<Manager>) -> TellingLine<'_> {
     match &failed.explanation {
         FailureExplanation::Explained(FailureCause {
             reason,
@@ -89,7 +89,7 @@ fn suffix_reason<'a>(telling: &TellingLine<'a>) -> &'a str {
     }
 }
 
-impl<'a, Manager: ServiceManager> FailurePanel<'a, Manager> {
+impl<'a, Manager: UnitVocabulary> FailurePanel<'a, Manager> {
     pub(crate) fn height(&self) -> u16 {
         if self.newest_first.is_empty() {
             return 0;
@@ -209,7 +209,7 @@ impl<'a, Manager: ServiceManager> FailurePanel<'a, Manager> {
     }
 }
 
-impl<Manager: ServiceManager> Widget for FailurePanel<'_, Manager> {
+impl<Manager: UnitVocabulary> Widget for FailurePanel<'_, Manager> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = rule(
             self.colors.rule,

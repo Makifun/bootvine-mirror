@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 pub use bootvine_service_manager::{
     boot_change::{BootChange, JournalExcerpt, JournalLine, LineSeverity},
     boot_phase::{
@@ -40,7 +40,7 @@ pub use self::{
 use crate::phases::{console_handover::DisplayHandoff, kernel_module_loading::ModuleLoading};
 
 #[derive_where(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct PendingJob<Manager: ServiceManager> {
+pub(crate) struct PendingJob<Manager: UnitVocabulary> {
     pub(crate) id: Manager::JobId,
     queued_at: Duration,
     job_type: Manager::JobType,
@@ -60,7 +60,7 @@ pub enum FailureExplanation {
 }
 
 #[derive_where(Clone, Debug, PartialEq, Eq)]
-pub struct FailedUnit<Manager: ServiceManager> {
+pub struct FailedUnit<Manager: UnitVocabulary> {
     pub unit: Manager::UnitName,
     pub label: String,
     pub failure: JobFailure,
@@ -68,7 +68,7 @@ pub struct FailedUnit<Manager: ServiceManager> {
 }
 
 #[derive_where(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum JobProgress<Manager: ServiceManager> {
+pub(crate) enum JobProgress<Manager: UnitVocabulary> {
     NoJob,
     Pending(PendingJob<Manager>),
     Removed {
@@ -79,7 +79,7 @@ pub(crate) enum JobProgress<Manager: ServiceManager> {
 }
 
 #[derive_where(Clone, Debug)]
-pub(crate) struct UnitRecord<Manager: ServiceManager> {
+pub(crate) struct UnitRecord<Manager: UnitVocabulary> {
     pub(crate) facts: UnitFacts<Manager>,
     pub(crate) activity: Activity<Manager>,
     pub(crate) progress: JobProgress<Manager>,
@@ -131,13 +131,13 @@ pub struct FinishedPhase {
 }
 
 #[derive_where(Clone, Debug, PartialEq, Eq)]
-pub enum Root<Manager: ServiceManager> {
+pub enum Root<Manager: UnitVocabulary> {
     Unresolved,
     Awaiting(Manager::UnitName),
     Queued(Manager::UnitName),
 }
 
-impl<Manager: ServiceManager> Root<Manager> {
+impl<Manager: UnitVocabulary> Root<Manager> {
     #[must_use]
     pub fn unit(&self) -> Option<&Manager::UnitName> {
         match self {
@@ -148,7 +148,7 @@ impl<Manager: ServiceManager> Root<Manager> {
 }
 
 #[derive_where(Clone, Debug)]
-pub struct BootTracker<Manager: ServiceManager> {
+pub struct BootTracker<Manager: UnitVocabulary> {
     pub phase: Phase,
     pub origin: Duration,
     pub root: Root<Manager>,

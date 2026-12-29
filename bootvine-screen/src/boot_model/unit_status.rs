@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 
 use super::{
     BootvineJobDirection, BootvineJobEnding, BootvineUnitProgress, JobFailure, JobProgress,
@@ -23,7 +23,7 @@ pub enum UnitStatus {
     NoJob,
 }
 
-impl<Manager: ServiceManager> UnitRecord<Manager> {
+impl<Manager: UnitVocabulary> UnitRecord<Manager> {
     pub(super) fn transition_started(&self, direction: BootvineJobDirection) -> TransitionTime {
         match direction {
             BootvineJobDirection::Stop => self.activity.active_exit,
@@ -55,7 +55,7 @@ impl<Manager: ServiceManager> UnitRecord<Manager> {
     }
 }
 
-impl<Manager: ServiceManager> From<&UnitRecord<Manager>> for UnitStatus {
+impl<Manager: UnitVocabulary> From<&UnitRecord<Manager>> for UnitStatus {
     fn from(record: &UnitRecord<Manager>) -> Self {
         match (record.progress, record.activity.state.progress()) {
             (JobProgress::NoJob, _) => Self::NoJob,

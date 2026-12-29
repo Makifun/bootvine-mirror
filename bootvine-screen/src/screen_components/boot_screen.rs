@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 use derive_where::derive_where;
 
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
 const PROJECTION_REFRESH: Duration = Duration::from_millis(100);
 
 #[derive_where(Debug)]
-pub enum BootScreenMessage<Manager: ServiceManager> {
+pub enum BootScreenMessage<Manager: UnitVocabulary> {
     Changed(Vec<BootChange<Manager>>),
     Tick,
 }
@@ -24,14 +24,14 @@ pub enum PhaseChange {
     Unchanged,
 }
 
-pub struct BootScreen<Manager: ServiceManager> {
+pub struct BootScreen<Manager: UnitVocabulary> {
     pub boot_tracker: BootTracker<Manager>,
     pub screen_timing: Timing,
     boot_projection: BootProjection,
     projected_at: Duration,
 }
 
-impl<Manager: ServiceManager> BootScreen<Manager> {
+impl<Manager: UnitVocabulary> BootScreen<Manager> {
     #[must_use]
     pub fn new(tracked: BootTracker<Manager>, timing: Timing, now: Duration) -> Self {
         let now = tracked.screen_clock(now);
@@ -56,7 +56,7 @@ impl<Manager: ServiceManager> BootScreen<Manager> {
     }
 }
 
-impl<Manager: ServiceManager> Component for BootScreen<Manager> {
+impl<Manager: UnitVocabulary> Component for BootScreen<Manager> {
     type Message = BootScreenMessage<Manager>;
     type Action = PhaseChange;
 

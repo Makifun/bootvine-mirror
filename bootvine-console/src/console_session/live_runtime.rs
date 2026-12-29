@@ -14,7 +14,8 @@ use bootvine_screen::{
     screen_settings::{color_scheme::Colors, config_file::Timing},
 };
 use bootvine_service_manager::{
-    console_session_error::ConsoleSessionError, service_manager::ServiceManager,
+    console_session_error::ConsoleSessionError,
+    service_manager::{BootFeed, ServiceManager},
 };
 use futures::{
     Stream, StreamExt,
@@ -67,8 +68,7 @@ pub struct StartedScreen<Manager: ServiceManager> {
     pub model: BootWatch<Manager>,
 }
 
-type ManagerMessages<Manager> =
-    Result<Vec<Message<Manager>>, <Manager as ServiceManager>::ManagerError>;
+type ManagerMessages<Manager> = Result<Vec<Message<Manager>>, <Manager as BootFeed>::ManagerError>;
 
 #[cfg_attr(not(feature = "fontconfig"), must_use)]
 pub fn hosted_console_look() -> Result<ConsoleLook, TerminalFontError> {

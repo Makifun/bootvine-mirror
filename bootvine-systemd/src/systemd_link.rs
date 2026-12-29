@@ -14,7 +14,7 @@ use bootvine_screen::{
 };
 use bootvine_service_manager::{
     init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
-    service_manager::ServiceManager,
+    service_manager::{BootFeed, ConsoleInteraction, SystemInstall, UnitVocabulary},
     unit_facts::{
         BootvineJobDirection, BootvineJobEnding, BootvineUnitDrawing, BootvineUnitProgress,
     },
@@ -50,15 +50,17 @@ async fn queried_boot_progress() -> Result<BootProgress, LinkFailure> {
         .await
 }
 
-impl ServiceManager for SystemdLink {
-    type ManagerError = LinkError;
-    type InstallError = SystemdInstallError;
-    type HealthFinding = SystemdHealthFinding;
+impl UnitVocabulary for SystemdLink {
     type UnitName = BootvineUnitKey;
+
     type UnitState = ActiveState;
+
     type JobId = JobId;
+
     type JobType = JobType;
+
     type JobResult = JobResult;
+
     type FailureReason = FailureReason;
 
     fn named_unit(written_name: &str) -> BootvineUnitKey {
@@ -84,45 +86,10 @@ impl ServiceManager for SystemdLink {
     fn job_ending(result: JobResult) -> BootvineJobEnding {
         BootvineJobEnding::from(result)
     }
+}
 
-    fn packaged_files(&self, prefix: &Path, binary_path: &str) -> Vec<PackagedFile> {
-        systemd_install::packaged_files(prefix, binary_path)
-    }
-
-    fn packaged_directories(&self, prefix: &Path) -> Vec<PathBuf> {
-        systemd_install::packaged_directories(prefix)
-    }
-
-    fn initramfs_support(&self) -> InitramfsSupport {
-        InitramfsSupport::Supported
-    }
-
-    fn initramfs_hook_files(&self, generator: InitramfsGenerator) -> Vec<PackagedFile> {
-        systemd_install::initramfs_hook_files(generator)
-    }
-
-    fn activate(&self) -> Result<(), SystemdInstallError> {
-        systemd_install::activate()
-    }
-
-    fn deactivate(&self, prefix: &Path) -> Result<(), SystemdInstallError> {
-        systemd_install::deactivate(prefix)
-    }
-
-    fn reload_units(&self) -> Result<(), SystemdInstallError> {
-        systemd_install::reload_units()
-    }
-
-    fn health_findings(
-        &self,
-        running_version: &'static str,
-    ) -> Result<Vec<SystemdHealthFinding>, SystemdInstallError> {
-        systemd_install::health_findings(running_version)
-    }
-
-    fn health_verdict(finding: &SystemdHealthFinding) -> HealthVerdict {
-        finding.verdict()
-    }
+impl BootFeed for SystemdLink {
+    type ManagerError = LinkError;
 
     fn vocabulary(&self) -> ManagerVocabulary {
         systemd_vocabulary()
@@ -151,7 +118,9 @@ impl ServiceManager for SystemdLink {
     ) -> impl Stream<Item = Result<Vec<BootChange>, LinkError>> + use<> {
         boot_change_stream(phase, scope, root)
     }
+}
 
+impl ConsoleInteraction for SystemdLink {
     fn password_requests(
         &self,
     ) -> impl Stream<Item = Result<Vec<PasswordRequest>, LinkError>> + use<> {
@@ -199,5 +168,50 @@ impl ServiceManager for SystemdLink {
         watch: impl Future<Output = Result<StatusRelease, Outer>>,
     ) -> Result<(), Outer> {
         restore_status_after_watch(watch).await
+    }
+}
+
+impl SystemInstall for SystemdLink {
+    type InstallError = SystemdInstallError;
+
+    type HealthFinding = SystemdHealthFinding;
+
+    fn packaged_files(&self, prefix: &Path, binary_path: &str) -> Vec<PackagedFile> {
+        systemd_install::packaged_files(prefix, binary_path)
+    }
+
+    fn packaged_directories(&self, prefix: &Path) -> Vec<PathBuf> {
+        systemd_install::packaged_directories(prefix)
+    }
+
+    fn initramfs_support(&self) -> InitramfsSupport {
+        InitramfsSupport::Supported
+    }
+
+    fn initramfs_hook_files(&self, generator: InitramfsGenerator) -> Vec<PackagedFile> {
+        systemd_install::initramfs_hook_files(generator)
+    }
+
+    fn activate(&self) -> Result<(), SystemdInstallError> {
+        systemd_install::activate()
+    }
+
+    fn deactivate(&self, prefix: &Path) -> Result<(), SystemdInstallError> {
+        systemd_install::deactivate(prefix)
+    }
+
+    fn reload_units(&self) -> Result<(), SystemdInstallError> {
+        systemd_install::reload_units()
+    }
+
+    fn health_findings(
+        &self,
+        running_version: &'static str,
+    ) -> Result<Vec<SystemdHealthFinding>, SystemdInstallError> {
+        systemd_install::health_findings(running_version)
+    }
+
+    fn health_verdict(finding: &SystemdHealthFinding) -> HealthVerdict {
+        finding.verdict()
     }
 }

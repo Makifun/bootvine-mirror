@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 pub use bootvine_service_manager::console_answers::ConsoleSuccessor;
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
@@ -19,7 +19,7 @@ pub struct CarriedPhases {
     pub finished_phases: Vec<FinishedPhase>,
 }
 
-impl<Manager: ServiceManager> BootTracker<Manager> {
+impl<Manager: UnitVocabulary> BootTracker<Manager> {
     pub fn carry_phases(&mut self, carried: CarriedPhases) {
         let starting_phase = self.phase;
         if starting_phase > Phase::ConsoleHandover {
@@ -52,7 +52,7 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
     }
 }
 
-impl<Manager: ServiceManager> BootWatch<Manager> {
+impl<Manager: UnitVocabulary> BootWatch<Manager> {
     pub(crate) fn terminate(&mut self) -> Vec<Command> {
         if self.watch_scope == Scope::System
             && self.console_claim.foreground_state != Foreground::StayingBehind

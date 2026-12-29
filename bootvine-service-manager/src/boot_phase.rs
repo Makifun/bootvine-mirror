@@ -3,10 +3,10 @@ use std::{error::Error, fmt, str::FromStr};
 use derive_where::derive_where;
 use serde::{Deserialize, Serialize};
 
-use crate::service_manager::ServiceManager;
+use crate::service_manager::UnitVocabulary;
 
 #[derive_where(Clone, Debug, PartialEq, Eq)]
-pub enum RootRequest<Manager: ServiceManager> {
+pub enum RootRequest<Manager: UnitVocabulary> {
     Named(Manager::UnitName),
     ManagerDefault,
 }

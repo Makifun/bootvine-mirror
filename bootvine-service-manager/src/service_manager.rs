@@ -23,10 +23,7 @@ use crate::{
     },
 };
 
-pub trait ServiceManager: Clone + 'static {
-    type ManagerError: Error + From<ConsoleSessionError> + 'static;
-    type InstallError: Error + From<InstallError> + 'static;
-    type HealthFinding: Display;
+pub trait UnitVocabulary: Clone + 'static {
     type UnitName: Clone + Debug + Display + Eq + Ord + Hash + 'static;
     type UnitState: Copy + Debug + Eq + 'static;
     type JobId: Copy + Debug + Eq + 'static;
@@ -45,27 +42,10 @@ pub trait ServiceManager: Clone + 'static {
     fn job_direction(job_type: Self::JobType) -> BootvineJobDirection;
 
     fn job_ending(result: Self::JobResult) -> BootvineJobEnding;
+}
 
-    fn packaged_files(&self, prefix: &Path, binary_path: &str) -> Vec<PackagedFile>;
-
-    fn packaged_directories(&self, prefix: &Path) -> Vec<PathBuf>;
-
-    fn initramfs_support(&self) -> InitramfsSupport;
-
-    fn initramfs_hook_files(&self, generator: InitramfsGenerator) -> Vec<PackagedFile>;
-
-    fn activate(&self) -> Result<(), Self::InstallError>;
-
-    fn deactivate(&self, prefix: &Path) -> Result<(), Self::InstallError>;
-
-    fn reload_units(&self) -> Result<(), Self::InstallError>;
-
-    fn health_findings(
-        &self,
-        running_version: &'static str,
-    ) -> Result<Vec<Self::HealthFinding>, Self::InstallError>;
-
-    fn health_verdict(finding: &Self::HealthFinding) -> HealthVerdict;
+pub trait BootFeed: UnitVocabulary {
+    type ManagerError: Error + From<ConsoleSessionError> + 'static;
 
     fn vocabulary(&self) -> ManagerVocabulary<Self>;
 
@@ -79,7 +59,9 @@ pub trait ServiceManager: Clone + 'static {
         scope: Scope,
         root: RootRequest<Self>,
     ) -> impl Stream<Item = Result<Vec<BootChange<Self>>, Self::ManagerError>> + use<Self>;
+}
 
+pub trait ConsoleInteraction: BootFeed {
     fn password_requests(
         &self,
     ) -> impl Stream<Item = Result<Vec<PasswordRequest>, Self::ManagerError>> + use<Self>;
@@ -113,3 +95,33 @@ pub trait ServiceManager: Clone + 'static {
         watch: impl Future<Output = Result<StatusRelease, Outer>>,
     ) -> impl Future<Output = Result<(), Outer>>;
 }
+
+pub trait SystemInstall {
+    type InstallError: Error + From<InstallError> + 'static;
+    type HealthFinding: Display;
+
+    fn packaged_files(&self, prefix: &Path, binary_path: &str) -> Vec<PackagedFile>;
+
+    fn packaged_directories(&self, prefix: &Path) -> Vec<PathBuf>;
+
+    fn initramfs_support(&self) -> InitramfsSupport;
+
+    fn initramfs_hook_files(&self, generator: InitramfsGenerator) -> Vec<PackagedFile>;
+
+    fn activate(&self) -> Result<(), Self::InstallError>;
+
+    fn deactivate(&self, prefix: &Path) -> Result<(), Self::InstallError>;
+
+    fn reload_units(&self) -> Result<(), Self::InstallError>;
+
+    fn health_findings(
+        &self,
+        running_version: &'static str,
+    ) -> Result<Vec<Self::HealthFinding>, Self::InstallError>;
+
+    fn health_verdict(finding: &Self::HealthFinding) -> HealthVerdict;
+}
+
+pub trait ServiceManager: ConsoleInteraction + SystemInstall {}
+
+impl<Manager: ConsoleInteraction + SystemInstall> ServiceManager for Manager {}

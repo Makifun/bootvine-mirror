@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use derive_where::derive_where;
 
-use crate::service_manager::ServiceManager;
+use crate::service_manager::UnitVocabulary;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TimeLimit {
@@ -60,20 +60,20 @@ pub struct UnitTimeouts {
 }
 
 #[derive_where(Clone, Debug, PartialEq, Eq)]
-pub struct UnitFacts<Manager: ServiceManager> {
+pub struct UnitFacts<Manager: UnitVocabulary> {
     pub name: Manager::UnitName,
     pub description: UnitDescription,
     pub timeouts: UnitTimeouts,
 }
 
 #[derive_where(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum UnitStateReport<Manager: ServiceManager> {
+pub enum UnitStateReport<Manager: UnitVocabulary> {
     Reported(Manager::UnitState),
     #[derive_where(default)]
     Unreported,
 }
 
-impl<Manager: ServiceManager> UnitStateReport<Manager> {
+impl<Manager: UnitVocabulary> UnitStateReport<Manager> {
     #[must_use]
     pub fn or(self, earlier_report: Self) -> Self {
         match self {
@@ -92,14 +92,14 @@ impl<Manager: ServiceManager> UnitStateReport<Manager> {
 }
 
 #[derive_where(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Activity<Manager: ServiceManager> {
+pub struct Activity<Manager: UnitVocabulary> {
     pub state: UnitStateReport<Manager>,
     pub inactive_exit: TransitionTime,
     pub active_enter: TransitionTime,
     pub active_exit: TransitionTime,
 }
 
-impl<Manager: ServiceManager> Activity<Manager> {
+impl<Manager: UnitVocabulary> Activity<Manager> {
     pub fn reported_times(self) -> impl Iterator<Item = Duration> {
         [self.inactive_exit, self.active_enter, self.active_exit]
             .into_iter()

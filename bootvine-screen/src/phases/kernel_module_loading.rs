@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 pub use bootvine_service_manager::manager_vocabulary::ModuleLoading;
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 
 use crate::boot_model::{
     BootTracker, BootvineUnitProgress, Phase, Root, RunEnding, TransitionTime, UnitRecord,
@@ -14,7 +14,7 @@ enum ModuleLoadingProgress {
     SettledBeforeWatching,
 }
 
-impl<Manager: ServiceManager> BootTracker<Manager> {
+impl<Manager: UnitVocabulary> BootTracker<Manager> {
     fn loader_progress(&self, loader: &UnitRecord<Manager>) -> ModuleLoadingProgress {
         match (UnitStatus::from(loader), loader.activity.state.progress()) {
             (UnitStatus::Waiting | UnitStatus::Running { .. }, _)

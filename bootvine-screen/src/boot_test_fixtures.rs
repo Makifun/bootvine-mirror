@@ -1,47 +1,32 @@
-use std::{
-    future::{Future, pending},
-    io,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::time::Duration;
 
-use bootvine_service_manager::{
-    console_session_error::ConsoleSessionError,
-    init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
-    install_error::InstallError,
-    password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
-    service_manager::ServiceManager,
-};
-use futures::{Stream, stream};
+use bootvine_service_manager::service_manager::UnitVocabulary;
 
 use crate::{
     boot_model::{
-        Activity, BootChange, BootProgress, BootTracker, BootvineJobDirection, BootvineJobEnding,
-        BootvineKindTag, BootvineLabelSource, BootvineUnitDrawing, BootvineUnitProgress,
-        BootvineUnitRole, ConsolePrompt, JobProgress, ManagerVocabulary, Phase, RootRequest,
-        RunRequest, Scope, TransitionTime, UnitDescription, UnitFacts, UnitStateReport,
-        UnitTimeouts,
+        Activity, BootTracker, BootvineJobDirection, BootvineJobEnding, BootvineKindTag,
+        BootvineLabelSource, BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole,
+        JobProgress, ManagerVocabulary, Phase, TransitionTime, UnitDescription, UnitFacts,
+        UnitStateReport, UnitTimeouts,
     },
-    phases::{
-        console_handover::DisplayManager, kernel_module_loading::ModuleLoading,
-        viewer_succession::ConsoleSuccessor,
-    },
-    screen_components::watch_progress::StatusRelease,
+    phases::kernel_module_loading::ModuleLoading,
     screen_glyphs::nerd_icons::{SERVICE_ICON, TARGET_ICON},
 };
 
 #[derive(Clone)]
 pub(crate) struct TestManager;
 
-impl ServiceManager for TestManager {
-    type ManagerError = ConsoleSessionError;
-    type InstallError = InstallError;
-    type HealthFinding = String;
+impl UnitVocabulary for TestManager {
     type UnitName = String;
+
     type UnitState = BootvineUnitProgress;
+
     type JobId = u32;
+
     type JobType = BootvineJobDirection;
+
     type JobResult = BootvineJobEnding;
+
     type FailureReason = String;
 
     fn named_unit(written_name: &str) -> String {
@@ -96,116 +81,6 @@ impl ServiceManager for TestManager {
 
     fn job_ending(result: BootvineJobEnding) -> BootvineJobEnding {
         result
-    }
-
-    fn packaged_files(&self, _prefix: &Path, _binary_path: &str) -> Vec<PackagedFile> {
-        Vec::new()
-    }
-
-    fn packaged_directories(&self, _prefix: &Path) -> Vec<PathBuf> {
-        Vec::new()
-    }
-
-    fn initramfs_support(&self) -> InitramfsSupport {
-        InitramfsSupport::Unsupported
-    }
-
-    fn initramfs_hook_files(&self, _generator: InitramfsGenerator) -> Vec<PackagedFile> {
-        Vec::new()
-    }
-
-    fn activate(&self) -> Result<(), InstallError> {
-        Ok(())
-    }
-
-    fn deactivate(&self, _prefix: &Path) -> Result<(), InstallError> {
-        Ok(())
-    }
-
-    fn reload_units(&self) -> Result<(), InstallError> {
-        Ok(())
-    }
-
-    fn health_findings(&self, _running_version: &'static str) -> Result<Vec<String>, InstallError> {
-        Ok(Vec::new())
-    }
-
-    fn health_verdict(_finding: &String) -> HealthVerdict {
-        HealthVerdict::Healthy
-    }
-
-    fn vocabulary(&self) -> ManagerVocabulary<Self> {
-        test_vocabulary()
-    }
-
-    fn starting_phase(&self, _scope: Scope, _request: RunRequest) -> Phase {
-        Phase::StageTwoStartup
-    }
-
-    fn boot_progress(&self) -> impl Future<Output = Result<BootProgress, ConsoleSessionError>> {
-        pending()
-    }
-
-    fn boot_changes(
-        &self,
-        _phase: Phase,
-        _scope: Scope,
-        _root: RootRequest<Self>,
-    ) -> impl Stream<Item = Result<Vec<BootChange<Self>>, ConsoleSessionError>> + use<> {
-        stream::pending()
-    }
-
-    fn password_requests(
-        &self,
-    ) -> impl Stream<Item = Result<Vec<PasswordRequest>, ConsoleSessionError>> + use<> {
-        stream::pending()
-    }
-
-    fn password_abandoned(
-        &self,
-        _deadline: PromptDeadline,
-        _asker: PromptAsker,
-    ) -> impl Future<Output = Result<(), ConsoleSessionError>> + use<> {
-        pending()
-    }
-
-    fn console_prompt(&self) -> Result<ConsolePrompt, ConsoleSessionError> {
-        Ok(ConsolePrompt::Absent)
-    }
-
-    fn console_prompts(
-        &self,
-    ) -> impl Stream<Item = Result<ConsolePrompt, ConsoleSessionError>> + use<> {
-        stream::pending()
-    }
-
-    fn answer_password(&self, _answer: PasswordAnswer) -> impl Future<Output = io::Result<()>> {
-        pending()
-    }
-
-    fn console_successor(
-        &self,
-    ) -> impl Future<Output = Result<ConsoleSuccessor, ConsoleSessionError>> {
-        pending()
-    }
-
-    fn display_manager(&self) -> impl Future<Output = Result<DisplayManager, ConsoleSessionError>> {
-        pending()
-    }
-
-    fn restore_status_output(&self) -> impl Future<Output = Result<(), ConsoleSessionError>> {
-        pending()
-    }
-
-    fn silence_status_output(&self) -> impl Future<Output = Result<(), ConsoleSessionError>> {
-        pending()
-    }
-
-    fn quiet_status_output_during<Outer: From<ConsoleSessionError>>(
-        &self,
-        _watch: impl Future<Output = Result<StatusRelease, Outer>>,
-    ) -> impl Future<Output = Result<(), Outer>> {
-        pending()
     }
 }
 

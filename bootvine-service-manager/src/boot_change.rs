@@ -3,7 +3,7 @@ use std::time::Duration;
 use derive_where::derive_where;
 
 use crate::{
-    service_manager::ServiceManager,
+    service_manager::UnitVocabulary,
     unit_facts::{Activity, UnitFacts},
 };
 
@@ -27,7 +27,7 @@ pub enum LineSeverity {
 }
 
 #[derive_where(Clone, Debug, PartialEq, Eq)]
-pub enum BootChange<Manager: ServiceManager> {
+pub enum BootChange<Manager: UnitVocabulary> {
     TrackUnit {
         facts: UnitFacts<Manager>,
         activity: Activity<Manager>,

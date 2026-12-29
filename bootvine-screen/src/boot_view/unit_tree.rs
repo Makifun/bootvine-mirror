@@ -1,6 +1,6 @@
 use std::{iter::once, time::Duration};
 
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 use ratatui_core::{
     buffer::Buffer,
     layout::{
@@ -75,7 +75,7 @@ pub(super) struct EarlierPhase<'a> {
 }
 
 impl<'a> EarlierPhase<'a> {
-    pub(super) fn within_spare_rows<Manager: ServiceManager>(
+    pub(super) fn within_spare_rows<Manager: UnitVocabulary>(
         boot_tracker: &'a BootTracker<Manager>,
         phase_rows: Vec<Row<'static>>,
         mut spare_rows: usize,

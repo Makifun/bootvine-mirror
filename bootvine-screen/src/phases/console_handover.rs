@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 pub use bootvine_service_manager::console_answers::DisplayManager;
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 use derive_where::derive_where;
 use tracing::info;
 
@@ -16,13 +16,13 @@ use crate::{
 };
 
 #[derive_where(Clone, Debug, PartialEq, Eq)]
-pub enum DisplayHandoff<Manager: ServiceManager> {
+pub enum DisplayHandoff<Manager: UnitVocabulary> {
     ToUnit(Manager::UnitName),
     NotExpected,
 }
 
 impl WatchProgress {
-    fn follow_boot<Manager: ServiceManager>(
+    fn follow_boot<Manager: UnitVocabulary>(
         &mut self,
         boot: &BootTracker<Manager>,
         timing: &Timing,
@@ -50,7 +50,7 @@ impl WatchProgress {
     }
 }
 
-impl<Manager: ServiceManager> BootTracker<Manager> {
+impl<Manager: UnitVocabulary> BootTracker<Manager> {
     pub(crate) fn enter_console_handover(&mut self, at: Duration) {
         if matches!(
             self.phase,
@@ -61,7 +61,7 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
     }
 }
 
-impl<Manager: ServiceManager> BootWatch<Manager> {
+impl<Manager: UnitVocabulary> BootWatch<Manager> {
     pub(crate) fn hand_console_over_when_reached(&mut self, now: Duration) {
         self.watch_progress.follow_boot(
             &self.boot_screen.boot_tracker,

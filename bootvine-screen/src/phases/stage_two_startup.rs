@@ -1,4 +1,4 @@
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 
 use crate::{
     boot_model::{
@@ -7,7 +7,7 @@ use crate::{
     phases::console_handover::DisplayHandoff,
 };
 
-impl<Manager: ServiceManager> BootTracker<Manager> {
+impl<Manager: UnitVocabulary> BootTracker<Manager> {
     #[must_use]
     pub fn progress(&self) -> BootProgress {
         let (Phase::StageTwoModuleLoading

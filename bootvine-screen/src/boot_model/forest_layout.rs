@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 use petgraph::{
     Direction::Incoming,
     algo::{
@@ -24,7 +24,7 @@ use super::{
     waiting_graph::WaitingGraph,
 };
 
-type NestingGraph<'units, Manager> = DiGraphMap<&'units <Manager as ServiceManager>::UnitName, ()>;
+type NestingGraph<'units, Manager> = DiGraphMap<&'units <Manager as UnitVocabulary>::UnitName, ()>;
 
 struct NestingEdge {
     waiter: NodeIndex,
@@ -109,7 +109,7 @@ fn settled_forest(forest: Vec<BootTreeNode>) -> Vec<BootTreeNode> {
         .collect()
 }
 
-impl<Manager: ServiceManager> From<&UnitFacts<Manager>> for UnitSummary {
+impl<Manager: UnitVocabulary> From<&UnitFacts<Manager>> for UnitSummary {
     fn from(facts: &UnitFacts<Manager>) -> Self {
         Self {
             display_label: display_label(facts),
@@ -153,7 +153,7 @@ impl BootTreeNode {
     }
 }
 
-fn without_cycles<Manager: ServiceManager>(
+fn without_cycles<Manager: UnitVocabulary>(
     mut waiting_graph: WaitingGraph<'_, Manager>,
 ) -> WaitingGraph<'_, Manager> {
     let cycle_edges: HashSet<_> = greedy_feedback_arc_set(&waiting_graph)
@@ -163,7 +163,7 @@ fn without_cycles<Manager: ServiceManager>(
     waiting_graph
 }
 
-fn nesting_graph<'units, Manager: ServiceManager>(
+fn nesting_graph<'units, Manager: UnitVocabulary>(
     acyclic_graph: &WaitingGraph<'units, Manager>,
 ) -> NestingGraph<'units, Manager> {
     let topological_order =
@@ -197,7 +197,7 @@ fn nesting_graph<'units, Manager: ServiceManager>(
     nesting
 }
 
-impl<Manager: ServiceManager> BootTracker<Manager> {
+impl<Manager: UnitVocabulary> BootTracker<Manager> {
     #[must_use]
     pub fn waiting_forest(&self, finished_since: Duration) -> Vec<BootTreeNode> {
         self.forest(finished_since, FinishedLeafRoots::Dropped)
@@ -277,7 +277,7 @@ impl<Manager: ServiceManager> BootTracker<Manager> {
     }
 }
 
-fn depth_first_children<'units, Manager: ServiceManager>(
+fn depth_first_children<'units, Manager: UnitVocabulary>(
     nesting: &NestingGraph<'units, Manager>,
     roots: impl Iterator<Item = &'units Manager::UnitName>,
 ) -> HashMap<&'units Manager::UnitName, Vec<&'units Manager::UnitName>> {

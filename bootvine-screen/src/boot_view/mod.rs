@@ -1,4 +1,4 @@
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 pub mod console_palette;
 mod failure_panel;
 pub(crate) mod phase_summary;
@@ -62,7 +62,7 @@ const WHOLE_UNITS: SpanPrinter = SpanPrinter::new()
     .designator(Designator::Compact)
     .spacing(Spacing::None);
 
-pub struct BootView<'a, Manager: ServiceManager> {
+pub struct BootView<'a, Manager: UnitVocabulary> {
     pub boot_tracker: &'a BootTracker<Manager>,
     pub boot_projection: &'a BootProjection,
     pub screen_timing: &'a Timing,
@@ -77,7 +77,7 @@ pub struct ScreenLook {
     pub glyph_table: Rc<Glyphs>,
 }
 
-pub(crate) fn failures_with_own_cause<'a, Manager: ServiceManager>(
+pub(crate) fn failures_with_own_cause<'a, Manager: UnitVocabulary>(
     state: &'a BootTracker<Manager>,
     look: &'a ScreenLook,
 ) -> FailurePanel<'a, Manager> {
@@ -93,7 +93,7 @@ pub(crate) fn failures_with_own_cause<'a, Manager: ServiceManager>(
     }
 }
 
-impl<Manager: ServiceManager> BootView<'_, Manager> {
+impl<Manager: UnitVocabulary> BootView<'_, Manager> {
     pub fn paint(self, palette: console_palette::ConsolePalette, buffer: &mut Buffer) {
         let area = buffer.area;
         self.render(area, buffer);
@@ -148,7 +148,7 @@ impl<Manager: ServiceManager> BootView<'_, Manager> {
     }
 }
 
-impl<Manager: ServiceManager> Widget for BootView<'_, Manager> {
+impl<Manager: UnitVocabulary> Widget for BootView<'_, Manager> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let forest = &self.boot_projection.forest;
         let pending_count = BootTreeNode::depth_first(forest).count();
@@ -292,7 +292,7 @@ pub struct BootProjection {
 }
 
 #[must_use]
-pub fn project_boot<Manager: ServiceManager>(
+pub fn project_boot<Manager: UnitVocabulary>(
     state: &BootTracker<Manager>,
     timing: &Timing,
     now: Duration,

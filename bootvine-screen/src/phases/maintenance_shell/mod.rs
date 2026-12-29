@@ -2,7 +2,7 @@ pub mod shell_handover_summary;
 
 use std::time::Duration;
 
-use bootvine_service_manager::service_manager::ServiceManager;
+use bootvine_service_manager::service_manager::UnitVocabulary;
 
 use crate::{
     boot_model::{BootTracker, JobProgress, JournalLines},
@@ -26,7 +26,7 @@ pub enum ShellReadiness {
     Waiting,
 }
 
-impl<Manager: ServiceManager> BootTracker<Manager> {
+impl<Manager: UnitVocabulary> BootTracker<Manager> {
     #[must_use]
     pub fn shell_job(&self) -> ShellJob {
         if self.shell_units.iter().any(|shell_unit| {
@@ -57,7 +57,7 @@ impl WatchProgress {
     }
 }
 
-impl<Manager: ServiceManager> BootWatch<Manager> {
+impl<Manager: UnitVocabulary> BootWatch<Manager> {
     pub(crate) fn finish_when_settled(&mut self) -> Vec<Command> {
         if matches!(self.watch_progress, WatchProgress::SettlingForShell { .. })
             && self.boot_screen.boot_tracker.shell_readiness() == ShellReadiness::Settled
