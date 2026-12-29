@@ -15,8 +15,9 @@ version = "0.6.0"
 workspace = true
 
 [features]
-default = ["systemd", "fontconfig"]
+default = ["nixos", "fontconfig"]
 fontconfig = ["bootvine-console/fontconfig"]
+nixos = ["systemd"]
 openrc = ["dep:bootvine-openrc"]
 systemd = ["dep:bootvine-systemd"]
 
