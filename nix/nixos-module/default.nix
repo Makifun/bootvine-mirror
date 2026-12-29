@@ -54,6 +54,7 @@ let
   };
   bootPhaseRanks = map (phase: terminalRank.${terminalIn phase}) bootPhases;
   usesKmscon = lib.any (phase: terminalIn phase == "kmscon") (bootPhases ++ [ "systemShutdown" ]);
+  perPartColorTables = lib.attrNames (lib.filterAttrs (_: lib.isAttrs) (cfg.settings.colors or { }));
 in
 {
   disabledModules = [ "services/system/bootvine.nix" ];
@@ -233,6 +234,10 @@ in
           {
             assertion = bootPhaseRanks == lib.sort lib.lessThan bootPhaseRanks;
             message = "services.bootvine.phases: a boot can go from the virtual terminal to kmscon, not from kmscon back to the virtual terminal.";
+          }
+          {
+            assertion = perPartColorTables == [ ];
+            message = "services.bootvine.settings.colors.${lib.concatStringsSep ", " perPartColorTables}: colours are no longer set per part of the screen. Set each role once, such as services.bootvine.settings.colors.running; `bootvine defaults --format nix` lists the roles.";
           }
         ];
       }
