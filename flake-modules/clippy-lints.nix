@@ -22,6 +22,14 @@
           cargoClippyExtraArgs = "-p bootvine --all-targets --no-default-features --features systemd -- --deny warnings";
         }
       );
+      checks.lint-clippy-dracut = craneLib.cargoClippy (
+        craneSourceArgs
+        // {
+          pname = "bootvine-dracut";
+          cargoArtifacts = config.packages.bootvine-dependencies;
+          cargoClippyExtraArgs = "-p bootvine --all-targets --no-default-features --features dracut -- --deny warnings";
+        }
+      );
       checks.lint-clippy-openrc = craneLib.cargoClippy (
         craneSourceArgs
         // {
