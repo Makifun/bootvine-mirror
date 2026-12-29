@@ -27,7 +27,7 @@ use crate::{
         JobFailure, RootTargetProgress, RunDeadline, UnitDescription, UnitSummary,
     },
     screen_glyphs::{Glyphs, UnitMarkers},
-    screen_settings::color_scheme::TreeColors,
+    screen_settings::color_scheme::Colors,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,7 +145,7 @@ pub(super) struct UnitTree<'a> {
     pub hidden: usize,
     pub now: Duration,
     pub hide_runs_shorter_than: Duration,
-    pub colors: &'a TreeColors,
+    pub colors: &'a Colors,
     pub glyphs: &'a Glyphs,
 }
 
@@ -307,7 +307,7 @@ impl UnitTree<'_> {
                     self.glyphs.ellipsis,
                     unit_count - shown
                 )
-                .fg(self.colors.overflow)])))
+                .fg(self.colors.text)])))
                 .collect(),
         };
         once(earlier.phase_row.clone()).chain(shown_rows).collect()
@@ -390,8 +390,8 @@ impl UnitTree<'_> {
     fn timeout_cell(&self, node: &BootTreeNode) -> Line<'static> {
         let limit_text = |limit| Line::from(WHOLE_UNITS.unsigned_duration_to_string(&limit));
         match self.run_timeout(node) {
-            RunTimeout::Within(limit) => limit_text(limit).fg(self.colors.columns),
-            RunTimeout::Exceeded(limit) => limit_text(limit).fg(self.colors.failed_unit),
+            RunTimeout::Within(limit) => limit_text(limit).fg(self.colors.muted),
+            RunTimeout::Exceeded(limit) => limit_text(limit).fg(self.colors.failed),
             RunTimeout::NotShown => Line::default(),
         }
         .right_aligned()
@@ -430,11 +430,11 @@ impl UnitTree<'_> {
             BootTreeNode::RootTarget {
                 target_progress: RootTargetProgress::Current,
                 ..
-            } => Style::from(self.colors.current_root_target).bold(),
+            } => Style::from(self.colors.running).bold(),
             BootTreeNode::RootTarget {
                 target_progress: RootTargetProgress::Reached,
                 ..
-            } => self.colors.reached_root_target.into(),
+            } => self.colors.finished.into(),
             BootTreeNode::Unit {
                 unit, unit_status, ..
             } => self.unit_label_style(unit, *unit_status),
@@ -444,14 +444,14 @@ impl UnitTree<'_> {
     fn unit_label_style(&self, unit: &UnitSummary, unit_status: BootvineUnitStatus) -> Style {
         match unit_status {
             BootvineUnitStatus::Failed(failure) if failure != JobFailure::Dependency => {
-                Style::from(self.colors.failed_unit).bold()
+                Style::from(self.colors.failed).bold()
             }
-            BootvineUnitStatus::Failed(_) => Style::from(self.colors.failed_unit).dim(),
+            BootvineUnitStatus::Failed(_) => Style::from(self.colors.failed).dim(),
             _ if unit.drawing.role == BootvineUnitRole::Milestone => self.colors.target.into(),
-            BootvineUnitStatus::Running { .. } => self.colors.running_unit.into(),
-            BootvineUnitStatus::Waiting => self.colors.waiting_unit.into(),
+            BootvineUnitStatus::Running { .. } => self.colors.emphasis.into(),
+            BootvineUnitStatus::Waiting => self.colors.waiting.into(),
             BootvineUnitStatus::Finished { .. } | BootvineUnitStatus::NoJob => {
-                self.colors.finished_unit.into()
+                self.colors.muted.into()
             }
         }
     }
@@ -461,13 +461,11 @@ impl UnitTree<'_> {
             BootTreeNode::RootTarget {
                 target_progress: RootTargetProgress::Current,
                 ..
-            } => {
-                format!("{} ", self.glyphs.root_target_current).fg(self.colors.current_root_target)
-            }
+            } => format!("{} ", self.glyphs.root_target_current).fg(self.colors.running),
             BootTreeNode::RootTarget {
                 target_progress: RootTargetProgress::Reached,
                 ..
-            } => format!("{} ", self.glyphs.done).fg(self.colors.reached_root_target),
+            } => format!("{} ", self.glyphs.done).fg(self.colors.finished),
             BootTreeNode::Unit {
                 unit, unit_status, ..
             } => self.unit_marker(unit, *unit_status),
@@ -480,19 +478,17 @@ impl UnitTree<'_> {
             UnitMarkers::Bracketed => format!("[{mark}] "),
         };
         match unit_status {
-            BootvineUnitStatus::Failed(_) => framed(self.glyphs.failed).fg(self.colors.failed_unit),
+            BootvineUnitStatus::Failed(_) => framed(self.glyphs.failed).fg(self.colors.failed),
             _ if unit.drawing.role == BootvineUnitRole::Milestone => Span::default(),
             BootvineUnitStatus::Running { .. } => {
-                framed(spinner_at(self.now, self.glyphs.spinner)).fg(self.colors.running_marker)
+                framed(spinner_at(self.now, self.glyphs.spinner)).fg(self.colors.running)
             }
             BootvineUnitStatus::Waiting => match self.glyphs.unit_markers {
-                UnitMarkers::Bare { waiting } => {
-                    format!("{waiting} ").fg(self.colors.waiting_marker)
-                }
-                UnitMarkers::Bracketed => "[ ] ".fg(self.colors.waiting_marker),
+                UnitMarkers::Bare { waiting } => format!("{waiting} ").fg(self.colors.waiting),
+                UnitMarkers::Bracketed => "[ ] ".fg(self.colors.waiting),
             },
             BootvineUnitStatus::Finished { .. } | BootvineUnitStatus::NoJob => {
-                framed(self.glyphs.done).fg(self.colors.finished_marker)
+                framed(self.glyphs.done).fg(self.colors.finished)
             }
         }
     }
@@ -579,7 +575,7 @@ impl UnitTree<'_> {
         Row::new(
             columns.shown([
                 Line::from(vec![
-                    branch_prefix.fg(self.colors.branches),
+                    branch_prefix.fg(self.colors.structure),
                     marker,
                     Span::styled(
                         self.chained_label(&summary.display_label, folded_chain, room),
@@ -595,14 +591,15 @@ impl UnitTree<'_> {
                     },
                     ANNOTATION_COLUMN_WIDTH,
                 ))
-                .fg(self.colors.columns),
+                .fg(self.colors.muted),
                 Line::from(annotation(&summary.state_words, STATE_COLUMN_WIDTH)).style(style),
                 match (&summary.unit_description, columns.annotations) {
                     (
                         UnitDescription::Text(description),
                         AnnotationColumns::Shown { description_width },
-                    ) => Line::from(annotation(description, description_width))
-                        .fg(self.colors.columns),
+                    ) => {
+                        Line::from(annotation(description, description_width)).fg(self.colors.muted)
+                    }
                     (UnitDescription::Missing, _) | (_, AnnotationColumns::Hidden) => {
                         Line::default()
                     }
@@ -658,8 +655,7 @@ impl Widget for UnitTree<'_> {
         let hidden = node_count - shown + self.hidden;
         let overflow = (hidden > 0).then(|| {
             Row::new([
-                format!("{UNITS_TRUNK}{} {hidden} more", self.glyphs.ellipsis)
-                    .fg(self.colors.overflow),
+                format!("{UNITS_TRUNK}{} {hidden} more", self.glyphs.ellipsis).fg(self.colors.text),
             ])
         });
         let rows = self

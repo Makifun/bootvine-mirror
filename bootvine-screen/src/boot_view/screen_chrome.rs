@@ -28,7 +28,7 @@ use crate::{
     },
     screen_components::{password_request::RequestHint, prompt::AnswerState},
     screen_glyphs::{Glyphs, NerdIcons, PowerlineArrow, UnitMarkers},
-    screen_settings::color_scheme::{FooterColors, HeaderColors, PasswordColors},
+    screen_settings::color_scheme::Colors,
 };
 
 const ICON_GAP: &str = "  ";
@@ -60,7 +60,7 @@ pub(crate) struct Header<'a> {
     pub origin: &'a BootOrigin,
     pub manager_report: String,
     pub total: TotalTime,
-    pub colors: &'a HeaderColors,
+    pub colors: &'a Colors,
     pub glyphs: &'a Glyphs,
 }
 
@@ -125,12 +125,12 @@ impl Header<'_> {
                     .glyphs
                     .icons
                     .origin_icon(part.role, &part.text)
-                    .fg(self.colors.separators);
-                let text = Span::from(part.text).fg(self.colors.origin);
+                    .fg(self.colors.structure);
+                let text = Span::from(part.text).fg(self.colors.emphasis);
                 let placed = match *position {
                     PartPosition::Leading => vec![icon, text.bold()],
                     PartPosition::Following => {
-                        vec![divider.clone().fg(self.colors.separators), icon, text]
+                        vec![divider.clone().fg(self.colors.structure), icon, text]
                     }
                 };
                 *position = PartPosition::Following;
@@ -161,13 +161,13 @@ impl Widget for Header<'_> {
         origin.render(origin_area, buf);
         if report_area.width > text_width(&self.manager_report) {
             Line::from(self.manager_report.as_str())
-                .fg(self.colors.separators)
+                .fg(self.colors.structure)
                 .right_aligned()
                 .render(report_area, buf);
         }
         if let TotalTime::Shown(total) = self.total {
             Line::from(ELAPSED.unsigned_duration_to_string(&total))
-                .fg(self.colors.total_time)
+                .fg(self.colors.emphasis)
                 .bold()
                 .right_aligned()
                 .render(total_area, buf);
@@ -177,7 +177,7 @@ impl Widget for Header<'_> {
 
 pub(crate) struct Footer<'a> {
     pub tally: Tally,
-    pub colors: &'a FooterColors,
+    pub colors: &'a Colors,
     pub glyphs: &'a Glyphs,
 }
 
@@ -186,7 +186,7 @@ impl Footer<'_> {
         if self.tally.failed > 0 {
             Style::from(self.colors.failed).bold()
         } else {
-            Style::from(self.colors.no_failures)
+            Style::from(self.colors.text)
         }
     }
 
@@ -198,11 +198,9 @@ impl Footer<'_> {
     }
 
     fn summary_cells(&self) -> Vec<Span<'static>> {
-        let divider = || Span::from(self.glyphs.separator).fg(self.colors.rule);
+        let divider = || Span::from(self.glyphs.separator).fg(self.colors.structure);
         vec![
-            Span::from(self.glyphs.sum_mark)
-                .fg(self.colors.no_failures)
-                .bold(),
+            Span::from(self.glyphs.sum_mark).fg(self.colors.text).bold(),
             Span::from(format!(
                 "{} {} running",
                 self.glyphs.running_mark, self.tally.running
@@ -210,7 +208,7 @@ impl Footer<'_> {
             .fg(self.colors.running),
             divider(),
             Span::from(format!("{} {} done", self.glyphs.done, self.tally.done))
-                .fg(self.colors.done),
+                .fg(self.colors.finished),
             divider(),
             Span::from(format!(
                 "{}{} waiting",
@@ -228,7 +226,7 @@ impl Footer<'_> {
 
     fn tally_cells(&self) -> Vec<Span<'static>> {
         vec![
-            format!("{} {} done", self.glyphs.done, self.tally.done).fg(self.colors.done),
+            format!("{} {} done", self.glyphs.done, self.tally.done).fg(self.colors.finished),
             format!(
                 "{}{} running",
                 self.glyphs.icons.running_icon(),
@@ -256,7 +254,12 @@ impl Widget for Footer<'_> {
         } else {
             (self.summary_cells(), COLUMN_GAP_WIDTH)
         };
-        let block = rule(self.colors.rule, self.glyphs.frame, "", Line::default());
+        let block = rule(
+            self.colors.structure,
+            self.glyphs.frame,
+            "",
+            Line::default(),
+        );
         let inner = block.inner(area);
         block.render(area, buf);
         let widths: Vec<_> = cells
@@ -283,7 +286,7 @@ pub enum ShownPrompt<'a> {
 
 pub(crate) struct PasswordPopup<'a> {
     pub asking: &'a PasswordPrompt<'a>,
-    pub colors: &'a PasswordColors,
+    pub colors: &'a Colors,
     pub glyphs: &'a Glyphs,
 }
 
@@ -293,19 +296,19 @@ impl PasswordPopup<'_> {
     fn input(&self) -> Line<'static> {
         match self.asking.answer {
             AnswerState::Sent => {
-                Line::from(format!("Checking{}", self.glyphs.ellipsis).fg(self.colors.checking))
+                Line::from(format!("Checking{}", self.glyphs.ellipsis).fg(self.colors.text))
             }
             AnswerState::Typing => Line::from(vec![
-                "> ".fg(self.colors.frame),
-                format!("{}_", self.asking.input).fg(self.colors.message),
+                "> ".fg(self.colors.emphasis),
+                format!("{}_", self.asking.input).fg(self.colors.emphasis),
             ]),
         }
     }
 
     fn paragraph(&self) -> Paragraph<'_> {
-        let message = Line::from(self.asking.message.fg(self.colors.message).bold());
+        let message = Line::from(self.asking.message.fg(self.colors.emphasis).bold());
         let hint = match self.asking.hint {
-            RequestHint::Shown(hint) => vec![Line::from(hint.as_str().fg(self.colors.hint))],
+            RequestHint::Shown(hint) => vec![Line::from(hint.as_str().fg(self.colors.muted))],
             RequestHint::Hidden => Vec::new(),
         };
         let lines: Vec<Line> = once(message)
@@ -316,17 +319,17 @@ impl PasswordPopup<'_> {
         Paragraph::new(lines).wrap(Wrap { trim: false }).block(
             Block::bordered()
                 .border_set(*self.glyphs.frame)
-                .border_style(self.colors.frame)
+                .border_style(self.colors.emphasis)
                 .padding(Padding::horizontal(2))
                 .title(
                     format!(" {}Password ", self.glyphs.icons.lock_icon())
-                        .fg(self.colors.frame)
+                        .fg(self.colors.emphasis)
                         .bold(),
                 )
                 .title_bottom(
                     Line::from(
                         format!(" Enter unlock {} Ctrl+U clear ", self.glyphs.separator)
-                            .fg(self.colors.hint),
+                            .fg(self.colors.muted),
                     )
                     .right_aligned(),
                 ),
@@ -336,7 +339,10 @@ impl PasswordPopup<'_> {
 
 impl Widget for PasswordPopup<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        buf.set_style(area, Style::new().fg(self.colors.backdrop).bg(Color::Reset));
+        buf.set_style(
+            area,
+            Style::new().fg(self.colors.structure).bg(Color::Reset),
+        );
         let paragraph = self.paragraph();
         let wanted_width = u16::try_from(paragraph.line_width().min(usize::from(u16::MAX)))
             .expect("the width is capped at u16::MAX")

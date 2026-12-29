@@ -64,92 +64,21 @@ macro_rules! part_colors {
     };
 }
 
-part_colors!(HeaderColors {
-    origin: 15,
-    separators: 8,
-    total_time: 15,
+part_colors!(Colors {
+    waiting: 7,
+    running: 3,
+    finished: 2,
+    failed: 9,
+    emphasis: 15,
+    text: 7,
+    muted: 8,
+    structure: 8,
+    target: 6,
+    error: 1,
+    warning: 3,
     segment_text: 0,
     host_background: 7,
     system_background: 3,
     generation_background: 6,
     kernel_background: 2,
 });
-
-part_colors!(PhaseColors {
-    branches: 8,
-    finished_label: 7,
-    finished_time: 2,
-    unit_count: 7,
-    failed_count: 9,
-    current: 3,
-    description: 8,
-});
-
-part_colors!(TreeColors {
-    branches: 8,
-    columns: 8,
-    target: 6,
-    current_root_target: 3,
-    reached_root_target: 2,
-    running_unit: 15,
-    running_marker: 3,
-    waiting_unit: 7,
-    waiting_marker: 7,
-    finished_unit: 8,
-    finished_marker: 2,
-    failed_unit: 9,
-    overflow: 7,
-});
-
-part_colors!(TimelineColors {
-    rule: 8,
-    title: 7,
-    axis: 8,
-    phase: 6,
-    finished: 2,
-    finished_label: 7,
-    failed: 9,
-    queued_bar: 7,
-    running: 3,
-    running_label: 15,
-});
-
-part_colors!(FailureColors {
-    rule: 8,
-    title: 9,
-    unit: 9,
-    error_line: 1,
-    warning_line: 3,
-    log: 7,
-    reason: 8,
-    overflow: 8,
-});
-
-part_colors!(FooterColors {
-    rule: 8,
-    done: 2,
-    running: 3,
-    waiting: 7,
-    failed: 9,
-    no_failures: 7,
-});
-
-part_colors!(PasswordColors {
-    frame: 3,
-    message: 15,
-    hint: 8,
-    checking: 7,
-    backdrop: 8,
-});
-
-#[derive(Clone, Copy, Debug, Default, Deserialize, serde::Serialize, PartialEq, Eq)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-pub struct Colors {
-    pub header: HeaderColors,
-    pub phases: PhaseColors,
-    pub tree: TreeColors,
-    pub timeline: TimelineColors,
-    pub failures: FailureColors,
-    pub footer: FooterColors,
-    pub password: PasswordColors,
-}

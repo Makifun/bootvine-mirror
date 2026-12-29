@@ -30,7 +30,7 @@ impl<Timeline: BootTimeline> ShellHandoverSummary<'_, Timeline> {
         PhaseSummary {
             state: self.boot_tracker,
             now: self.drawn_at,
-            colors: &self.screen_look.screen_colors.phases,
+            colors: &self.screen_look.screen_colors,
             glyphs: &self.screen_look.glyph_table,
         }
     }
@@ -64,7 +64,7 @@ impl<Timeline: BootTimeline> Widget for ShellHandoverSummary<'_, Timeline> {
                     .checked_sub(self.boot_tracker.origin)
                     .expect("the screen clock never runs behind a reported timestamp"),
             ),
-            colors: &self.screen_look.screen_colors.header,
+            colors: &self.screen_look.screen_colors,
             glyphs: &self.screen_look.glyph_table,
         }
         .render(header_area, buf);
@@ -79,7 +79,7 @@ impl<Timeline: BootTimeline> Widget for ShellHandoverSummary<'_, Timeline> {
         }
         Footer {
             tally: self.boot_tracker.tally(),
-            colors: &self.screen_look.screen_colors.footer,
+            colors: &self.screen_look.screen_colors,
             glyphs: &self.screen_look.glyph_table,
         }
         .render(footer_area, buf);

@@ -108,7 +108,7 @@ in
       inherit (settingsFormat) type;
       default = { };
       example = {
-        colors.tree.running-marker = 11;
+        colors.running = 11;
         timing.keep-final-frame-for = "500ms";
       };
       description = ''

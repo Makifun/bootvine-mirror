@@ -1,6 +1,6 @@
 use std::{rc::Rc, time::Duration};
 
-use ratatui_core::{buffer::Buffer, layout::Rect, widgets::Widget};
+use ratatui_core::{buffer::Buffer, layout::Rect, style::Color, widgets::Widget};
 
 use crate::{
     boot_model::{
@@ -173,23 +173,8 @@ fn drawn_rows_on_width(
     screen_height: u16,
     screen_width: u16,
 ) -> Vec<String> {
-    let mut boot_screen = BootScreen::new(state.clone(), Timing::default(), now);
-    boot_screen.project(now);
     let area = Rect::new(0, 0, screen_width, screen_height);
-    let mut drawn = Buffer::empty(area);
-    BootView {
-        boot_tracker: &boot_screen.boot_tracker,
-        boot_projection: boot_screen.boot_projection(),
-        screen_timing: &boot_screen.screen_timing,
-        screen_look: ScreenLook {
-            screen_colors: Colors::default(),
-            glyph_table: Rc::new(Glyphs::default()),
-        },
-        drawn_at: now,
-        boot_origin: &BootOrigin::default(),
-        password_prompt: ShownPrompt::Hidden,
-    }
-    .render(area, &mut drawn);
+    let drawn = drawn_frame(state, now, area, Colors::default());
     area.rows()
         .map(|row| {
             row.columns()
@@ -197,6 +182,31 @@ fn drawn_rows_on_width(
                 .collect()
         })
         .collect()
+}
+
+fn drawn_frame(
+    state: &BootTracker<TestTimeline>,
+    now: Duration,
+    area: Rect,
+    screen_colors: Colors,
+) -> Buffer {
+    let mut boot_screen = BootScreen::new(state.clone(), Timing::default(), now);
+    boot_screen.project(now);
+    let mut drawn = Buffer::empty(area);
+    BootView {
+        boot_tracker: &boot_screen.boot_tracker,
+        boot_projection: boot_screen.boot_projection(),
+        screen_timing: &boot_screen.screen_timing,
+        screen_look: ScreenLook {
+            screen_colors,
+            glyph_table: Rc::new(Glyphs::default()),
+        },
+        drawn_at: now,
+        boot_origin: &BootOrigin::default(),
+        password_prompt: ShownPrompt::Hidden,
+    }
+    .render(area, &mut drawn);
+    drawn
 }
 
 #[test]
@@ -392,5 +402,50 @@ fn a_unit_the_timeline_names_never_moves_the_boot_back_to_an_earlier_phase() {
     assert_eq!(
         state.phase,
         BootvinePhase::OfTimeline(Phase::StageTwoStartup)
+    );
+}
+
+#[test]
+fn the_slot_of_the_running_role_colours_the_marker_the_bar_and_the_tally_alike() {
+    let mut state = BootTracker::<TestTimeline>::new(Phase::StageTwoStartup);
+    queue_unit(
+        &mut state,
+        running("app.service", &[], seconds(1)),
+        seconds(1),
+    );
+    let area = Rect::new(0, 0, 120, 16);
+    let recoloured = Colors {
+        running: Color::LightMagenta,
+        ..Colors::default()
+    };
+    let drawn = drawn_frame(&state, seconds(3), area, recoloured);
+    let rows_in_the_running_slot: Vec<String> = area
+        .rows()
+        .map(|row| {
+            row.columns()
+                .map(|cell| &drawn[(cell.x, cell.y)])
+                .filter(|cell| cell.fg == Color::LightMagenta)
+                .map(|cell| cell.symbol().to_owned())
+                .collect()
+        })
+        .filter(|row_text: &String| !row_text.trim().is_empty())
+        .collect();
+    assert!(
+        rows_in_the_running_slot
+            .iter()
+            .any(|row_text| row_text.contains('[')),
+        "no marker among {rows_in_the_running_slot:#?}"
+    );
+    assert!(
+        rows_in_the_running_slot
+            .iter()
+            .any(|row_text| row_text.contains('━')),
+        "no timeline bar among {rows_in_the_running_slot:#?}"
+    );
+    assert!(
+        rows_in_the_running_slot
+            .iter()
+            .any(|row_text| row_text.contains("1 running")),
+        "no tally among {rows_in_the_running_slot:#?}"
     );
 }

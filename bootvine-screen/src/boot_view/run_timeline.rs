@@ -27,7 +27,7 @@ use super::{
 use crate::{
     boot_model::{FinishedPhase, FinishedRun, RunOutcome},
     screen_glyphs::{Glyphs, GrowingTip},
-    screen_settings::color_scheme::TimelineColors,
+    screen_settings::color_scheme::Colors,
 };
 
 const MARK_WIDTH: u16 = 2;
@@ -55,7 +55,7 @@ pub(super) struct RunTimeline<'a, Phase> {
     pub finished_phases: &'a [FinishedPhase<Phase>],
     pub finished: Vec<&'a FinishedRun>,
     pub running: Vec<RunningRun<'a>>,
-    pub colors: &'a TimelineColors,
+    pub colors: &'a Colors,
     pub glyphs: &'a Glyphs,
 }
 
@@ -126,13 +126,13 @@ impl<Phase: Display> RunTimeline<'_, Phase> {
                     row.phase,
                     unit_count(row.finished_units)
                 ),
-                self.colors.phase,
+                self.colors.target,
             ),
             segments: vec![Segment {
                 from: row.started_at,
                 to: row.reached_at,
                 symbol: self.glyphs.bead,
-                color: self.colors.phase,
+                color: self.colors.target,
             }],
             tip: EntryTip::Closed,
         }
@@ -150,8 +150,7 @@ impl<Phase: Display> RunTimeline<'_, Phase> {
         TimelineEntry {
             label: Line::from(vec![
                 Span::styled(format!("{mark} "), outcome_color),
-                fit_width(&run.label, name_room, self.glyphs.ellipsis)
-                    .fg(self.colors.finished_label),
+                fit_width(&run.label, name_room, self.glyphs.ellipsis).fg(self.colors.text),
             ]),
             segments: vec![Segment {
                 from: run.started_at,
@@ -168,7 +167,7 @@ impl<Phase: Display> RunTimeline<'_, Phase> {
             from: run.queued_at,
             to: run.since,
             symbol: self.glyphs.waiting_bead,
-            color: self.colors.queued_bar,
+            color: self.colors.waiting,
         });
         let running_bar = match self.glyphs.growing_tip {
             GrowingTip::Eighths([.., full_cell]) => full_cell,
@@ -183,7 +182,7 @@ impl<Phase: Display> RunTimeline<'_, Phase> {
         TimelineEntry {
             label: Line::from(vec![
                 format!("{} ", self.glyphs.running_mark).fg(self.colors.running),
-                fit_width(run.label, name_room, self.glyphs.ellipsis).fg(self.colors.running_label),
+                fit_width(run.label, name_room, self.glyphs.ellipsis).fg(self.colors.emphasis),
             ]),
             segments: waited.into_iter().chain(once(ran)).collect(),
             tip: EntryTip::Growing,
@@ -203,14 +202,14 @@ impl<Phase: Display> RunTimeline<'_, Phase> {
         let keyed = |symbol: char, color: Color, meaning: &'static str| {
             [
                 format!(" {symbol}{symbol} ").fg(color),
-                meaning.fg(self.colors.axis),
+                meaning.fg(self.colors.structure),
             ]
         };
         [
-            keyed(self.glyphs.bead, self.colors.phase, "phase"),
+            keyed(self.glyphs.bead, self.colors.target, "phase"),
             keyed(self.glyphs.bead, self.colors.finished, "finished"),
             keyed(self.glyphs.bead, self.colors.failed, "failed"),
-            keyed(self.glyphs.waiting_bead, self.colors.queued_bar, "queued"),
+            keyed(self.glyphs.waiting_bead, self.colors.waiting, "queued"),
             keyed(running_bar, self.colors.running, "running "),
         ]
         .into_iter()
@@ -222,10 +221,10 @@ impl<Phase: Display> RunTimeline<'_, Phase> {
 impl<Phase: Display> Widget for RunTimeline<'_, Phase> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = rule(
-            self.colors.rule,
+            self.colors.structure,
             self.glyphs.frame,
             self.glyphs.rule_corner,
-            Line::from(TIMELINE_TITLE.fg(self.colors.title).bold()),
+            Line::from(TIMELINE_TITLE.fg(self.colors.text).bold()),
         );
         let inner = block.inner(area);
         let legend = self.legend();
@@ -262,7 +261,7 @@ impl<Phase: Display> Widget for RunTimeline<'_, Phase> {
         Paragraph::new(entry_labels).render(entry_labels_area, buf);
         let axis = TimeAxis::new(self.origin, self.now, bar_area.width);
         let label_row = f64::from(bar_area.height.max(2) - 1);
-        let axis_color = self.colors.axis;
+        let axis_color = self.colors.structure;
         Canvas::default()
             .x_bounds(axis.bounds())
             .y_bounds([0.0, label_row])

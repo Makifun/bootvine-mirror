@@ -61,8 +61,8 @@ Write only the keys you want to change to `/etc/bootvine.toml`; the
 [Configuration](../configuration.md) page lists them:
 
 ```toml
-[colors.tree]
-running-marker = 11
+[colors]
+running = 11
 
 [timing]
 keep-final-frame-for = "500ms"

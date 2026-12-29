@@ -75,7 +75,7 @@ Set only the keys you want to change under `services.bootvine.settings`; the
 
 ```nix
 services.bootvine.settings = {
-  colors.tree.running-marker = 11;
+  colors.running = 11;
   timing.keep-final-frame-for = "500ms";
 };
 ```

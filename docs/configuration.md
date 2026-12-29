@@ -14,76 +14,23 @@ is on the page for your system: [NixOS](install/nixos.md#configure),
 `bootvine defaults --format nix` prints the same as a Nix attribute set:
 
 ```toml
-[colors.header]
-origin = 15
-separators = 8
-total-time = 15
+[colors]
+waiting = 7
+running = 3
+finished = 2
+failed = 9
+emphasis = 15
+text = 7
+muted = 8
+structure = 8
+target = 6
+error = 1
+warning = 3
 segment-text = 0
 host-background = 7
 system-background = 3
 generation-background = 6
 kernel-background = 2
-
-[colors.phases]
-branches = 8
-finished-label = 7
-finished-time = 2
-unit-count = 7
-failed-count = 9
-current = 3
-description = 8
-
-[colors.tree]
-branches = 8
-columns = 8
-target = 6
-current-root-target = 3
-reached-root-target = 2
-running-unit = 15
-running-marker = 3
-waiting-unit = 7
-waiting-marker = 7
-finished-unit = 8
-finished-marker = 2
-failed-unit = 9
-overflow = 7
-
-[colors.timeline]
-rule = 8
-title = 7
-axis = 8
-phase = 6
-finished = 2
-finished-label = 7
-failed = 9
-queued-bar = 7
-running = 3
-running-label = 15
-
-[colors.failures]
-rule = 8
-title = 9
-unit = 9
-error-line = 1
-warning-line = 3
-log = 7
-reason = 8
-overflow = 8
-
-[colors.footer]
-rule = 8
-done = 2
-running = 3
-waiting = 7
-failed = 9
-no-failures = 7
-
-[colors.password]
-frame = 3
-message = 15
-hint = 8
-checking = 7
-backdrop = 8
 
 [timing]
 keep-finished-units-for = "2s"
@@ -94,29 +41,41 @@ wait-for-display-manager = "10s"
 
 ## Colours
 
-bootvine draws with the 16 colours of its terminal's palette. Each part of
-the screen gets a palette slot, a number from `0` to `15`, and the terminal
-decides what colour that slot shows. To recolour one part, set its key in
-`[colors.<part>]`:
+bootvine sets no colours of its own. It draws with the 16 slots of its
+terminal's palette, numbered `0` to `15`, and the terminal decides what
+colour each slot shows. The `[colors]` table gives every role on the screen
+one slot, and each role is set once, wherever it is drawn:
 
 ```toml
-[colors.tree]
-running-marker = 11
-failed-unit = 13
+[colors]
+running = 11
+failed = 13
 ```
 
 To change the whole look, change the terminal's palette, as
 [Setting the 16 colours](#setting-the-16-colours) describes per system.
 
-| Table | Part |
+| Role | Drawn as |
 | --- | --- |
-| `header` | the top line with the origin and total time |
-| `phases` | the rows of the boot's phases, such as the initrd |
-| `tree` | the unit tree |
-| `timeline` | the timeline of the slowest units |
-| `failures` | each failed unit's telling journal line, coloured by severity, and its reason |
-| `footer` | the tallies of done, running, waiting and failed units |
-| `password` | the passphrase popup |
+| `waiting` | a waiting unit and its marker, queued bars in the timeline, the waiting tally |
+| `running` | the marker and timeline bar of a running unit, the current phase and root target, the running tally |
+| `finished` | the marker and bar of a finished unit, a phase's time, the reached root target, the done tally |
+| `failed` | failed units, their bars and counts, the title of the failure panel |
+| `emphasis` | the name of a running unit, the origin and total time, the passphrase popup's frame and message |
+| `text` | ordinary labels and counts |
+| `muted` | names of finished units, descriptions, column headings, failure reasons, hints |
+| `structure` | tree branches, rules, the time axis, separators, the backdrop of the popup |
+| `target` | target units and the bars of phases |
+| `error`, `warning` | a failed unit's journal line of that severity |
+| `segment-text`, `host-background`, `system-background`, `generation-background`, `kernel-background` | the header's segments |
+
+The role names are bootvine's own and the same for every init system.
+
+Up to version 0.6 the colours were set per part of the screen, in tables such as
+`[colors.tree]` and `[colors.footer]`. Those tables are no longer read: a
+config that still has one is rejected as an unknown key. Each old key maps to
+the role that describes it, for example `tree.running-marker`,
+`timeline.running` and `footer.running` are all `running`.
 
 With a Nerd Font, the header draws the host, system, generation and kernel as
 powerline segments on their `*-background` slots. With a 512-glyph console

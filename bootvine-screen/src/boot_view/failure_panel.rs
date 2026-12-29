@@ -20,12 +20,12 @@ use crate::{
         FailedUnit, FailureCause, FailureExplanation, JournalExcerpt, JournalLine, LineSeverity,
     },
     screen_glyphs::Glyphs,
-    screen_settings::color_scheme::FailureColors,
+    screen_settings::color_scheme::Colors,
 };
 
 pub(crate) struct FailurePanel<'a, Timeline: BootTimeline> {
     pub newest_first: Vec<&'a FailedUnit<Timeline>>,
-    pub colors: &'a FailureColors,
+    pub colors: &'a Colors,
     pub glyphs: &'a Glyphs,
 }
 
@@ -155,24 +155,24 @@ impl<'a, Timeline: BootTimeline> FailurePanel<'a, Timeline> {
         let telling_cell = match &telling {
             TellingLine::Journal { line, .. } => {
                 fitted(&line.text, widths.telling_line).fg(match line.severity {
-                    LineSeverity::Error => self.colors.error_line,
-                    LineSeverity::Warning => self.colors.warning_line,
-                    LineSeverity::Other => self.colors.log,
+                    LineSeverity::Error => self.colors.error,
+                    LineSeverity::Warning => self.colors.warning,
+                    LineSeverity::Other => self.colors.text,
                 })
             }
             TellingLine::UnreadableJournal { .. } => {
-                fitted(UNREADABLE_JOURNAL, widths.telling_line).fg(self.colors.log)
+                fitted(UNREADABLE_JOURNAL, widths.telling_line).fg(self.colors.text)
             }
-            TellingLine::Reason(reason) => fitted(reason, widths.telling_line).fg(self.colors.log),
+            TellingLine::Reason(reason) => fitted(reason, widths.telling_line).fg(self.colors.text),
             TellingLine::Unexplained => Span::default(),
         };
         Row::new([
-            Span::from(self.glyphs.failed).fg(self.colors.unit),
+            Span::from(self.glyphs.failed).fg(self.colors.failed),
             fitted(&failed.label, widths.label)
-                .fg(self.colors.unit)
+                .fg(self.colors.failed)
                 .bold(),
             telling_cell,
-            fitted(suffix_reason(&telling), widths.reason).fg(self.colors.reason),
+            fitted(suffix_reason(&telling), widths.reason).fg(self.colors.muted),
         ])
     }
 
@@ -202,7 +202,7 @@ impl<'a, Timeline: BootTimeline> FailurePanel<'a, Timeline> {
                 "{} {} more failed",
                 self.glyphs.ellipsis, shown_failures.hidden_failures
             ))
-            .fg(self.colors.overflow)
+            .fg(self.colors.muted)
             .render(overflow_area, buf);
         }
     }
@@ -211,10 +211,10 @@ impl<'a, Timeline: BootTimeline> FailurePanel<'a, Timeline> {
 impl<Timeline: BootTimeline> Widget for FailurePanel<'_, Timeline> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = rule(
-            self.colors.rule,
+            self.colors.structure,
             self.glyphs.frame,
             self.glyphs.rule_corner,
-            Line::from(" Failed units ".fg(self.colors.title).bold()),
+            Line::from(" Failed units ".fg(self.colors.failed).bold()),
         );
         let inner = block.inner(area);
         block.render(area, buf);
@@ -309,7 +309,7 @@ mod tests {
             explained("cache", Vec::new()),
             explained("queue", Vec::new()),
         ];
-        let colors = FailureColors::default();
+        let colors = Colors::default();
         let glyphs = Glyphs::default();
         let panel = FailurePanel {
             newest_first: failures.iter().collect(),

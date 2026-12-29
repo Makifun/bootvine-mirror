@@ -88,7 +88,7 @@ pub(crate) fn failures_with_own_cause<'a, Timeline: BootTimeline>(
             .rev()
             .filter(|failed| failed.failure != JobFailure::Dependency)
             .collect(),
-        colors: &look.screen_colors.failures,
+        colors: &look.screen_colors,
         glyphs: &look.glyph_table,
     }
 }
@@ -123,7 +123,7 @@ impl<Timeline: BootTimeline> BootView<'_, Timeline> {
                         .expect("the screen clock never runs behind a reported timestamp"),
                 )
             },
-            colors: &self.screen_look.screen_colors.header,
+            colors: &self.screen_look.screen_colors,
             glyphs: &self.screen_look.glyph_table,
         }
     }
@@ -173,7 +173,7 @@ impl<Timeline: BootTimeline> BootView<'_, Timeline> {
                 })
                 .collect(),
             running,
-            colors: &self.screen_look.screen_colors.timeline,
+            colors: &self.screen_look.screen_colors,
             glyphs: &self.screen_look.glyph_table,
         }
     }
@@ -187,14 +187,14 @@ impl<Timeline: BootTimeline> Widget for BootView<'_, Timeline> {
         let phase_summary = PhaseSummary {
             state: self.boot_tracker,
             now: self.drawn_at,
-            colors: &self.screen_look.screen_colors.phases,
+            colors: &self.screen_look.screen_colors,
             glyphs: &self.screen_look.glyph_table,
         };
         let timeline = self.timeline();
         let failure_panel = failures_with_own_cause(self.boot_tracker, &self.screen_look);
         let footer = Footer {
             tally: self.boot_tracker.tally(),
-            colors: &self.screen_look.screen_colors.footer,
+            colors: &self.screen_look.screen_colors,
             glyphs: &self.screen_look.glyph_table,
         };
         let [header_area, phase_area, body_area, footer_area] = area.layout(&Layout::vertical([
@@ -228,7 +228,7 @@ impl<Timeline: BootTimeline> Widget for BootView<'_, Timeline> {
             hidden: pending_count - shown_units(&fitted_nodes),
             now: self.drawn_at,
             hide_runs_shorter_than: self.screen_timing.hide_runs_shorter_than,
-            colors: &self.screen_look.screen_colors.tree,
+            colors: &self.screen_look.screen_colors,
             glyphs: &self.screen_look.glyph_table,
         };
         let tree_columns = tree.columns(area.width);
@@ -257,7 +257,7 @@ impl<Timeline: BootTimeline> Widget for BootView<'_, Timeline> {
         if let ShownPrompt::Asking(asking) = &self.password_prompt {
             PasswordPopup {
                 asking,
-                colors: &self.screen_look.screen_colors.password,
+                colors: &self.screen_look.screen_colors,
                 glyphs: &self.screen_look.glyph_table,
             }
             .render(area, buf);

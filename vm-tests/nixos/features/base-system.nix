@@ -6,7 +6,7 @@
 
   services.bootvine = {
     enable = true;
-    settings.colors.tree.running-marker = 11;
+    settings.colors.running = 11;
   };
 
   console = {

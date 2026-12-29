@@ -86,14 +86,16 @@ keep-final-frame-for = "soon""#
     #[test]
     fn unknown_keys_and_non_slots_are_rejected() {
         [
-            r"[colors.tree]
+            r"[colors]
 bogus = 3",
+            r"[colors]
+failed = 16",
+            r#"[colors]
+failed = "red""#,
+            r##"[colors]
+failed = "#ff0000""##,
             r"[colors.tree]
-failed-unit = 16",
-            r#"[colors.tree]
-failed-unit = "red""#,
-            r##"[colors.tree]
-failed-unit = "#ff0000""##,
+running-marker = 11",
             r#"[palette]
 running = "base09""#,
             r#"[console-palette]
@@ -110,20 +112,21 @@ base08 = "#ff0000""##,
     #[test]
     fn printed_defaults_read_back_unchanged() {
         let printed = printed_defaults();
-        assert!(printed.contains("failed-unit = 9"), "{printed}");
-        assert!(printed.contains("finished-unit = 8"), "{printed}");
+        assert!(printed.contains("failed = 9"), "{printed}");
+        assert!(printed.contains("muted = 8"), "{printed}");
+        assert!(!printed.contains("[colors."), "{printed}");
         assert_eq!(parsed_config(&printed), Config::default());
     }
 
     #[test]
-    fn part_keys_take_slot_numbers_and_keep_unset_defaults() {
+    fn role_keys_take_slot_numbers_and_keep_unset_defaults() {
         let config = parsed_config(
-            r"[colors.tree]
-failed-unit = 13
-running-marker = 0",
+            r"[colors]
+failed = 13
+running = 0",
         );
-        assert_eq!(config.colors.tree.failed_unit, Color::LightMagenta);
-        assert_eq!(config.colors.tree.running_marker, Color::Black);
-        assert_eq!(config.colors.tree.target, Color::Cyan);
+        assert_eq!(config.colors.failed, Color::LightMagenta);
+        assert_eq!(config.colors.running, Color::Black);
+        assert_eq!(config.colors.target, Color::Cyan);
     }
 }

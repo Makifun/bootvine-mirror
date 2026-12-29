@@ -19,7 +19,7 @@ use super::{
 use crate::{
     boot_model::{BootTracker, BootvineOwnPhase, BootvinePhase, Root, RunEnding},
     screen_glyphs::Glyphs,
-    screen_settings::color_scheme::PhaseColors,
+    screen_settings::color_scheme::Colors,
 };
 
 const AWAITING_MANAGER: &str = "waiting for the system manager";
@@ -27,7 +27,7 @@ const AWAITING_MANAGER: &str = "waiting for the system manager";
 pub(crate) struct PhaseSummary<'a, Timeline: BootTimeline> {
     pub state: &'a BootTracker<Timeline>,
     pub now: Duration,
-    pub colors: &'a PhaseColors,
+    pub colors: &'a Colors,
     pub glyphs: &'a Glyphs,
 }
 
@@ -55,11 +55,8 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
                     .branch
                     .trim_end()
                     .to_owned()
-                    .fg(self.colors.branches),
-                label: finished_phase
-                    .phase
-                    .to_string()
-                    .fg(self.colors.finished_label),
+                    .fg(self.colors.structure),
+                label: finished_phase.phase.to_string().fg(self.colors.text),
                 kind: format!(
                     "{}Phase",
                     self.glyphs.icons.shown(
@@ -67,7 +64,7 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
                             .nerd_icon
                     )
                 )
-                .fg(self.colors.description),
+                .fg(self.colors.muted),
                 description: Span::default(),
                 took: RUNNING_ELAPSED
                     .unsigned_duration_to_string(
@@ -76,20 +73,20 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
                             .checked_sub(finished_phase.started_at)
                             .expect("reported timestamps are kept at or after the origin"),
                     )
-                    .fg(self.colors.finished_time),
+                    .fg(self.colors.finished),
                 units: format!(" ({}", unit_count(finished_phase.finished_units))
-                    .fg(self.colors.unit_count),
+                    .fg(self.colors.text),
                 failed: if finished_phase.failed_units > 0 {
                     format!(
                         ", {} {} failed",
                         self.glyphs.failed, finished_phase.failed_units
                     )
-                    .fg(self.colors.failed_count)
+                    .fg(self.colors.failed)
                     .bold()
                 } else {
                     Span::default()
                 },
-                units_end: ")".fg(self.colors.unit_count),
+                units_end: ")".fg(self.colors.text),
             })
             .collect()
     }
@@ -126,10 +123,10 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
             label: Line::from(vec![
                 TreeConnectors::from(self.glyphs.tree)
                     .last_branch
-                    .fg(self.colors.branches),
-                self.state.phase.to_string().fg(self.colors.current).bold(),
+                    .fg(self.colors.structure),
+                self.state.phase.to_string().fg(self.colors.running).bold(),
                 if self.state.root == Root::Unresolved {
-                    format!(" {} {AWAITING_MANAGER}", self.glyphs.separator).fg(self.colors.current)
+                    format!(" {} {AWAITING_MANAGER}", self.glyphs.separator).fg(self.colors.running)
                 } else {
                     Span::default()
                 },
@@ -140,16 +137,16 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
                     .icons
                     .shown(self.state.phase_drawing().nerd_icon)
             ))
-            .fg(self.colors.description),
-            description: description.fg(self.colors.description),
-            elapsed: Line::from(elapsed).fg(self.colors.current).right_aligned(),
+            .fg(self.colors.muted),
+            description: description.fg(self.colors.muted),
+            elapsed: Line::from(elapsed).fg(self.colors.running).right_aligned(),
         }
     }
 }
 
 impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
     pub(crate) fn column_names(&self, columns: &Columns, unit_labels: UnitLabels) -> Row<'static> {
-        let column_name = |name: &'static str| Line::from(name).fg(self.colors.description);
+        let column_name = |name: &'static str| Line::from(name).fg(self.colors.muted);
         let phase_indent = text_width(&TreeConnectors::from(self.glyphs.tree).branch);
         let phase_name_width = usize::from(match unit_labels {
             UnitLabels::StartingAt(unit_label_column) => {
@@ -170,8 +167,8 @@ impl<Timeline: BootTimeline> PhaseSummary<'_, Timeline> {
                         .trim_end(),
                     phase_indent = usize::from(phase_indent),
                 )
-                .fg(self.colors.branches),
-                format!("{:<phase_name_width$}{unit_name}", "Phase").fg(self.colors.description),
+                .fg(self.colors.structure),
+                format!("{:<phase_name_width$}{unit_name}", "Phase").fg(self.colors.muted),
             ]),
             column_name("Kind"),
             column_name("State"),
