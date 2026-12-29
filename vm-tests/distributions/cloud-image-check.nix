@@ -22,6 +22,7 @@ let
       bootvine health
       echo "health exit status: $?"
       journalctl -b -o verbose --no-pager | grep -E '^ +(FINISHED_PHASE|NEXT_PHASE)='
+      journalctl -b -o short-monotonic --no-pager _COMM=bootvine
       ${lib.concatStringsSep "\n      " reportCommands}
       echo "${reportEnd}"
     } > /dev/ttyS0 2>&1
@@ -53,12 +54,13 @@ let
     }
   );
   bootImage = logFile: ''
-    timeout 900 qemu-system-x86_64 \
+    timeout 600 qemu-system-x86_64 \
       -enable-kvm -m 2048 -smp 2 -display none -no-reboot -nic none \
       -serial file:${logFile} \
       -drive file=disk.qcow2,if=virtio \
       -drive file=seed.iso,media=cdrom,readonly=on \
-      -drive file=bootvine.iso,media=cdrom,readonly=on
+      -drive file=bootvine.iso,media=cdrom,readonly=on \
+      || { tail -n 80 ${logFile}; exit 1; }
   '';
 in
 pkgs.runCommand "${distribution}-check"
