@@ -23,8 +23,8 @@ pub use bootvine_service_manager::{
     boot_phase::{BootProgress, ConsolePrompt, RootRequest, RunRequest, Scope},
     boot_timeline::{
         BootvineBootEnd, BootvineDisplayHandover, BootvineEarlierPhases, BootvineOwnPhase,
-        BootvinePhase, BootvinePhaseDrawing, BootvinePhaseStep, BootvineRootSwitchMark,
-        BootvineUnwaitedUnits,
+        BootvinePhase, BootvinePhaseDrawing, BootvinePhaseStep, BootvinePhaseUnit,
+        BootvineRootSwitchMark, BootvineUnwaitedUnits,
     },
     unit_facts::{
         Activity, BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
@@ -163,6 +163,7 @@ pub struct BootTracker<Timeline: BootTimeline> {
     pub shutdown_successor: String,
     pub manager_report: BootvineManagerReport<Timeline::Manager>,
     pub(crate) unit_milestones: Vec<BootvineUnitMilestone<Timeline::Manager>>,
+    pub(crate) phase_units: Vec<BootvinePhaseUnit<Timeline>>,
     pub(crate) finished_units_in_earlier_roots: usize,
     pub(crate) finished_units_in_closed_phases: usize,
     pub(crate) failed_units_in_closed_phases: usize,

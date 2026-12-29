@@ -306,7 +306,15 @@ impl<Timeline: BootTimeline<Manager: ServiceManager>> LiveRuntime<Timeline> {
     > {
         let boot_batches = self
             .service_manager
-            .boot_changes(self.stage, self.scope, self.target.clone())
+            .boot_changes(
+                self.stage,
+                self.scope,
+                self.target.clone(),
+                Timeline::phase_units()
+                    .into_iter()
+                    .map(|phase_unit| phase_unit.unit)
+                    .collect(),
+            )
             .map(|batch| batch.map(|changes| vec![Message::Boot(changes)]));
         let key_batches = key_inputs()?
             .map(|batch| batch.map_err(|error| ConsoleSessionError::from(error).into()));

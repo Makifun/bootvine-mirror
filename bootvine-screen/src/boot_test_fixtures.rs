@@ -11,10 +11,10 @@ use crate::{
     boot_model::{
         Activity, BootTracker, BootvineBootEnd, BootvineDisplayHandover, BootvineEarlierPhases,
         BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
-        BootvinePhaseDrawing, BootvinePhaseStep, BootvineRootSwitchMark, BootvineTrackedUnits,
-        BootvineUnitDrawing, BootvineUnitMilestone, BootvineUnitProgress, BootvineUnitRole,
-        BootvineUnwaitedUnits, TransitionTime, UnitDescription, UnitFacts, UnitStateReport,
-        UnitTimeouts,
+        BootvinePhaseDrawing, BootvinePhaseStep, BootvinePhaseUnit, BootvineRootSwitchMark,
+        BootvineTrackedUnits, BootvineUnitDrawing, BootvineUnitMilestone, BootvineUnitProgress,
+        BootvineUnitRole, BootvineUnwaitedUnits, TransitionTime, UnitDescription, UnitFacts,
+        UnitStateReport, UnitTimeouts,
     },
     screen_glyphs::nerd_icons::{
         INITRD_STARTUP_ICON, MODULE_LOADING_ICON, ROOT_SWITCH_ICON, SERVICE_ICON, SHUTDOWN_ICON,
@@ -95,6 +95,8 @@ const BOOT_STAGE: BootvinePhaseDrawing = BootvinePhaseDrawing {
 
 pub(crate) struct TestTimeline;
 
+pub(crate) const INITRD_HOOK_UNIT: &str = "initrd-hook.service";
+
 impl BootTimeline for TestTimeline {
     type Manager = TestManager;
     type Phase = Phase;
@@ -128,6 +130,13 @@ impl BootTimeline for TestTimeline {
             (Phase::StageTwoModuleLoading, Phase::InitrdStartup) => Phase::RealRootSwitch,
             _ => starting,
         }
+    }
+
+    fn phase_units() -> Vec<BootvinePhaseUnit<Self>> {
+        vec![BootvinePhaseUnit {
+            unit: INITRD_HOOK_UNIT.to_owned(),
+            enters: Phase::InitrdStartup,
+        }]
     }
 
     fn phase_drawing(phase: Phase) -> BootvinePhaseDrawing {

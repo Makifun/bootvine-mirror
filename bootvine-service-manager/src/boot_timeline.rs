@@ -3,6 +3,7 @@ use std::{
     str::FromStr,
 };
 
+use derive_where::derive_where;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::service_manager::UnitVocabulary;
@@ -62,7 +63,13 @@ pub struct BootvinePhaseDrawing {
     pub nerd_icon: &'static str,
 }
 
-pub trait BootTimeline: 'static {
+#[derive_where(Clone, Debug, PartialEq, Eq)]
+pub struct BootvinePhaseUnit<Timeline: BootTimeline> {
+    pub unit: UnitNameOf<Timeline>,
+    pub enters: Timeline::Phase,
+}
+
+pub trait BootTimeline: Sized + 'static {
     type Manager: UnitVocabulary;
     type Phase: Copy + Debug + Eq + Ord + Display + FromStr + Serialize + DeserializeOwned + 'static;
 
@@ -79,6 +86,11 @@ pub trait BootTimeline: 'static {
     }
 
     fn phase_drawing(phase: Self::Phase) -> BootvinePhaseDrawing;
+
+    #[must_use]
+    fn phase_units() -> Vec<BootvinePhaseUnit<Self>> {
+        Vec::new()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

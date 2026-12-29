@@ -149,8 +149,9 @@ impl BootFeed for SystemdLink {
         stage: SystemdManagerStage,
         scope: Scope,
         root: RootRequest,
+        followed_units: Vec<BootvineUnitKey>,
     ) -> impl Stream<Item = Result<Vec<BootChange>, LinkError>> + use<> {
-        boot_change_stream(stage, scope, root)
+        boot_change_stream(stage, scope, root, followed_units)
     }
 }
 

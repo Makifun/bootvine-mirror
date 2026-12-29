@@ -124,6 +124,7 @@ impl UserManagerFeed {
             SystemdManagerStage::Shutdown,
             Scope::User,
             RootRequest::ManagerDefault,
+            Vec::new(),
         );
         let changes = match tracker.start_watching_user_manager(&mut connection).await {
             Err(LinkFailure::Disconnected | LinkFailure::CallTimedOut) => {

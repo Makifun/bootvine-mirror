@@ -88,6 +88,7 @@ pub trait BootFeed: UnitVocabulary {
         stage: Self::ManagerStage,
         scope: Scope,
         root: RootRequest<Self>,
+        followed_units: Vec<Self::UnitName>,
     ) -> impl Stream<Item = Result<Vec<BootChange<Self>>, Self::ManagerError>> + use<Self>;
 }
 

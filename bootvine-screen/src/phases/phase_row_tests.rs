@@ -8,8 +8,8 @@ use crate::{
         UnitDescription, UnitFacts, boot_origin::BootOrigin,
     },
     boot_test_fixtures::{
-        Phase, QueuedUnit, TestMilestone, TestTimeline, facts, queue_unit, queued_boot, running,
-        waiting,
+        INITRD_HOOK_UNIT, Phase, QueuedUnit, TestMilestone, TestTimeline, facts, queue_unit,
+        queued_boot, running, waiting,
     },
     boot_view::{BootView, ScreenLook, ShownPrompt},
     phases::viewer_succession::CarriedPhases,
@@ -357,5 +357,40 @@ fn a_console_wide_screen_keeps_a_deep_unit_name_and_its_description_whole() {
     assert!(
         deep_row.contains("sample-user-session-sync") && deep_row.contains(DEEP_DESCRIPTION),
         "drawn {rows:#?}"
+    );
+}
+
+#[test]
+fn a_unit_the_timeline_names_ends_the_phase_when_it_finishes() {
+    let mut state = BootTracker::new(Phase::InitrdModuleLoading);
+    queue_unit(&mut state, waiting(MODULE_LOADER, &[]), Duration::ZERO);
+    queue_unit(&mut state, waiting(INITRD_HOOK_UNIT, &[]), Duration::ZERO);
+    state.apply(Vec::new());
+    assert_eq!(
+        state.phase,
+        BootvinePhase::OfTimeline(Phase::InitrdModuleLoading)
+    );
+    state.apply(vec![BootChange::FinishJob {
+        unit: INITRD_HOOK_UNIT.to_owned(),
+        result: BootvineJobEnding::Done,
+        at: seconds(2),
+    }]);
+    assert_eq!(state.phase, BootvinePhase::OfTimeline(Phase::InitrdStartup));
+    assert_eq!(finished_labels(&state), ["Initrd: systemd-modules-load"]);
+}
+
+#[test]
+fn a_unit_the_timeline_names_never_moves_the_boot_back_to_an_earlier_phase() {
+    let mut state = BootTracker::new(Phase::StageTwoStartup);
+    queue_unit(&mut state, waiting("app.service", &[]), Duration::ZERO);
+    queue_unit(&mut state, waiting(INITRD_HOOK_UNIT, &[]), Duration::ZERO);
+    state.apply(vec![BootChange::FinishJob {
+        unit: INITRD_HOOK_UNIT.to_owned(),
+        result: BootvineJobEnding::Done,
+        at: seconds(2),
+    }]);
+    assert_eq!(
+        state.phase,
+        BootvinePhase::OfTimeline(Phase::StageTwoStartup)
     );
 }

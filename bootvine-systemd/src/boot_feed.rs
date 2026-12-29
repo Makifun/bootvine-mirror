@@ -154,6 +154,7 @@ fn connected_inputs(changes: Vec<BootChange>) -> Vec<FeedBatch> {
 pub(crate) struct BootTracker {
     scope: Scope,
     target: RootRequest,
+    followed_units: Vec<BootvineUnitKey>,
     pub(crate) stage: SystemdManagerStage,
     pub(crate) unit_paths: HashMap<OwnedObjectPath, BootvineUnitKey>,
     queued_jobs: HashMap<BootvineUnitKey, JobId>,
@@ -182,10 +183,15 @@ struct FeedProgress<'feed> {
 }
 
 impl BusFeed {
-    fn new(stage: SystemdManagerStage, scope: Scope, target: RootRequest) -> Self {
+    fn new(
+        stage: SystemdManagerStage,
+        scope: Scope,
+        target: RootRequest,
+        followed_units: Vec<BootvineUnitKey>,
+    ) -> Self {
         Self {
             link: Link::connecting(ConnectAttempt::First),
-            tracker: BootTracker::new(stage, scope, target),
+            tracker: BootTracker::new(stage, scope, target, followed_units),
             user_manager_feeds: Vec::new(),
         }
     }
@@ -343,10 +349,16 @@ enum FeedWakeReason<JournalRead> {
 }
 
 impl BootTracker {
-    pub(crate) fn new(stage: SystemdManagerStage, scope: Scope, target: RootRequest) -> Self {
+    pub(crate) fn new(
+        stage: SystemdManagerStage,
+        scope: Scope,
+        target: RootRequest,
+        followed_units: Vec<BootvineUnitKey>,
+    ) -> Self {
         Self {
             scope,
             target,
+            followed_units,
             stage,
             unit_paths: HashMap::new(),
             queued_jobs: HashMap::new(),
@@ -538,6 +550,7 @@ impl BootTracker {
                     .manager_instance()
                     .unit_named(MODULE_LOADING_UNIT),
             ))
+            .chain(self.followed_units.clone())
             .collect();
         let tracked_changes = self
             .collect_changes(
@@ -827,8 +840,10 @@ pub(crate) fn boot_change_stream(
     stage: SystemdManagerStage,
     scope: Scope,
     target: RootRequest,
+    followed_units: Vec<BootvineUnitKey>,
 ) -> impl Stream<Item = FeedBatch> + 'static {
-    unfold_carrying(BusFeed::new(stage, scope, target), |mut feed| async move {
+    let feed = BusFeed::new(stage, scope, target, followed_units);
+    unfold_carrying(feed, |mut feed| async move {
         let inputs = feed.next_inputs().await?;
         Some(CarriedItem {
             item: inputs,
@@ -858,6 +873,7 @@ mod tests {
             SystemdManagerStage::Userspace,
             Scope::System,
             RootRequest::ManagerDefault,
+            Vec::new(),
         );
         let emergency_shell = ManagerInstance::System.unit_named("emergency.service");
         tracker.queued_job_change(

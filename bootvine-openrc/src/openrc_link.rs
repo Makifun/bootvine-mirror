@@ -133,6 +133,7 @@ impl BootFeed for OpenrcLink {
         stage: OpenrcStage,
         _scope: Scope,
         _root: RootRequest,
+        _followed_units: Vec<OpenrcUnit>,
     ) -> impl Stream<Item = Result<Vec<BootChange>, OpenrcError>> + use<> {
         boot_change_stream(self.paths.clone(), stage)
     }

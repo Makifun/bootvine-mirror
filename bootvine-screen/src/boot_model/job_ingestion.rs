@@ -43,6 +43,7 @@ impl<Timeline: BootTimeline> BootTracker<Timeline> {
             handoff,
             run_ending: RunEnding::Ongoing,
             unit_milestones: Timeline::Manager::unit_milestones(),
+            phase_units: Timeline::phase_units(),
             finished_units_in_earlier_roots: 0,
             finished_phase_trees: Vec::new(),
             finished_units_in_closed_phases: 0,
