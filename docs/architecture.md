@@ -511,11 +511,11 @@ answered by `ConsoleSuccessorAnswered`.
 
 | Crate | Holds | Depends on |
 | --- | --- | --- |
-| `bootvine-screen` | the components and their views: `Component`, `Viewed`, `BootWatch`, `Message`, `Command`, `Subscription`; settings parsing | ratatui's core and widgets, serde, petgraph, `futures-core` and other pure libraries |
-| `bootvine-service-manager` | the `ServiceManager` trait, the install and health procedures written against it, config reading, `ConsoleSessionError`, `InstallError` and the monotonic clock | `bootvine-screen`, `futures-core`, rustix, clap |
+| `bootvine-service-manager` | the `ServiceManager` trait and the plain data it names: `BootChange`, `Phase`, unit names and facts, password requests, the manager vocabulary, `ConsoleSessionError`, `InstallError` | `futures-core`, serde, toml, zeroize |
+| `bootvine-screen` | the components and their views: `Component`, `Viewed`, `BootWatch`, `Message`, `Command`, `Subscription`; settings parsing | `bootvine-service-manager`, ratatui's core and widgets, serde, petgraph, `futures-core` and other pure libraries |
 | `bootvine-systemd` | `SystemdLink`: the job feed over the private socket, journal lines, the password agent, status output and the systemd vocabulary | `bootvine-service-manager`, `bootvine-screen`, zbus, sdjournal, tokio, rustix |
 | `bootvine-openrc` | `OpenrcLink`: service state from `/run/openrc`, the dependency cache and the OpenRC vocabulary | `bootvine-service-manager`, `bootvine-screen`, inotify, rustix |
-| `bootvine-console` | the live runtime, the console (virtual terminal, `/dev/vcs12`, printk, font, resume console) and the screen loop, generic over `ServiceManager` | the screen and trait crates, tokio, crossterm, rustix, inotify |
+| `bootvine-console` | the live runtime, the console (virtual terminal, `/dev/vcs12`, printk, font, resume console) and the screen loop, generic over `ServiceManager`; the install and health procedures written against the trait, config reading and the monotonic clock | the screen and trait crates, tokio, crossterm, rustix, inotify |
 | `bootvine` | the command line; `main` picks the `ServiceManager` implementation | the console, screen and trait crates, and the one init crate its `systemd` or `openrc` feature enables |
 
 Each init crate exports its link struct, its error type and its vocabulary;

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+pub use bootvine_service_manager::console_answers::ConsoleSuccessor;
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
@@ -11,13 +12,6 @@ use crate::{
         watch_progress::{WatchEnding, WatchProgress},
     },
 };
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConsoleSuccessor {
-    Shell,
-    FollowingViewer,
-    EarlierTerminal,
-}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CarriedPhases {

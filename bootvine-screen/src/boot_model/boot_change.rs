@@ -1,54 +1,7 @@
 use std::time::Duration;
 
-use super::{
-    Activity, BootTracker, FailureCause, JobResult, JobType, RunEnding, UnitFacts, UnitName,
-};
+use super::{BootChange, BootTracker, RunEnding};
 use crate::phases::console_handover::DisplayHandoff;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum BootChange {
-    TrackUnit {
-        facts: UnitFacts,
-        activity: Activity,
-    },
-    UpdateActivity {
-        unit: UnitName,
-        activity: Activity,
-    },
-    QueueJob {
-        id: u32,
-        unit: UnitName,
-        kind: JobType,
-        at: Duration,
-    },
-    FinishJob {
-        id: u32,
-        result: JobResult,
-        at: Duration,
-    },
-    ReasonFailure {
-        unit: UnitName,
-        reason: String,
-    },
-    ExplainFailure {
-        unit: UnitName,
-        cause: FailureCause,
-    },
-    SetRoot(UnitName),
-    SetHandoff(UnitName),
-    SetOrigin(Duration),
-    SwitchRoot {
-        at: Duration,
-    },
-    ManagerConnected {
-        at: Duration,
-    },
-    ForgetJobs,
-    ManagerExited {
-        at: Duration,
-    },
-    BootFinished,
-}
 
 impl BootTracker {
     #[must_use]

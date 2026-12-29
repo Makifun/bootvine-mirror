@@ -15,7 +15,8 @@ version = "0.6.0"
 workspace = true
 
 [dependencies]
-bootvine-screen = { version = "0.6.0", path = "../bootvine-screen" }
 futures-core = { version = "0.3.34", default-features = false }
+serde = { version = "1.0.229", features = ["derive"] }
 thiserror = "2.0.12"
 toml = { version = "1.1.8", features = ["preserve_order"] }
+zeroize = "1.9.1"

@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+pub use bootvine_service_manager::console_answers::StatusRelease;
 use tracing::info;
 
 use crate::screen_components::{
@@ -26,13 +27,6 @@ pub enum WatchProgress {
 #[derive(Debug)]
 pub enum WatchProgressMessage {
     DeadlinePassed,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StatusRelease {
-    AtShutdown,
-    Immediately,
-    ByFollowingViewer,
 }
 
 impl Component for WatchProgress {

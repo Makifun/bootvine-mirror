@@ -1,4 +1,4 @@
-use super::{JournalLine, LineSeverity};
+use crate::boot_change::{JournalLine, LineSeverity};
 
 const ERROR_MARKERS: [&str; 7] = [
     "ERROR", "ERR", "FATAL", "CRITICAL", "CRIT", "ALERT", "EMERG",

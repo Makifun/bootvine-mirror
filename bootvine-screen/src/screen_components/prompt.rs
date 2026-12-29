@@ -1,11 +1,10 @@
 use std::{
-    fmt,
     path::{Path, PathBuf},
     time::Duration,
 };
 
+pub use bootvine_service_manager::password_request::Passphrase;
 use tracing::info;
-use zeroize::Zeroizing;
 
 use crate::{
     boot_view::{PasswordPrompt, ShownPrompt},
@@ -16,28 +15,6 @@ use crate::{
         screen_application::Subscription,
     },
 };
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct Passphrase(Zeroizing<String>);
-
-impl Passphrase {
-    #[must_use]
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl From<&str> for Passphrase {
-    fn from(text: &str) -> Self {
-        Self(Zeroizing::new(text.to_owned()))
-    }
-}
-
-impl fmt::Debug for Passphrase {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("Passphrase(<hidden>)")
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnswerState {
@@ -174,7 +151,7 @@ impl Prompt {
                 asked.answer_state = AnswerState::Sent;
                 PromptAction::Submitted {
                     request: asked.password_request.clone(),
-                    passphrase: Passphrase(submitted),
+                    passphrase: Passphrase::from(submitted),
                 }
             }
             KeyEffect::Edited => PromptAction::Absorbed,

@@ -1,15 +1,10 @@
 use std::time::Duration;
 
-use crate::boot_model::{
-    ActiveState, BootTracker, Phase, Root, RunEnding, TransitionTime, UnitName, UnitRecord,
-    UnitStatus,
-};
+pub use bootvine_service_manager::manager_vocabulary::ModuleLoading;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ModuleLoading {
-    ByUnit(UnitName),
-    NotTracked,
-}
+use crate::boot_model::{
+    ActiveState, BootTracker, Phase, Root, RunEnding, TransitionTime, UnitRecord, UnitStatus,
+};
 
 enum ModuleLoadingProgress {
     Loading,

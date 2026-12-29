@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+pub use bootvine_service_manager::console_answers::DisplayManager;
 use tracing::info;
 
 use crate::{
@@ -16,12 +17,6 @@ use crate::{
 pub enum DisplayHandoff {
     ToUnit(UnitName),
     NotExpected,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DisplayManager {
-    Running,
-    NotRunning,
 }
 
 impl WatchProgress {

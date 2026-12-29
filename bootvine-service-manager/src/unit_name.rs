@@ -4,7 +4,7 @@ use std::{
     iter::once,
 };
 
-use super::UnitKind;
+use crate::unit_facts::UnitKind;
 
 const INSTANCE_SEPARATOR: &str = "@";
 const SUFFIX_SEPARATOR: &str = ".";

@@ -4,136 +4,35 @@ mod forest_layout;
 #[cfg(test)]
 mod job_accounting_tests;
 mod job_ingestion;
-mod journal_classification;
 #[cfg(test)]
 mod timestamp_order_tests;
 mod unit_facts;
-mod unit_name;
 mod unit_status;
 #[cfg(test)]
 mod waiting_forest_tests;
 mod waiting_graph;
 
-use std::{collections::HashMap, error::Error, fmt, str::FromStr, time::Duration};
+use std::{collections::HashMap, time::Duration};
 
-use serde::{Deserialize, Serialize};
-
-pub use self::{
-    boot_change::BootChange,
-    forest_layout::{BootTreeNode, FinishedPhaseTree, RootTargetProgress, UnitSummary},
+pub use bootvine_service_manager::{
+    boot_change::{BootChange, FailureCause, JournalExcerpt, JournalLine, LineSeverity},
+    boot_phase::{
+        BootProgress, ConsolePrompt, Phase, RootRequest, RunRequest, Scope, UnknownPhaseLabel,
+    },
+    manager_vocabulary::ManagerVocabulary,
     unit_facts::{
         ActiveState, Activity, JobResult, JobType, RunDeadline, TimeLimit, TransitionTime,
         UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
     },
     unit_name::UnitName,
+};
+use serde::{Deserialize, Serialize};
+
+pub use self::{
+    forest_layout::{BootTreeNode, FinishedPhaseTree, RootTargetProgress, UnitSummary},
     unit_status::UnitStatus,
 };
 use crate::phases::{console_handover::DisplayHandoff, kernel_module_loading::ModuleLoading};
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum RootRequest {
-    Named(UnitName),
-    ManagerDefault,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scope {
-    System,
-    User,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum Phase {
-    InitrdModuleLoading,
-    InitrdStartup,
-    RealRootSwitch,
-    StageTwoModuleLoading,
-    StageTwoStartup,
-    ConsoleHandover,
-    SystemShutdown,
-    UserSessionStartup,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RunRequest {
-    Boot,
-    Shutdown,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BootProgress {
-    InProgress,
-    Finished,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ConsolePrompt {
-    Showing,
-    Absent,
-}
-
-impl Phase {
-    const ALL: [Self; 8] = [
-        Self::InitrdModuleLoading,
-        Self::InitrdStartup,
-        Self::RealRootSwitch,
-        Self::StageTwoModuleLoading,
-        Self::StageTwoStartup,
-        Self::ConsoleHandover,
-        Self::SystemShutdown,
-        Self::UserSessionStartup,
-    ];
-
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::InitrdModuleLoading => "Initrd: systemd-modules-load",
-            Self::InitrdStartup => "Initrd",
-            Self::RealRootSwitch => "Root switch",
-            Self::StageTwoModuleLoading => "Stage 2: systemd-modules-load",
-            Self::StageTwoStartup => "Stage 2",
-            Self::ConsoleHandover => "Hand-over",
-            Self::SystemShutdown => "Shutdown",
-            Self::UserSessionStartup => "User",
-        }
-    }
-
-    #[must_use]
-    pub fn description(self) -> &'static str {
-        match self {
-            Self::InitrdModuleLoading => "Loads the kernel modules listed for the initrd",
-            Self::InitrdStartup => "Devices appear, the root file system is unlocked and mounted",
-            Self::RealRootSwitch => "systemd re-executes itself from the root file system",
-            Self::StageTwoModuleLoading => "Loads the kernel modules listed for the system",
-            Self::StageTwoStartup => "Mounts, network and services up to the default target",
-            Self::ConsoleHandover => "The display manager or a login prompt takes the console",
-            Self::SystemShutdown => "Services stop, then file systems unmount",
-            Self::UserSessionStartup => "Services of the user session up to its default target",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnknownPhaseLabel;
-
-impl fmt::Display for UnknownPhaseLabel {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("no phase has this label")
-    }
-}
-
-impl Error for UnknownPhaseLabel {}
-
-impl FromStr for Phase {
-    type Err = UnknownPhaseLabel;
-
-    fn from_str(label: &str) -> Result<Self, UnknownPhaseLabel> {
-        Self::ALL
-            .into_iter()
-            .find(|phase| phase.label() == label)
-            .ok_or(UnknownPhaseLabel)
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PendingJob {
@@ -147,31 +46,6 @@ pub enum JobFailure {
     Failed,
     Timeout,
     Dependency,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FailureCause {
-    pub reason: String,
-    pub journal_excerpt: JournalExcerpt,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum JournalExcerpt {
-    Lines(Vec<JournalLine>),
-    Unreadable,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JournalLine {
-    pub severity: LineSeverity,
-    pub text: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LineSeverity {
-    Error,
-    Warning,
-    Other,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -288,12 +162,4 @@ pub struct BootTracker {
     pub(crate) units: HashMap<UnitName, UnitRecord>,
     pub(crate) jobs: HashMap<u32, UnitName>,
     pub(crate) latest_report: Duration,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ManagerVocabulary {
-    pub module_loading: ModuleLoading,
-    pub handoff_unit: UnitName,
-    pub shell_units: Vec<UnitName>,
-    pub shutdown_successor: String,
 }

@@ -6,23 +6,17 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use bootvine_screen::{
-    boot_model::{
-        BootChange, BootProgress, ConsolePrompt, ManagerVocabulary, Phase, RootRequest, RunRequest,
-        Scope,
-    },
-    phases::{console_handover::DisplayManager, viewer_succession::ConsoleSuccessor},
-    screen_components::{
-        password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
-        watch_progress::StatusRelease,
-    },
-};
 use futures_core::Stream;
 
 use crate::{
+    boot_change::BootChange,
+    boot_phase::{BootProgress, ConsolePrompt, Phase, RootRequest, RunRequest, Scope},
+    console_answers::{ConsoleSuccessor, DisplayManager, StatusRelease},
     console_session_error::ConsoleSessionError,
     init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
     install_error::InstallError,
+    manager_vocabulary::ManagerVocabulary,
+    password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
 };
 
 pub trait ServiceManager: Clone + 'static {

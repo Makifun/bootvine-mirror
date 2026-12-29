@@ -168,6 +168,7 @@ dependencies = [
 name = "bootvine-screen"
 version = "0.6.0"
 dependencies = [
+ "bootvine-service-manager",
  "futures-core",
  "heck",
  "jiff",
@@ -188,10 +189,11 @@ dependencies = [
 name = "bootvine-service-manager"
 version = "0.6.0"
 dependencies = [
- "bootvine-screen",
  "futures-core",
+ "serde",
  "thiserror 2.0.21",
  "toml",
+ "zeroize",
 ]
 
 [[package]]
