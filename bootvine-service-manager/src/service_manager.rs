@@ -1,13 +1,14 @@
 use std::{
     error::Error,
     fmt::{Debug, Display},
-    future::Future,
+    future::{Future, pending, ready},
     hash::Hash,
     io,
     path::{Path, PathBuf},
 };
 
 use futures_core::Stream;
+use futures_util::stream;
 
 use crate::{
     boot_change::BootChange,
@@ -19,7 +20,8 @@ use crate::{
     manager_vocabulary::ManagerVocabulary,
     password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
     unit_facts::{
-        BootvineJobDirection, BootvineJobEnding, BootvineUnitDrawing, BootvineUnitProgress,
+        BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
+        BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole,
     },
 };
 
@@ -33,9 +35,17 @@ pub trait UnitVocabulary: Clone + 'static {
 
     fn named_unit(written_name: &str) -> Self::UnitName;
 
-    fn unit_label(unit: &Self::UnitName) -> String;
+    fn unit_label(unit: &Self::UnitName) -> impl Display {
+        unit
+    }
 
-    fn unit_drawing(unit: &Self::UnitName) -> BootvineUnitDrawing;
+    fn unit_drawing(_unit: &Self::UnitName) -> BootvineUnitDrawing {
+        BootvineUnitDrawing {
+            role: BootvineUnitRole::Work,
+            label_source: BootvineLabelSource::Name,
+            kind_tag: BootvineKindTag::Untagged,
+        }
+    }
 
     fn unit_progress(state: Self::UnitState) -> BootvineUnitProgress;
 
@@ -64,13 +74,17 @@ pub trait BootFeed: UnitVocabulary {
 pub trait ConsoleInteraction: BootFeed {
     fn password_requests(
         &self,
-    ) -> impl Stream<Item = Result<Vec<PasswordRequest>, Self::ManagerError>> + use<Self>;
+    ) -> impl Stream<Item = Result<Vec<PasswordRequest>, Self::ManagerError>> + use<Self> {
+        stream::pending()
+    }
 
     fn password_abandoned(
         &self,
-        deadline: PromptDeadline,
-        asker: PromptAsker,
-    ) -> impl Future<Output = Result<(), Self::ManagerError>> + use<Self>;
+        _deadline: PromptDeadline,
+        _asker: PromptAsker,
+    ) -> impl Future<Output = Result<(), Self::ManagerError>> + use<Self> {
+        pending()
+    }
 
     fn console_prompt(&self) -> Result<ConsolePrompt, Self::ManagerError>;
 
@@ -78,22 +92,32 @@ pub trait ConsoleInteraction: BootFeed {
         &self,
     ) -> impl Stream<Item = Result<ConsolePrompt, Self::ManagerError>> + use<Self>;
 
-    fn answer_password(&self, answer: PasswordAnswer) -> impl Future<Output = io::Result<()>>;
+    fn answer_password(&self, _answer: PasswordAnswer) -> impl Future<Output = io::Result<()>> {
+        ready(Err(io::ErrorKind::Unsupported.into()))
+    }
 
     fn console_successor(
         &self,
-    ) -> impl Future<Output = Result<ConsoleSuccessor, Self::ManagerError>>;
+    ) -> impl Future<Output = Result<ConsoleSuccessor, Self::ManagerError>> {
+        ready(Ok(ConsoleSuccessor::EarlierTerminal))
+    }
 
     fn display_manager(&self) -> impl Future<Output = Result<DisplayManager, Self::ManagerError>>;
 
-    fn restore_status_output(&self) -> impl Future<Output = Result<(), Self::ManagerError>>;
+    fn restore_status_output(&self) -> impl Future<Output = Result<(), Self::ManagerError>> {
+        ready(Ok(()))
+    }
 
-    fn silence_status_output(&self) -> impl Future<Output = Result<(), Self::ManagerError>>;
+    fn silence_status_output(&self) -> impl Future<Output = Result<(), Self::ManagerError>> {
+        ready(Ok(()))
+    }
 
     fn quiet_status_output_during<Outer: From<Self::ManagerError>>(
         &self,
         watch: impl Future<Output = Result<StatusRelease, Outer>>,
-    ) -> impl Future<Output = Result<(), Outer>>;
+    ) -> impl Future<Output = Result<(), Outer>> {
+        async { watch.await.map(drop) }
+    }
 }
 
 pub trait SystemInstall {
@@ -102,17 +126,25 @@ pub trait SystemInstall {
 
     fn packaged_files(&self, prefix: &Path, binary_path: &str) -> Vec<PackagedFile>;
 
-    fn packaged_directories(&self, prefix: &Path) -> Vec<PathBuf>;
+    fn packaged_directories(&self, _prefix: &Path) -> Vec<PathBuf> {
+        Vec::new()
+    }
 
-    fn initramfs_support(&self) -> InitramfsSupport;
+    fn initramfs_support(&self) -> InitramfsSupport {
+        InitramfsSupport::Unsupported
+    }
 
-    fn initramfs_hook_files(&self, generator: InitramfsGenerator) -> Vec<PackagedFile>;
+    fn initramfs_hook_files(&self, _generator: InitramfsGenerator) -> Vec<PackagedFile> {
+        Vec::new()
+    }
 
     fn activate(&self) -> Result<(), Self::InstallError>;
 
     fn deactivate(&self, prefix: &Path) -> Result<(), Self::InstallError>;
 
-    fn reload_units(&self) -> Result<(), Self::InstallError>;
+    fn reload_units(&self) -> Result<(), Self::InstallError> {
+        Ok(())
+    }
 
     fn health_findings(
         &self,

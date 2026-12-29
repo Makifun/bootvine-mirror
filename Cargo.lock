@@ -193,6 +193,7 @@ version = "0.6.0"
 dependencies = [
  "derive-where",
  "futures-core",
+ "futures-util",
  "serde",
  "thiserror 2.0.21",
  "toml",

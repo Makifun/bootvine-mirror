@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{fmt::Display, time::Duration};
 
 use bootvine_service_manager::service_manager::UnitVocabulary;
 
@@ -33,7 +33,7 @@ impl UnitVocabulary for TestManager {
         written_name.to_owned()
     }
 
-    fn unit_label(unit: &String) -> String {
+    fn unit_label(unit: &String) -> impl Display {
         match unit.rsplit_once('.') {
             Some((prefix, "service" | "device" | "mount")) => prefix.to_owned(),
             Some(_) | None => unit.clone(),

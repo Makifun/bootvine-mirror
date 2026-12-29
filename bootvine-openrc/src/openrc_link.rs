@@ -1,8 +1,7 @@
 use std::{
     convert::Infallible,
-    future::{Future, pending, ready},
-    io,
-    path::{Path, PathBuf},
+    future::{Future, ready},
+    path::Path,
 };
 
 use bootvine_screen::{
@@ -10,14 +9,10 @@ use bootvine_screen::{
         BootProgress, BootvineJobDirection, BootvineJobEnding, BootvineUnitDrawing,
         BootvineUnitProgress, ConsolePrompt, Phase, RunRequest, Scope,
     },
-    phases::{console_handover::DisplayManager, viewer_succession::ConsoleSuccessor},
-    screen_components::{
-        password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
-        watch_progress::StatusRelease,
-    },
+    phases::console_handover::DisplayManager,
 };
 use bootvine_service_manager::{
-    init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
+    init_system_install::{HealthVerdict, PackagedFile},
     service_manager::{BootFeed, ConsoleInteraction, SystemInstall, UnitVocabulary},
 };
 use futures::{Stream, StreamExt, TryStreamExt, stream};
@@ -82,10 +77,6 @@ impl UnitVocabulary for OpenrcLink {
         OpenrcUnit::Runlevel(written_name.to_owned())
     }
 
-    fn unit_label(unit: &OpenrcUnit) -> String {
-        unit.to_string()
-    }
-
     fn unit_drawing(unit: &OpenrcUnit) -> BootvineUnitDrawing {
         BootvineUnitDrawing::from(unit)
     }
@@ -137,20 +128,6 @@ impl BootFeed for OpenrcLink {
 }
 
 impl ConsoleInteraction for OpenrcLink {
-    fn password_requests(
-        &self,
-    ) -> impl Stream<Item = Result<Vec<PasswordRequest>, OpenrcError>> + use<> {
-        stream::pending()
-    }
-
-    fn password_abandoned(
-        &self,
-        _deadline: PromptDeadline,
-        _asker: PromptAsker,
-    ) -> impl Future<Output = Result<(), OpenrcError>> + use<> {
-        pending()
-    }
-
     fn console_prompt(&self) -> Result<ConsolePrompt, OpenrcError> {
         let snapshot = read_snapshot(&self.paths).map_err(OpenrcError::StateDirectory)?;
         Ok(ConsolePrompt::from(&snapshot))
@@ -168,31 +145,8 @@ impl ConsoleInteraction for OpenrcLink {
         stream::once(ready(followed_prompts.map_err(OpenrcError::Watch))).try_flatten()
     }
 
-    fn answer_password(&self, _answer: PasswordAnswer) -> impl Future<Output = io::Result<()>> {
-        ready(Err(io::ErrorKind::Unsupported.into()))
-    }
-
-    fn console_successor(&self) -> impl Future<Output = Result<ConsoleSuccessor, OpenrcError>> {
-        ready(Ok(ConsoleSuccessor::EarlierTerminal))
-    }
-
     fn display_manager(&self) -> impl Future<Output = Result<DisplayManager, OpenrcError>> {
         ready(read_display_manager(&self.paths).map_err(OpenrcError::StateDirectory))
-    }
-
-    fn restore_status_output(&self) -> impl Future<Output = Result<(), OpenrcError>> {
-        ready(Ok(()))
-    }
-
-    fn silence_status_output(&self) -> impl Future<Output = Result<(), OpenrcError>> {
-        ready(Ok(()))
-    }
-
-    async fn quiet_status_output_during<Outer: From<OpenrcError>>(
-        &self,
-        watch: impl Future<Output = Result<StatusRelease, Outer>>,
-    ) -> Result<(), Outer> {
-        watch.await.map(drop)
     }
 }
 
@@ -205,28 +159,12 @@ impl SystemInstall for OpenrcLink {
         openrc_install::packaged_files(binary_path)
     }
 
-    fn packaged_directories(&self, _prefix: &Path) -> Vec<PathBuf> {
-        Vec::new()
-    }
-
-    fn initramfs_support(&self) -> InitramfsSupport {
-        InitramfsSupport::Unsupported
-    }
-
-    fn initramfs_hook_files(&self, _generator: InitramfsGenerator) -> Vec<PackagedFile> {
-        Vec::new()
-    }
-
     fn activate(&self) -> Result<(), OpenrcInstallError> {
         openrc_install::activate()
     }
 
     fn deactivate(&self, _prefix: &Path) -> Result<(), OpenrcInstallError> {
         openrc_install::deactivate()
-    }
-
-    fn reload_units(&self) -> Result<(), OpenrcInstallError> {
-        Ok(())
     }
 
     fn health_findings(

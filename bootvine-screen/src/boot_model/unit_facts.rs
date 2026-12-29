@@ -15,7 +15,10 @@ fn description_label<Manager: UnitVocabulary>(facts: &UnitFacts<Manager>) -> Opt
 }
 
 pub(super) fn display_label<Manager: UnitVocabulary>(facts: &UnitFacts<Manager>) -> String {
-    description_label(facts).map_or_else(|| Manager::unit_label(&facts.name), Clone::clone)
+    description_label(facts).map_or_else(
+        || Manager::unit_label(&facts.name).to_string(),
+        Clone::clone,
+    )
 }
 
 pub(super) fn shown_description<Manager: UnitVocabulary>(

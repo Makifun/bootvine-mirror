@@ -1,4 +1,5 @@
 use std::{
+    fmt::Display,
     future::{Future, ready},
     io,
     path::{Path, PathBuf},
@@ -67,7 +68,7 @@ impl UnitVocabulary for SystemdLink {
         ManagerInstance::System.unit_named(written_name)
     }
 
-    fn unit_label(unit: &BootvineUnitKey) -> String {
+    fn unit_label(unit: &BootvineUnitKey) -> impl Display {
         unit.name.short_label()
     }
 
