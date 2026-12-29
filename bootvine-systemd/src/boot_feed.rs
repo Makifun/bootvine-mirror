@@ -34,7 +34,7 @@ use crate::{
     },
     systemd_bus::{
         BusConnection, FetchedUnit, JobListing, JobOrdering, Signal, SignalBatch, StatusOutput,
-        UnitLookup,
+        UnitLookup, UserspaceStart,
     },
     systemd_terms::{
         ActiveState, Activity, BootChange, BootvineUnitKey, JobId, JobResult, JobType, RootRequest,
@@ -551,9 +551,17 @@ impl BootTracker {
         );
         let job_orderings = self.listed_job_orderings(connection, &jobs).await?;
         let queued_at = monotonic_now();
+        let connected_at = match connection.userspace_start().await? {
+            UserspaceStart::Reported(started_at)
+                if self.stage == SystemdManagerStage::Userspace =>
+            {
+                started_at
+            }
+            UserspaceStart::Reported(_) | UserspaceStart::Unreported => queued_at,
+        };
         Ok(once(BootChange::ReachMilestone {
             milestone: SystemdMilestone::ManagerConnected,
-            at: queued_at,
+            at: connected_at,
         })
         .chain(boot_progress)
         .chain(tracked_root.into_change())

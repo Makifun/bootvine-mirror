@@ -68,6 +68,12 @@ pub(crate) enum Signal {
     BootFinished,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UserspaceStart {
+    Reported(Duration),
+    Unreported,
+}
+
 pub(crate) struct FetchedUnit {
     pub(crate) path: OwnedObjectPath,
     pub(crate) facts: UnitFacts,
@@ -385,6 +391,19 @@ impl BusConnection {
             match self.answered(manager.finish_timestamp_monotonic()).await? {
                 0 => BootProgress::InProgress,
                 _ => BootProgress::Finished,
+            },
+        )
+    }
+
+    pub(crate) async fn userspace_start(&mut self) -> Result<UserspaceStart, LinkFailure> {
+        let manager = self.manager.clone();
+        Ok(
+            match self
+                .answered(manager.userspace_timestamp_monotonic())
+                .await?
+            {
+                0 => UserspaceStart::Unreported,
+                microseconds => UserspaceStart::Reported(Duration::from_micros(microseconds)),
             },
         )
     }
