@@ -21,7 +21,17 @@ const CONDITION_SKIPPED_SERVICE_RESULT: &str = "exec-condition";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum StatusOutputRestore {
+    #[value(help = "Restore it however the unit ended")]
     Always,
+    #[value(help = "Leave it silenced after a clean exit, for the shutdown unit to restore")]
+    UnlessCleanExit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum EarlierTerminalReturn {
+    #[value(help = "Switch back however the unit ended, as after a preview")]
+    Always,
+    #[value(help = "Switch back only when the unit failed or was skipped")]
     UnlessCleanExit,
 }
 
@@ -71,8 +81,11 @@ fn restore_kernel_console_level(
 pub fn restore_console_state<Manager: ServiceManager>(
     service_manager: &Manager,
     status_output_restore: StatusOutputRestore,
+    earlier_terminal_return: EarlierTerminalReturn,
 ) -> Result<(), Manager::ManagerError> {
-    if env::var(SERVICE_RESULT_VARIABLE).as_deref() != Ok(CLEAN_SERVICE_RESULT) {
+    if earlier_terminal_return == EarlierTerminalReturn::Always
+        || env::var(SERVICE_RESULT_VARIABLE).as_deref() != Ok(CLEAN_SERVICE_RESULT)
+    {
         drop(HostedReturn::recorded().map_err(ConsoleSessionError::from)?);
     }
     match restore_kernel_console_level(status_output_restore)? {

@@ -11,6 +11,7 @@ mod monotonic_clock;
 mod password_agent;
 mod phases;
 mod private_socket;
+mod replayed_boot;
 mod stable_descriptor_registration;
 mod status_output;
 mod systemd_bus;
@@ -23,8 +24,9 @@ mod user_manager_feed;
 pub use crate::{
     bootvine_runs::{BootvineRun, LoggedVersion, RunRecordError, this_boot_bootvine_runs},
     failure_reason::{FailureReason, MainStatus, ServiceFailure, ServiceResult},
-    journal_tail::JournalReadError,
+    journal_tail::{JournalFieldError, JournalReadError},
     link_error::LinkError,
+    replayed_boot::{ReplayError, replayed_run},
     systemd_install::{SystemdHealthFinding, SystemdInstallError, health_findings},
     systemd_link::SystemdLink,
 };

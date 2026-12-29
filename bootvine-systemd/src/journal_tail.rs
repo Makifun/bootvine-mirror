@@ -1,5 +1,6 @@
 use std::{
     fs, io, iter,
+    str::{self, Utf8Error},
     sync::mpsc::TryRecvError,
     time::{Duration, Instant},
 };
@@ -35,6 +36,27 @@ pub enum JournalReadError {
     Journal(#[from] SdJournalError),
     #[error(transparent)]
     RunRecord(#[from] RunRecordError),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum JournalFieldError {
+    #[error("a journal entry has no {field}")]
+    Missing { field: &'static str },
+    #[error("{field} of a journal entry is not UTF-8: {source}")]
+    Unreadable {
+        field: &'static str,
+        source: Utf8Error,
+    },
+}
+
+pub(crate) fn field_text<'entry>(
+    entry: &'entry EntryRef,
+    field: &'static str,
+) -> Result<&'entry str, JournalFieldError> {
+    let Some(field_bytes) = entry.get(field) else {
+        return Err(JournalFieldError::Missing { field });
+    };
+    str::from_utf8(field_bytes).map_err(|source| JournalFieldError::Unreadable { field, source })
 }
 
 enum ManagerSummary {

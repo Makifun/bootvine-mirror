@@ -15,7 +15,8 @@ use bootvine_screen::{
 };
 use bootvine_service_manager::{
     init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
-    service_manager::{BootFeed, ConsoleInteraction, SystemInstall, UnitVocabulary},
+    replayed_run::ReplayedRun,
+    service_manager::{BootFeed, ConsoleInteraction, RunReplay, SystemInstall, UnitVocabulary},
     unit_facts::{
         BootvineJobDirection, BootvineJobEnding, BootvineUnitDrawing, BootvineUnitProgress,
     },
@@ -35,6 +36,7 @@ use crate::{
         system_shutdown::SHUTDOWN_SUCCESSOR,
         viewer_succession::queried_console_successor,
     },
+    replayed_boot::{ReplayError, replayed_run},
     status_output::{change_status_output, restore_status_after_watch},
     systemd_bus::{BusConnection, StatusOutput},
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
@@ -203,6 +205,18 @@ impl ConsoleInteraction for SystemdLink {
     }
 }
 
+impl RunReplay for SystemdLink {
+    type ReplayError = ReplayError;
+
+    async fn replayed_run(
+        &self,
+        request: RunRequest,
+        boots_back: usize,
+    ) -> Result<ReplayedRun<Self>, ReplayError> {
+        replayed_run(request, boots_back).await
+    }
+}
+
 impl SystemInstall for SystemdLink {
     type InstallError = SystemdInstallError;
 
@@ -234,6 +248,10 @@ impl SystemInstall for SystemdLink {
 
     fn reload_units(&self) -> Result<(), SystemdInstallError> {
         systemd_install::reload_units()
+    }
+
+    fn preview_shutdown_on_console(&self) -> Result<(), SystemdInstallError> {
+        systemd_install::preview_shutdown_on_console()
     }
 
     fn health_findings(

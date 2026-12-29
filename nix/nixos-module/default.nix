@@ -215,6 +215,7 @@ in
             wantedBy = [ "shutdown.target" ];
             environment.BOOTVINE_LOG_LEVEL = cfg.logLevel;
           };
+          services.bootvine-preview-shutdown.environment.BOOTVINE_LOG_LEVEL = cfg.logLevel;
         };
 
         boot.initrd.systemd = {

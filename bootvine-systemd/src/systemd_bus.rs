@@ -20,7 +20,7 @@ use zbus::{
     connection::Builder as ConnectionBuilder, message::Type as MessageType, proxy::CacheProperties,
     wire::DynamicDeserialize,
 };
-use zbus_systemd::systemd1::{JobProxy, ManagerProxy};
+use zbus_systemd::systemd1::{JobProxy, ManagerProxy, UnitProxy};
 
 use crate::{
     descriptor_streams::{CarriedItem, unfold_carrying},
@@ -507,6 +507,38 @@ impl BusConnection {
         let manager = self.manager.clone();
         let path = self.answered(manager.load_unit(name.to_string())).await?;
         self.lookup_at(name, path).await
+    }
+
+    pub(crate) async fn units_ordered_before(
+        &mut self,
+        unit: &OwnedObjectPath,
+    ) -> Result<Vec<BootvineUnitKey>, LinkFailure> {
+        let unit_proxy = self.unit_proxy(unit).await?;
+        let names = self.answered(unit_proxy.after()).await?;
+        Ok(names
+            .iter()
+            .map(|written_name| self.manager_instance.unit_named(written_name))
+            .collect())
+    }
+
+    pub(crate) async fn units_ordered_after(
+        &mut self,
+        unit: &OwnedObjectPath,
+    ) -> Result<Vec<BootvineUnitKey>, LinkFailure> {
+        let unit_proxy = self.unit_proxy(unit).await?;
+        let names = self.answered(unit_proxy.before()).await?;
+        Ok(names
+            .iter()
+            .map(|written_name| self.manager_instance.unit_named(written_name))
+            .collect())
+    }
+
+    async fn unit_proxy(&self, unit: &OwnedObjectPath) -> Result<UnitProxy<'static>, LinkFailure> {
+        Ok(UnitProxy::builder(&self.connection)
+            .path(unit.clone())
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?)
     }
 
     async fn lookup_at(

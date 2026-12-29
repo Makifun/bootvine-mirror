@@ -51,6 +51,11 @@ pub(crate) const PACKAGED_UNITS: [PackagedUnit; 2] = [
     },
 ];
 
+const SHUTDOWN_PREVIEW_UNIT: PackagedUnit = PackagedUnit {
+    name: "bootvine-preview-shutdown.service",
+    contents: include_str!("../../system-files/systemd/bootvine-preview-shutdown.service"),
+};
+
 const RESUME_DROP_IN: PackagedUnit = PackagedUnit {
     name: "systemd-hibernate-resume.service.d/bootvine.conf",
     contents: include_str!(
@@ -196,7 +201,7 @@ fn unit_path(prefix: &Path, unit_name: &str) -> PathBuf {
 pub(crate) fn packaged_files(prefix: &Path, binary_path: &str) -> Vec<PackagedFile> {
     PACKAGED_UNITS
         .iter()
-        .chain(once(&RESUME_DROP_IN))
+        .chain([&SHUTDOWN_PREVIEW_UNIT, &RESUME_DROP_IN])
         .map(|unit| PackagedFile {
             destination: unit_path(prefix, unit.name),
             contents: unit.contents.replace(PACKAGED_BINARY_PATH, binary_path),
@@ -248,6 +253,10 @@ pub(crate) fn deactivate(prefix: &Path) -> Result<(), SystemdInstallError> {
         return Ok(());
     }
     systemctl(once("disable").chain(installed_units))
+}
+
+pub(crate) fn preview_shutdown_on_console() -> Result<(), SystemdInstallError> {
+    systemctl(["start", "--wait", SHUTDOWN_PREVIEW_UNIT.name])
 }
 
 pub(crate) fn reload_units() -> Result<(), SystemdInstallError> {

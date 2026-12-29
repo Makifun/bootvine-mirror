@@ -25,6 +25,8 @@ pub enum OpenrcInstallError {
     Failed(ExitStatus),
     #[error(transparent)]
     InstallStep(#[from] InstallError),
+    #[error("a preview on the console needs systemd; run the preview in a terminal instead")]
+    ConsolePreviewUnsupported,
 }
 
 pub enum FilePresence {

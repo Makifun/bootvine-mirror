@@ -16,9 +16,15 @@ use crate::console_session::fontconfig_library::{
 
 #[derive(Args)]
 pub struct CopyFontFilesOptions {
-    #[arg(help = "Font family as kmscon's font-name names it, such as 'Hack Nerd Font Mono'")]
+    #[arg(
+        value_name = "FAMILY",
+        help = "Font family as kmscon's font-name names it, such as 'Hack Nerd Font Mono'"
+    )]
     pub family: String,
-    #[arg(help = "Directory to copy the regular and bold font files into")]
+    #[arg(
+        value_name = "DIRECTORY",
+        help = "Directory to copy the regular and bold font files into"
+    )]
     pub output_directory: PathBuf,
 }
 

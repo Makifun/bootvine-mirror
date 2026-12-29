@@ -1,0 +1,15 @@
+[Unit]
+Description=Preview of the shutdown screen on the console
+
+[Service]
+Type=simple
+ExecStartPre=/usr/bin/bootvine take-shutdown-console --earlier-terminal=record
+ExecStart=/usr/bin/bootvine preview shutdown
+ExecStopPost=/usr/bin/bootvine restore-console-state --earlier-terminal=always
+RuntimeMaxSec=120
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty12
+TTYReset=yes
+TTYVTDisallocate=no

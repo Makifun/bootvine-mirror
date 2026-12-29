@@ -18,6 +18,7 @@ use crate::{
     init_system_install::{HealthVerdict, InitramfsGenerator, InitramfsSupport, PackagedFile},
     install_error::InstallError,
     password_request::{PasswordAnswer, PasswordRequest, PromptAsker, PromptDeadline},
+    replayed_run::ReplayedRun,
     unit_facts::{
         BootvineJobDirection, BootvineJobEnding, BootvineKindTag, BootvineLabelSource,
         BootvineTrackedUnits, BootvineUnitDrawing, BootvineUnitMilestone, BootvineUnitProgress,
@@ -139,6 +140,16 @@ pub trait ConsoleInteraction: BootFeed {
     }
 }
 
+pub trait RunReplay: BootFeed {
+    type ReplayError: Error + 'static;
+
+    fn replayed_run(
+        &self,
+        request: RunRequest,
+        boots_back: usize,
+    ) -> impl Future<Output = Result<ReplayedRun<Self>, Self::ReplayError>>;
+}
+
 pub trait SystemInstall {
     type InstallError: Error + From<InstallError> + 'static;
     type HealthFinding: Display;
@@ -165,6 +176,8 @@ pub trait SystemInstall {
         Ok(())
     }
 
+    fn preview_shutdown_on_console(&self) -> Result<(), Self::InstallError>;
+
     fn health_findings(
         &self,
         running_version: &'static str,
@@ -173,6 +186,6 @@ pub trait SystemInstall {
     fn health_verdict(finding: &Self::HealthFinding) -> HealthVerdict;
 }
 
-pub trait ServiceManager: ConsoleInteraction + SystemInstall {}
+pub trait ServiceManager: ConsoleInteraction + SystemInstall + RunReplay {}
 
-impl<Manager: ConsoleInteraction + SystemInstall> ServiceManager for Manager {}
+impl<Manager: ConsoleInteraction + SystemInstall + RunReplay> ServiceManager for Manager {}

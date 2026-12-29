@@ -5,6 +5,7 @@ pub mod fontconfig_library;
 pub mod initrd_font_files;
 pub mod live_runtime;
 pub mod origin_reading;
+pub mod replayed_preview;
 pub mod saved_console_state;
 pub mod screen_loop;
 mod stable_descriptor_registration;

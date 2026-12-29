@@ -21,12 +21,14 @@ use rustix::process::geteuid;
 pub struct InstallTarget {
     #[arg(
         long,
+        value_name = "DIRECTORY",
         default_value = "/usr",
         help = "Prefix for bin/bootvine and lib/systemd/system"
     )]
     prefix: String,
     #[arg(
         long,
+        value_name = "DIRECTORY",
         help = "Stage the files under this directory instead of /; skips sudo and systemctl"
     )]
     destdir: Option<PathBuf>,
@@ -61,8 +63,11 @@ pub struct UninstallOptions {
 
 #[derive(Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum InitrdGenerator {
+    #[value(help = "Install no hook; the initramfs stays without bootvine")]
     None,
+    #[value(help = "A dracut module, for Fedora, openSUSE and others")]
     Dracut,
+    #[value(help = "An install hook for mkinitcpio, for Arch Linux")]
     Mkinitcpio,
 }
 

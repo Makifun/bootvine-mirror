@@ -10,6 +10,7 @@ pub mod init_system_install;
 pub mod install_error;
 mod journal_classification;
 pub mod password_request;
+pub mod replayed_run;
 pub mod service_manager;
 pub mod unit_facts;
 

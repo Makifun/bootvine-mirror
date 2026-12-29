@@ -10,7 +10,7 @@ in
 
   postInstall = ''
     mkdir -p $out/lib/systemd/system $out/share/bootvine
-    cp -r bootvine-systemd/system-files/systemd/{bootvine.service,bootvine-shutdown.service,systemd-hibernate-resume.service.d} \
+    cp -r bootvine-systemd/system-files/systemd/{bootvine.service,bootvine-shutdown.service,bootvine-preview-shutdown.service,systemd-hibernate-resume.service.d} \
       $out/lib/systemd/system/
     cp -r bootvine-systemd/system-files/systemd/kmscon $out/share/bootvine/kmscon
     substituteInPlace $(find $out/lib/systemd $out/share/bootvine -type f) \

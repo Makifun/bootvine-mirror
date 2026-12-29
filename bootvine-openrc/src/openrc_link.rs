@@ -13,7 +13,8 @@ use bootvine_screen::{
 };
 use bootvine_service_manager::{
     init_system_install::{HealthVerdict, PackagedFile},
-    service_manager::{BootFeed, ConsoleInteraction, SystemInstall, UnitVocabulary},
+    replayed_run::ReplayedRun,
+    service_manager::{BootFeed, ConsoleInteraction, RunReplay, SystemInstall, UnitVocabulary},
 };
 use futures::{Stream, StreamExt, TryStreamExt, stream};
 
@@ -160,6 +161,22 @@ impl ConsoleInteraction for OpenrcLink {
     }
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("OpenRC keeps no record of earlier boots to replay")]
+pub struct OpenrcReplayError;
+
+impl RunReplay for OpenrcLink {
+    type ReplayError = OpenrcReplayError;
+
+    fn replayed_run(
+        &self,
+        _request: RunRequest,
+        _boots_back: usize,
+    ) -> impl Future<Output = Result<ReplayedRun<Self>, OpenrcReplayError>> {
+        ready(Err(OpenrcReplayError))
+    }
+}
+
 impl SystemInstall for OpenrcLink {
     type InstallError = OpenrcInstallError;
 
@@ -175,6 +192,10 @@ impl SystemInstall for OpenrcLink {
 
     fn deactivate(&self, _prefix: &Path) -> Result<(), OpenrcInstallError> {
         openrc_install::deactivate()
+    }
+
+    fn preview_shutdown_on_console(&self) -> Result<(), OpenrcInstallError> {
+        Err(OpenrcInstallError::ConsolePreviewUnsupported)
     }
 
     fn health_findings(

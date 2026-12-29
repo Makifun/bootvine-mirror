@@ -96,9 +96,13 @@ impl Drop for EarlierTerminal {
     }
 }
 
+pub(crate) fn record_earlier_terminal(earlier: u16) -> io::Result<()> {
+    fs::write(EARLIER_TERMINAL_RECORD, earlier.to_string())
+}
+
 impl ForegroundVt {
     fn leave_to_following_viewer(self) -> io::Result<()> {
-        fs::write(EARLIER_TERMINAL_RECORD, self.previous.to_string())?;
+        record_earlier_terminal(self.previous)?;
         self.stay_switched();
         Ok(())
     }

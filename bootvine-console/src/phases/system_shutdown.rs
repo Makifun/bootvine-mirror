@@ -8,6 +8,7 @@ use bootvine_screen::boot_model::{RootRequest, RunRequest, Scope};
 use bootvine_service_manager::{
     console_session_error::ConsoleSessionError, service_manager::ServiceManager,
 };
+use clap::ValueEnum;
 use futures::{
     StreamExt, TryStreamExt,
     future::{ready, try_join},
@@ -26,6 +27,7 @@ use crate::{
         },
     },
     monotonic_clock::monotonic_now,
+    phases::viewer_succession::record_earlier_terminal,
 };
 
 enum ForegroundEvent {
@@ -37,8 +39,17 @@ fn console_errno(errno: Errno) -> ConsoleSessionError {
     ConsoleSessionError::from(io::Error::from(errno))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum EarlierTerminalRecord {
+    #[value(help = "A shutdown never returns to the terminal it took over from")]
+    Forget,
+    #[value(help = "Remember the terminal in front, for restore-console-state to return to")]
+    Record,
+}
+
 pub fn take_shutdown_console<Manager: ServiceManager>(
     service_manager: &Manager,
+    earlier_terminal: EarlierTerminalRecord,
 ) -> Result<(), Manager::ManagerError> {
     save_console_state()?;
     let silenced_status_output = async {
@@ -96,6 +107,9 @@ pub fn take_shutdown_console<Manager: ServiceManager>(
             from = in_front,
             "taking the console for the shutdown"
         );
+        if earlier_terminal == EarlierTerminalRecord::Record {
+            record_earlier_terminal(in_front).map_err(ConsoleSessionError::from)?;
+        }
         if stdin_terminal == StdinTerminal::NotATerminal {
             leave_drawing_to_display_server(own_terminal.as_fd()).map_err(console_errno)?;
             info!(
