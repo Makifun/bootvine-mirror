@@ -18,6 +18,7 @@ mod systemd_link;
 pub mod systemd_terms;
 mod systemd_vocabulary;
 mod unit_properties;
+mod user_manager_feed;
 
 pub use crate::{
     bootvine_runs::{BootvineRun, LoggedVersion, RunRecordError, this_boot_bootvine_runs},

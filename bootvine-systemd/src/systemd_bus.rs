@@ -4,6 +4,7 @@ use std::{
     io::ErrorKind,
     iter, mem,
     num::NonZeroUsize,
+    path::Path,
     pin::pin,
     time::Duration,
 };
@@ -39,6 +40,8 @@ const MANAGER_INTERFACE: &str = "org.freedesktop.systemd1.Manager";
 const UNIT_INTERFACE: &str = "org.freedesktop.systemd1.Unit";
 const PROPERTIES_INTERFACE: &str = "org.freedesktop.DBus.Properties";
 const PRIVATE_SOCKET: &str = "/run/systemd/private";
+const USER_RUNTIME_DIRECTORY: &str = "/run/user";
+const USER_PRIVATE_SOCKET: &str = "systemd/private";
 const SIGNAL_QUEUE_CAPACITY: NonZeroUsize = NonZeroUsize::new(4096).expect("4096 is not zero");
 const CALL_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -169,14 +172,19 @@ enum CallProgress<Answer> {
     SignalArrived(SignalArrival),
 }
 
-async fn private_socket_connection() -> Result<Connection, LinkFailure> {
-    let stream = UnixStream::connect(PRIVATE_SOCKET)
+async fn private_socket_connection(socket: &Path) -> Result<Connection, LinkFailure> {
+    let stream = UnixStream::connect(socket)
         .await
         .map_err(LinkFailure::PrivateSocket)?;
     Ok(ConnectionBuilder::socket(SystemdPrivateSocket(stream))
         .p2p()
         .build()
         .await?)
+}
+
+pub(crate) enum UserManagerLink {
+    Reached(Box<BusConnection>),
+    Gone,
 }
 
 pub(crate) struct BusConnection {
@@ -192,7 +200,7 @@ pub(crate) struct BusConnection {
 impl BusConnection {
     pub(crate) async fn open(scope: Scope) -> Result<Self, LinkFailure> {
         let (connection, transport) = match scope {
-            Scope::System => match private_socket_connection().await {
+            Scope::System => match private_socket_connection(Path::new(PRIVATE_SOCKET)).await {
                 Err(LinkFailure::PrivateSocket(unavailable))
                     if matches!(
                         unavailable.kind(),
@@ -213,6 +221,49 @@ impl BusConnection {
                 BusTransport::MessageBus,
             ),
         };
+        Self::watching(
+            connection,
+            transport,
+            match scope {
+                Scope::System => ManagerInstance::System,
+                Scope::User => ManagerInstance::User(UserId::from(getuid().as_raw())),
+            },
+        )
+        .await
+    }
+
+    pub(crate) async fn open_user_manager(user: UserId) -> Result<UserManagerLink, LinkFailure> {
+        let socket = Path::new(USER_RUNTIME_DIRECTORY)
+            .join(user.to_string())
+            .join(USER_PRIVATE_SOCKET);
+        let connection = match private_socket_connection(&socket).await {
+            Err(LinkFailure::PrivateSocket(unavailable))
+                if matches!(
+                    unavailable.kind(),
+                    ErrorKind::NotFound
+                        | ErrorKind::ConnectionRefused
+                        | ErrorKind::PermissionDenied
+                ) =>
+            {
+                return Ok(UserManagerLink::Gone);
+            }
+            connected => connected?,
+        };
+        Ok(UserManagerLink::Reached(Box::new(
+            Self::watching(
+                connection,
+                BusTransport::PrivateSocket,
+                ManagerInstance::User(user),
+            )
+            .await?,
+        )))
+    }
+
+    async fn watching(
+        connection: Connection,
+        transport: BusTransport,
+        manager_instance: ManagerInstance,
+    ) -> Result<Self, LinkFailure> {
         let signal_rule = MatchRule::builder()
             .msg_type(MessageType::Signal)
             .path_namespace(MANAGER_PATH)
@@ -230,10 +281,7 @@ impl BusConnection {
             signal_stream,
             signal_stream_state: SignalStreamState::Open,
             transport,
-            manager_instance: match scope {
-                Scope::System => ManagerInstance::System,
-                Scope::User => ManagerInstance::User(UserId::from(getuid().as_raw())),
-            },
+            manager_instance,
             early_signals: Vec::new(),
         })
     }

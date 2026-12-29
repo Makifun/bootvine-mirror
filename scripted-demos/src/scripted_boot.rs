@@ -43,7 +43,7 @@ use bootvine_systemd::{
     FailureReason, MainStatus, ServiceFailure, ServiceResult, SystemdLink,
     systemd_terms::{
         ActiveState, Activity, BootChange, BootvineUnitKey, JobId, JobResult, JobType,
-        ManagerInstance, UnitFacts,
+        ManagerInstance, UnitFacts, UserId,
     },
     systemd_vocabulary,
 };
@@ -108,9 +108,34 @@ pub struct Step {
     direction: JobType,
     gate: StepGate,
     timeout: TimeLimit,
+    owner: StepOwner,
+}
+
+#[derive(Clone, Copy)]
+enum StepOwner {
+    SystemManager,
+    UserManager { numeric_user: u32 },
 }
 
 impl Step {
+    #[must_use]
+    pub const fn in_user_manager(self, numeric_user: u32) -> Self {
+        Self {
+            owner: StepOwner::UserManager { numeric_user },
+            ..self
+        }
+    }
+
+    fn unit_key(&self) -> BootvineUnitKey {
+        match self.owner {
+            StepOwner::SystemManager => ManagerInstance::System,
+            StepOwner::UserManager { numeric_user } => {
+                ManagerInstance::User(UserId::from(numeric_user))
+            }
+        }
+        .unit_named(self.unit)
+    }
+
     #[must_use]
     pub const fn timing_out_after(self, limit: Duration) -> Self {
         Self {
@@ -130,6 +155,7 @@ pub const fn step(unit: &'static str, after: &'static [&'static str], work: Dura
         direction: JobType::Start,
         gate: StepGate::Immediate,
         timeout: TimeLimit::Unlimited,
+        owner: StepOwner::SystemManager,
     }
 }
 
@@ -185,19 +211,24 @@ impl ScriptedJob {
         self.step
             .after
             .iter()
-            .filter(|ordered_unit| {
-                own_direction != BootvineJobDirection::Stop
-                    || steps
-                        .iter()
-                        .any(|step| step.unit == **ordered_unit && step.direction == JobType::Stop)
-            })
-            .copied()
-            .map(|ordered_unit| ManagerInstance::System.unit_named(ordered_unit))
+            .filter_map(
+                |ordered_unit| match steps.iter().find(|step| step.unit == *ordered_unit) {
+                    Some(ordered_step)
+                        if own_direction != BootvineJobDirection::Stop
+                            || ordered_step.direction == JobType::Stop =>
+                    {
+                        Some(ordered_step.unit_key())
+                    }
+                    Some(_) => None,
+                    None if own_direction == BootvineJobDirection::Stop => None,
+                    None => Some(ManagerInstance::System.unit_named(ordered_unit)),
+                },
+            )
             .collect()
     }
 
     fn facts(&self, describe: fn(&str) -> Option<&'static str>) -> UnitFacts {
-        let name = ManagerInstance::System.unit_named(self.step.unit);
+        let name = self.step.unit_key();
         UnitFacts {
             name,
             description: describe(self.step.unit).map_or(UnitDescription::Missing, |description| {
@@ -222,7 +253,7 @@ impl ScriptedJob {
             return None;
         };
         Some(BootChange::ExplainFailure {
-            unit: ManagerInstance::System.unit_named(self.step.unit),
+            unit: self.step.unit_key(),
             reason: FailureReason::Service(ServiceFailure {
                 result: ServiceResult::ExitCode,
                 main_status: MainStatus::Reported(failure.exit_status),
@@ -354,24 +385,22 @@ impl Script {
         describe: fn(&str) -> Option<&'static str>,
         now: Duration,
     ) -> Vec<BootChange> {
-        once(BootChange::SetRoot(
-            ManagerInstance::System.unit_named(self.steps[0].unit),
-        ))
-        .chain(self.jobs.iter().map(|job| BootChange::TrackUnit {
-            facts: job.facts(describe),
-            activity: job.initial_activity(),
-        }))
-        .chain(self.jobs.iter().map(|job| BootChange::QueueJob {
-            id: JobId::from(job.id),
-            unit: ManagerInstance::System.unit_named(job.step.unit),
-            kind: job.step.direction,
-            at: now,
-        }))
-        .chain(self.jobs.iter().map(|job| BootChange::OrderJob {
-            waiter: ManagerInstance::System.unit_named(job.step.unit),
-            waits_for: job.units_waited_for(self.steps),
-        }))
-        .collect()
+        once(BootChange::SetRoot(self.steps[0].unit_key()))
+            .chain(self.jobs.iter().map(|job| BootChange::TrackUnit {
+                facts: job.facts(describe),
+                activity: job.initial_activity(),
+            }))
+            .chain(self.jobs.iter().map(|job| BootChange::QueueJob {
+                id: JobId::from(job.id),
+                unit: job.step.unit_key(),
+                kind: job.step.direction,
+                at: now,
+            }))
+            .chain(self.jobs.iter().map(|job| BootChange::OrderJob {
+                waiter: job.step.unit_key(),
+                waits_for: job.units_waited_for(self.steps),
+            }))
+            .collect()
     }
 
     fn asking_step(&self) -> Option<AskingStep> {
@@ -485,7 +514,7 @@ impl Script {
             .iter()
             .filter(|job| starting.contains(job.step.unit))
             .map(|job| BootChange::UpdateActivity {
-                unit: ManagerInstance::System.unit_named(job.step.unit),
+                unit: job.step.unit_key(),
                 activity: job.started_activity(now),
             })
             .chain(
@@ -495,11 +524,11 @@ impl Script {
                     .flat_map(|job| {
                         [
                             BootChange::UpdateActivity {
-                                unit: ManagerInstance::System.unit_named(job.step.unit),
+                                unit: job.step.unit_key(),
                                 activity: job.settled_activity(now),
                             },
                             BootChange::FinishJob {
-                                unit: ManagerInstance::System.unit_named(job.step.unit),
+                                unit: job.step.unit_key(),
                                 id: JobId::from(job.id),
                                 result: job.outcome(),
                                 at: now,
@@ -755,7 +784,10 @@ pub fn play(
 
 #[cfg(test)]
 mod tests {
+    use bootvine_screen::boot_model::BootTreeNode;
+
     use super::*;
+    use crate::scenarios::shutdown;
 
     const KEY_DERIVATION: Duration = Duration::from_millis(500);
     const UNLOCK_ONLY: &[Step] = &[unlocking(
@@ -764,6 +796,33 @@ mod tests {
         "Please enter passphrase for disk root:",
         KEY_DERIVATION,
     )];
+
+    fn node_labelled<'tree>(
+        nodes: &'tree [BootTreeNode],
+        label: &str,
+    ) -> Option<&'tree BootTreeNode> {
+        nodes.iter().find_map(|node| {
+            if node.summary().display_label == label {
+                Some(node)
+            } else {
+                node_labelled(node.child_nodes(), label)
+            }
+        })
+    }
+
+    #[test]
+    fn the_shutdown_demo_nests_user_units_under_their_user_manager() {
+        let script = Script::begin(shutdown::SCENARIO.steps, 1);
+        let mut tracker = BootTracker::new(Phase::SystemShutdown, &systemd_vocabulary());
+        tracker.apply(script.opening_changes(shutdown::SCENARIO.describe, Duration::ZERO));
+        let forest = tracker.waiting_forest(Duration::ZERO);
+        let user_manager = node_labelled(&forest, "user@1000")
+            .expect("the shutdown tree shows the user manager service");
+        assert!(
+            node_labelled(user_manager.child_nodes(), "syncthing").is_some(),
+            "the user unit hangs under the service of its user manager"
+        );
+    }
 
     fn asking_demo() -> Script {
         let mut script = Script::begin(UNLOCK_ONLY, 1);

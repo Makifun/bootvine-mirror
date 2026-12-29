@@ -36,9 +36,24 @@ const SHUTDOWN: &[Step] = &[
     stopping("display-manager.service", &[], Duration::from_millis(900)),
     stopping(
         "user@1000.service",
-        &["display-manager.service"],
-        Duration::from_millis(1600),
+        &[
+            "display-manager.service",
+            "pipewire.service",
+            "wireplumber.service",
+            "syncthing.service",
+        ],
+        Duration::from_millis(300),
     ),
+    stopping(
+        "pipewire.service",
+        &["wireplumber.service"],
+        Duration::from_millis(400),
+    )
+    .in_user_manager(1000),
+    stopping("wireplumber.service", &[], Duration::from_millis(500)).in_user_manager(1000),
+    stopping("syncthing.service", &[], Duration::from_millis(4200))
+        .in_user_manager(1000)
+        .timing_out_after(Duration::from_secs(90)),
     stopping("docker.service", &[], Duration::from_millis(6500))
         .timing_out_after(Duration::from_secs(90)),
     stopping(
@@ -72,6 +87,9 @@ fn description(unit: &str) -> Option<&'static str> {
         "shutdown.target" => "System Shutdown",
         "display-manager.service" => "Display Manager",
         "user@1000.service" => "User Manager for UID 1000",
+        "pipewire.service" => "PipeWire Multimedia Service",
+        "wireplumber.service" => "Multimedia Service Session Manager",
+        "syncthing.service" => "Syncthing - Open Source Continuous File Synchronization",
         "docker.service" => "Docker Application Container Engine",
         "containerd.service" => "containerd container runtime",
         "tailscaled.service" => "Tailscale node agent",

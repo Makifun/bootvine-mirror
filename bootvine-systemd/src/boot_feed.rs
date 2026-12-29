@@ -40,6 +40,10 @@ use crate::{
         ActiveState, Activity, BootChange, BootvineUnitKey, JobId, JobResult, JobType, RootRequest,
         UnitFacts,
     },
+    user_manager_feed::{
+        UserManagerFeed, UserManagerWake, changes_after_wake, follow_stopping_user_managers,
+        user_manager_wake,
+    },
 };
 
 const PRIVATE_SOCKET_DIRECTORY: &str = "/run/systemd";
@@ -78,7 +82,7 @@ enum FailedStateChange {
     NotEntered,
 }
 
-enum TrackedUnit {
+pub(crate) enum TrackedUnit {
     Known(BootvineUnitKey),
     New {
         facts: Box<UnitFacts>,
@@ -95,7 +99,7 @@ impl TrackedUnit {
         }
     }
 
-    fn into_change(self) -> Option<BootChange> {
+    pub(crate) fn into_change(self) -> Option<BootChange> {
         match self {
             Self::Known(_) | Self::NotLoaded(_) => None,
             Self::New { facts, activity } => Some(BootChange::TrackUnit {
@@ -167,6 +171,7 @@ async fn reconnect_opportunity(socket_directory: io::Result<DirectoryWatch>) -> 
 struct BusFeed {
     link: Link,
     tracker: BootTracker,
+    user_manager_feeds: Vec<UserManagerFeed>,
 }
 
 struct FeedProgress<'feed> {
@@ -179,16 +184,8 @@ impl BusFeed {
     fn new(phase: Phase, scope: Scope, target: RootRequest) -> Self {
         Self {
             link: Link::connecting(ConnectAttempt::First),
-            tracker: BootTracker {
-                scope,
-                target,
-                phase,
-                unit_paths: HashMap::new(),
-                explained_failures: HashSet::new(),
-                units_in_failed_state: HashSet::new(),
-                root_switch: RootSwitch::NotQueued,
-                pending_journal_reads: FuturesUnordered::new(),
-            },
+            tracker: BootTracker::new(phase, scope, target),
+            user_manager_feeds: Vec::new(),
         }
     }
 
@@ -201,12 +198,41 @@ impl BusFeed {
                 Some(self.connect(deadline, attempt).await)
             }
             Link::Connected(connection) => {
-                let received = self.tracker.receive(connection).await;
-                Some(match received {
-                    Ok(mut changes) => {
-                        changes.extend(self.tracker.finished_journal_reads());
-                        connected_inputs(changes)
+                let (wake, _) = select(
+                    pin!(
+                        self.tracker
+                            .wait_for_bus_or_journal(connection)
+                            .map(ManagerWake::System)
+                    ),
+                    pin!(user_manager_wake(&mut self.user_manager_feeds).map(ManagerWake::User)),
+                )
+                .await
+                .factor_first();
+                let received = match wake {
+                    ManagerWake::System(Ok(finished_journal_reads)) => {
+                        self.tracker
+                            .process_signals(connection, finished_journal_reads)
+                            .await
                     }
+                    ManagerWake::System(Err(error)) => Err(error),
+                    ManagerWake::User(user_manager_wake) => {
+                        changes_after_wake(&mut self.user_manager_feeds, user_manager_wake).await
+                    }
+                };
+                let followed = async {
+                    let mut changes = received?;
+                    changes.extend(self.tracker.finished_journal_reads());
+                    if self.tracker.phase == Phase::SystemShutdown {
+                        let user_manager_changes =
+                            follow_stopping_user_managers(&mut self.user_manager_feeds, &changes)
+                                .await?;
+                        changes.extend(user_manager_changes);
+                    }
+                    Ok(changes)
+                }
+                .await;
+                Some(match followed {
+                    Ok(changes) => connected_inputs(changes),
                     Err(LinkFailure::Disconnected) => self.lose_connection(),
                     Err(error) => {
                         self.link = Link::Finished;
@@ -223,10 +249,15 @@ impl BusFeed {
     ) -> Result<Vec<BootChange>, LinkFailure> {
         let connecting_since = monotonic_now();
         let mut connection = BusConnection::open(self.tracker.scope).await?;
-        let changes = self
+        let mut changes = self
             .tracker
             .start_watching(&mut connection, attempt)
             .await?;
+        if self.tracker.phase == Phase::SystemShutdown {
+            let user_manager_changes =
+                follow_stopping_user_managers(&mut self.user_manager_feeds, &changes).await?;
+            changes.extend(user_manager_changes);
+        }
         info!(
             attempt = ?attempt,
             took_ms = u64::try_from(
@@ -290,13 +321,31 @@ impl BusFeed {
     }
 }
 
+enum ManagerWake {
+    System(Result<Vec<BootChange>, LinkFailure>),
+    User(UserManagerWake),
+}
+
 enum FeedWakeReason<JournalRead> {
     BusSignals(Result<(), LinkFailure>),
     JournalRead(Option<JournalRead>),
 }
 
 impl BootTracker {
-    async fn wait_for_bus_or_journal(
+    pub(crate) fn new(phase: Phase, scope: Scope, target: RootRequest) -> Self {
+        Self {
+            scope,
+            target,
+            phase,
+            unit_paths: HashMap::new(),
+            explained_failures: HashSet::new(),
+            units_in_failed_state: HashSet::new(),
+            root_switch: RootSwitch::NotQueued,
+            pending_journal_reads: FuturesUnordered::new(),
+        }
+    }
+
+    pub(crate) async fn wait_for_bus_or_journal(
         &mut self,
         connection: &mut BusConnection,
     ) -> Result<Vec<BootChange>, LinkFailure> {
@@ -323,11 +372,11 @@ impl BootTracker {
         }
     }
 
-    async fn receive(
+    pub(crate) async fn process_signals(
         &mut self,
         connection: &mut BusConnection,
+        finished_reads: Vec<BootChange>,
     ) -> Result<Vec<BootChange>, LinkFailure> {
-        let finished_reads = self.wait_for_bus_or_journal(connection).await?;
         match connection.take_signals()? {
             SignalBatch::Open(signals) => {
                 self.arm_root_switch(queued_units(&signals))?;
@@ -346,7 +395,7 @@ impl BootTracker {
         }
     }
 
-    async fn collect_changes<Item>(
+    pub(crate) async fn collect_changes<Item>(
         &mut self,
         connection: &mut BusConnection,
         items: Vec<Item>,
@@ -367,6 +416,32 @@ impl BootTracker {
             })
             .await?;
         Ok(progress.changes)
+    }
+
+    pub(crate) async fn listed_job_orderings(
+        &mut self,
+        connection: &mut BusConnection,
+        jobs: &[JobListing],
+    ) -> Result<Vec<BootChange>, LinkFailure> {
+        self.collect_changes(
+            connection,
+            jobs.iter()
+                .map(|job| WaitingJob {
+                    id: job.id,
+                    unit: job.unit.clone(),
+                })
+                .collect(),
+            async |_tracker, connection, waiting_job: WaitingJob| {
+                Ok(match connection.jobs_waited_for(waiting_job.id).await? {
+                    JobOrdering::Ordered(waited_jobs) => vec![BootChange::OrderJob {
+                        waiter: waiting_job.unit,
+                        waits_for: waited_jobs.into_iter().map(|job| job.unit).collect(),
+                    }],
+                    JobOrdering::JobGone => Vec::new(),
+                })
+            },
+        )
+        .await
     }
 
     async fn requested_root(
@@ -469,26 +544,7 @@ impl BootTracker {
             transport = %connection.transport(),
             "{WATCHING_MESSAGE}",
         );
-        let job_orderings = self
-            .collect_changes(
-                connection,
-                jobs.iter()
-                    .map(|job| WaitingJob {
-                        id: job.id,
-                        unit: job.unit.clone(),
-                    })
-                    .collect(),
-                async |_tracker, connection, waiting_job: WaitingJob| {
-                    Ok(match connection.jobs_waited_for(waiting_job.id).await? {
-                        JobOrdering::Ordered(waited_jobs) => vec![BootChange::OrderJob {
-                            waiter: waiting_job.unit,
-                            waits_for: waited_jobs.into_iter().map(|job| job.unit).collect(),
-                        }],
-                        JobOrdering::JobGone => Vec::new(),
-                    })
-                },
-            )
-            .await?;
+        let job_orderings = self.listed_job_orderings(connection, &jobs).await?;
         let queued_at = monotonic_now();
         Ok(once(BootChange::ManagerConnected { at: queued_at })
             .chain(boot_progress)
@@ -507,7 +563,7 @@ impl BootTracker {
             .collect())
     }
 
-    async fn track(
+    pub(crate) async fn track(
         &mut self,
         connection: &mut BusConnection,
         unit: &BootvineUnitKey,

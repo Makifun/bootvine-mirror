@@ -1,4 +1,8 @@
-use std::fmt::{self, Display, Formatter};
+use std::{
+    fmt::{self, Display, Formatter},
+    num::ParseIntError,
+    str::FromStr,
+};
 
 use super::unit_name::UnitName;
 
@@ -8,6 +12,14 @@ pub struct UserId(u32);
 impl From<u32> for UserId {
     fn from(numeric_user: u32) -> Self {
         Self(numeric_user)
+    }
+}
+
+impl FromStr for UserId {
+    type Err = ParseIntError;
+
+    fn from_str(written_user: &str) -> Result<Self, ParseIntError> {
+        written_user.parse().map(Self)
     }
 }
 
