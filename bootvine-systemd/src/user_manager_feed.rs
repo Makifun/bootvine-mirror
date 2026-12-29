@@ -104,12 +104,10 @@ impl BootTracker {
         let queued_at = monotonic_now();
         Ok(tracked_changes
             .into_iter()
-            .chain(jobs.into_iter().map(|job| BootChange::QueueJob {
-                id: job.id,
-                unit: job.unit,
-                kind: job.kind,
-                at: queued_at,
-            }))
+            .chain(
+                jobs.into_iter()
+                    .map(|job| self.queued_job_change(job, queued_at)),
+            )
             .chain(job_orderings)
             .collect())
     }

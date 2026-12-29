@@ -5,7 +5,7 @@ use crate::{
     boot_model::{
         BootvineJobDirection, BootvineJobEnding, BootvineUnitProgress, JobFailure, UnitStateReport,
     },
-    boot_test_fixtures::{TestManager, facts, finish_numbered_job, test_vocabulary},
+    boot_test_fixtures::{TestManager, facts, test_vocabulary},
     phases::maintenance_shell::ShellJob,
 };
 
@@ -15,13 +15,12 @@ fn seconds(count: u64) -> Duration {
 
 fn track_and_queue(
     state: &mut BootTracker<TestManager>,
-    id: u32,
     unit_facts: UnitFacts<TestManager>,
     kind: BootvineJobDirection,
 ) {
     let name = unit_facts.name.clone();
     state.track_unit(unit_facts, Activity::default());
-    state.queue_job(id, &name, kind, Duration::ZERO);
+    state.queue_job(&name, kind, Duration::ZERO);
 }
 
 fn labels(nodes: &[BootTreeNode]) -> Vec<&str> {
@@ -36,23 +35,24 @@ fn a_failed_initrd_unit_is_not_counted_as_done_after_switching_root() {
     let mut state = BootTracker::new(Phase::InitrdStartup, &test_vocabulary());
     track_and_queue(
         &mut state,
-        1,
         facts("cryptsetup.service"),
         BootvineJobDirection::Start,
     );
     track_and_queue(
         &mut state,
-        2,
         facts("udev.service"),
         BootvineJobDirection::Start,
     );
-    finish_numbered_job(
-        &mut state,
-        1,
+    state.finish_job(
+        &String::from("cryptsetup.service"),
         BootvineJobEnding::Failed(JobFailure::Failed),
         seconds(1),
     );
-    finish_numbered_job(&mut state, 2, BootvineJobEnding::Done, seconds(2));
+    state.finish_job(
+        &String::from("udev.service"),
+        BootvineJobEnding::Done,
+        seconds(2),
+    );
     state.switch_root(seconds(3));
     let initrd_phase = &state.finished_phases[0];
     assert_eq!(
@@ -68,7 +68,6 @@ fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
     let mut state = BootTracker::new(Phase::InitrdStartup, &test_vocabulary());
     track_and_queue(
         &mut state,
-        1,
         facts("cryptsetup.service"),
         BootvineJobDirection::Start,
     );
@@ -84,51 +83,45 @@ fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
 }
 
 #[test]
-fn a_replaced_job_neither_fails_the_unit_nor_keeps_the_shell_queued() {
+fn a_replacing_job_takes_the_place_of_the_job_it_replaces() {
     let mut state = BootTracker::new(Phase::StageTwoStartup, &test_vocabulary());
     track_and_queue(
         &mut state,
-        1,
         facts("emergency.service"),
         BootvineJobDirection::Start,
     );
     state.queue_job(
-        2,
         &String::from("emergency.service"),
         BootvineJobDirection::Stop,
         seconds(1),
     );
-    finish_numbered_job(
-        &mut state,
-        1,
-        BootvineJobEnding::Failed(JobFailure::Failed),
-        seconds(2),
+    state.finish_job(
+        &String::from("emergency.service"),
+        BootvineJobEnding::Done,
+        seconds(3),
     );
     assert!(state.failed.is_empty());
-    finish_numbered_job(&mut state, 2, BootvineJobEnding::Done, seconds(3));
     assert_eq!(state.shell_job(), ShellJob::NotQueued);
 }
 
 #[test]
 fn a_finished_stop_job_keeps_its_place_in_the_shutdown_tree() {
     let mut state = BootTracker::new(Phase::SystemShutdown, &test_vocabulary());
-    track_and_queue(
-        &mut state,
-        1,
-        facts("app.service"),
-        BootvineJobDirection::Stop,
-    );
+    track_and_queue(&mut state, facts("app.service"), BootvineJobDirection::Stop);
     state.order_job(
         &String::from("app.service"),
         [String::from("network.service")],
     );
     track_and_queue(
         &mut state,
-        2,
         facts("network.service"),
         BootvineJobDirection::Stop,
     );
-    finish_numbered_job(&mut state, 2, BootvineJobEnding::Done, seconds(1));
+    state.finish_job(
+        &String::from("network.service"),
+        BootvineJobEnding::Done,
+        seconds(1),
+    );
     let forest = state.waiting_forest(Duration::ZERO);
     assert_eq!(labels(&forest), ["app"]);
     assert_eq!(labels(forest[0].child_nodes()), ["network"]);
@@ -139,7 +132,6 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
     let mut state = BootTracker::new(Phase::UserSessionStartup, &test_vocabulary());
     track_and_queue(
         &mut state,
-        1,
         facts("default.target"),
         BootvineJobDirection::Start,
     );
@@ -149,7 +141,6 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
     );
     track_and_queue(
         &mut state,
-        2,
         facts("app.service"),
         BootvineJobDirection::Start,
     );
@@ -159,7 +150,6 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
     );
     track_and_queue(
         &mut state,
-        3,
         facts("sync.service"),
         BootvineJobDirection::Start,
     );
@@ -180,7 +170,6 @@ fn a_unit_tracked_in_the_failed_state_is_recorded_as_failed() {
         },
     );
     state.queue_job(
-        1,
         &String::from("cryptsetup.service"),
         BootvineJobDirection::Start,
         Duration::ZERO,

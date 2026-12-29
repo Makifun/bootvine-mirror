@@ -20,14 +20,9 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
         match change {
             BootChange::TrackUnit { facts, activity } => self.track_unit(facts, activity),
             BootChange::UpdateActivity { unit, activity } => self.update_activity(&unit, activity),
-            BootChange::QueueJob { id, unit, kind, at } => self.queue_job(id, &unit, kind, at),
+            BootChange::QueueJob { unit, kind, at } => self.queue_job(&unit, kind, at),
             BootChange::OrderJob { waiter, waits_for } => self.order_job(&waiter, waits_for),
-            BootChange::FinishJob {
-                unit,
-                id,
-                result,
-                at,
-            } => self.finish_job(&unit, id, result, at),
+            BootChange::FinishJob { unit, result, at } => self.finish_job(&unit, result, at),
             BootChange::ReasonFailure { unit, reason } => self.reason_failure(&unit, &reason),
             BootChange::ExplainFailure {
                 unit,

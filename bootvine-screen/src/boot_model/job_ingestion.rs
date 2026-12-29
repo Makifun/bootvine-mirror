@@ -133,22 +133,14 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
         }
     }
 
-    pub fn queue_job(
-        &mut self,
-        id: Manager::JobId,
-        unit: &Manager::UnitName,
-        kind: Manager::JobType,
-        at: Duration,
-    ) {
+    pub fn queue_job(&mut self, unit: &Manager::UnitName, kind: Manager::JobType, at: Duration) {
         let Some(record) = self.units.get_mut(unit) else {
             return;
         };
-        let already_queued =
-            matches!(record.progress, JobProgress::Pending(queued_job) if queued_job.id == id);
+        let already_queued = matches!(record.progress, JobProgress::Pending(queued_job) if queued_job.job_type == kind);
         if !already_queued {
             record.waits_for.clear();
             record.progress = JobProgress::Pending(PendingJob {
-                id,
                 queued_at: at,
                 job_type: kind,
             });
@@ -174,7 +166,6 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
     pub fn finish_job(
         &mut self,
         unit: &Manager::UnitName,
-        id: Manager::JobId,
         result: Manager::JobResult,
         at: Duration,
     ) {
@@ -185,9 +176,6 @@ impl<Manager: UnitVocabulary> BootTracker<Manager> {
         let JobProgress::Pending(job) = record.progress else {
             return;
         };
-        if job.id != id {
-            return;
-        }
         record.progress = JobProgress::Removed {
             job_type: job.job_type,
             result,

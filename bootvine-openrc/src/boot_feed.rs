@@ -206,7 +206,6 @@ impl BootFeed {
         self.queued_units.insert(unit.clone());
         [
             BootChange::QueueJob {
-                id: (),
                 unit: unit.clone(),
                 kind,
                 at,
@@ -228,7 +227,6 @@ impl BootFeed {
             .remove(unit)
             .then(|| BootChange::FinishJob {
                 unit: unit.clone(),
-                id: (),
                 result,
                 at,
             })

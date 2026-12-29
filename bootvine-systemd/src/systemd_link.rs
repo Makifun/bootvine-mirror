@@ -35,7 +35,7 @@ use crate::{
     systemd_bus::{BusConnection, StatusOutput},
     systemd_install::{self, SystemdHealthFinding, SystemdInstallError},
     systemd_terms::{
-        ActiveState, BootChange, BootvineUnitKey, JobId, JobResult, JobType, ManagerInstance,
+        ActiveState, BootChange, BootvineUnitKey, JobResult, JobType, ManagerInstance,
         ManagerVocabulary, RootRequest,
     },
     systemd_vocabulary::systemd_vocabulary,
@@ -55,8 +55,6 @@ impl UnitVocabulary for SystemdLink {
     type UnitName = BootvineUnitKey;
 
     type UnitState = ActiveState;
-
-    type JobId = JobId;
 
     type JobType = JobType;
 

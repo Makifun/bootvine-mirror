@@ -28,7 +28,6 @@ use crate::{
 pub trait UnitVocabulary: Clone + 'static {
     type UnitName: Clone + Debug + Display + Eq + Ord + Hash + 'static;
     type UnitState: Copy + Debug + Eq + 'static;
-    type JobId: Copy + Debug + Eq + 'static;
     type JobType: Copy + Debug + Eq + 'static;
     type JobResult: Copy + Debug + Eq + 'static;
     type FailureReason: Clone + Debug + Display + Eq + 'static;

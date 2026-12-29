@@ -65,8 +65,6 @@ impl UnitVocabulary for OpenrcLink {
 
     type UnitState = ServiceState;
 
-    type JobId = ();
-
     type JobType = ServiceState;
 
     type JobResult = ServiceState;

@@ -3,7 +3,7 @@ use std::{iter::once, time::Duration};
 use super::{BootTracker, BootTreeNode, Phase};
 use crate::{
     boot_model::BootvineJobEnding,
-    boot_test_fixtures::{TestManager, finish_numbered_job, queued_boot, waiting},
+    boot_test_fixtures::{TestManager, queued_boot, waiting},
 };
 
 fn outline_lines(nodes: &[BootTreeNode], depth: usize) -> Vec<String> {
@@ -116,9 +116,8 @@ fn a_finished_target_below_the_root_is_dropped_after_the_cutoff() {
             waiting("app.service", &[]),
         ],
     );
-    finish_numbered_job(
-        &mut state,
-        2,
+    state.finish_job(
+        &String::from("sysinit.target"),
         BootvineJobEnding::Done,
         Duration::from_secs(1),
     );
@@ -138,9 +137,8 @@ fn a_recently_finished_unit_stays_under_its_waiter_until_the_cutoff() {
             waiting("app.service", &[]),
         ],
     );
-    finish_numbered_job(
-        &mut state,
-        2,
+    state.finish_job(
+        &String::from("app.service"),
         BootvineJobEnding::Done,
         Duration::from_secs(10),
     );
@@ -220,15 +218,13 @@ fn the_root_target_is_marked_reached_once_its_job_finished() {
         outline(&state, Duration::ZERO),
         ["multi-user.target Current", "  app"]
     );
-    finish_numbered_job(
-        &mut state,
-        2,
+    state.finish_job(
+        &String::from("app.service"),
         BootvineJobEnding::Done,
         Duration::from_secs(1),
     );
-    finish_numbered_job(
-        &mut state,
-        1,
+    state.finish_job(
+        &String::from("multi-user.target"),
         BootvineJobEnding::Done,
         Duration::from_secs(2),
     );

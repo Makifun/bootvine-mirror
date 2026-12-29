@@ -30,18 +30,16 @@ fn finished_labels(state: &BootTracker<TestManager>) -> Vec<&'static str> {
 
 fn initrd_until_real_root() -> BootTracker<TestManager> {
     let mut state = BootTracker::new(Phase::InitrdModuleLoading, &test_vocabulary());
-    queue_unit(&mut state, 1, waiting(MODULE_LOADER, &[]), Duration::ZERO);
-    queue_unit(&mut state, 2, waiting("udev.service", &[]), Duration::ZERO);
+    queue_unit(&mut state, waiting(MODULE_LOADER, &[]), Duration::ZERO);
+    queue_unit(&mut state, waiting("udev.service", &[]), Duration::ZERO);
     state.apply(vec![BootChange::FinishJob {
         unit: MODULE_LOADER.to_owned(),
-        id: 1,
         result: BootvineJobEnding::Done,
         at: seconds(1),
     }]);
     state.apply(vec![
         BootChange::FinishJob {
             unit: "udev.service".to_owned(),
-            id: 2,
             result: BootvineJobEnding::Done,
             at: seconds(2),
         },
@@ -53,12 +51,11 @@ fn initrd_until_real_root() -> BootTracker<TestManager> {
 #[test]
 fn module_loading_ends_when_the_loader_finishes() {
     let mut state = BootTracker::new(Phase::InitrdModuleLoading, &test_vocabulary());
-    queue_unit(&mut state, 1, waiting(MODULE_LOADER, &[]), Duration::ZERO);
+    queue_unit(&mut state, waiting(MODULE_LOADER, &[]), Duration::ZERO);
     state.apply(Vec::new());
     assert_eq!(state.phase, Phase::InitrdModuleLoading);
     state.apply(vec![BootChange::FinishJob {
         unit: MODULE_LOADER.to_owned(),
-        id: 1,
         result: BootvineJobEnding::Done,
         at: seconds(1),
     }]);
@@ -174,11 +171,10 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
     state.apply(vec![BootChange::ManagerConnected { at: seconds(4) }]);
     queue_unit(
         &mut state,
-        3,
         waiting("multi-user.target", &["app.service"]),
         seconds(4),
     );
-    queue_unit(&mut state, 4, waiting("app.service", &[]), seconds(4));
+    queue_unit(&mut state, waiting("app.service", &[]), seconds(4));
     state.set_root(String::from("multi-user.target"));
     let rows = drawn_rows(&state, seconds(5), 16);
     let column_of = |row_text: &str, cell_text: &str| {
@@ -224,7 +220,7 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
 fn a_finished_phase_keeps_its_units_below_its_row_on_a_tall_screen() {
     let mut state = initrd_until_real_root();
     state.apply(vec![BootChange::ManagerConnected { at: seconds(4) }]);
-    queue_unit(&mut state, 3, waiting("app.service", &[]), seconds(4));
+    queue_unit(&mut state, waiting("app.service", &[]), seconds(4));
     let rows = drawn_rows(&state, seconds(5), 40);
     let row_of = |row_text: &str| {
         rows.iter()

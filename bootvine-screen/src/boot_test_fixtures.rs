@@ -6,8 +6,8 @@ use crate::{
     boot_model::{
         Activity, BootTracker, BootvineJobDirection, BootvineJobEnding, BootvineKindTag,
         BootvineLabelSource, BootvineUnitDrawing, BootvineUnitProgress, BootvineUnitRole,
-        JobProgress, ManagerVocabulary, Phase, TransitionTime, UnitDescription, UnitFacts,
-        UnitStateReport, UnitTimeouts,
+        ManagerVocabulary, Phase, TransitionTime, UnitDescription, UnitFacts, UnitStateReport,
+        UnitTimeouts,
     },
     phases::kernel_module_loading::ModuleLoading,
     screen_glyphs::nerd_icons::{SERVICE_ICON, TARGET_ICON},
@@ -20,8 +20,6 @@ impl UnitVocabulary for TestManager {
     type UnitName = String;
 
     type UnitState = BootvineUnitProgress;
-
-    type JobId = u32;
 
     type JobType = BootvineJobDirection;
 
@@ -142,42 +140,22 @@ pub(crate) fn queued_boot(
     units: impl IntoIterator<Item = QueuedUnit>,
 ) -> BootTracker<TestManager> {
     let mut state = BootTracker::new(phase, &test_vocabulary());
-    units.into_iter().zip(1..).for_each(|(unit, id)| {
-        if id == 1 {
-            state.set_root(unit.facts.name.clone());
-        }
-        queue_unit(&mut state, id, unit, queued_at);
-    });
+    let mut queued_units = units.into_iter();
+    if let Some(root_unit) = queued_units.next() {
+        state.set_root(root_unit.facts.name.clone());
+        queue_unit(&mut state, root_unit, queued_at);
+    }
+    queued_units.for_each(|unit| queue_unit(&mut state, unit, queued_at));
     state
 }
 
 pub(crate) fn queue_unit(
     state: &mut BootTracker<TestManager>,
-    id: u32,
     unit: QueuedUnit,
     queued_at: Duration,
 ) {
     let name = unit.facts.name.clone();
     state.track_unit(unit.facts, unit.activity);
-    state.queue_job(id, &name, unit.kind, queued_at);
+    state.queue_job(&name, unit.kind, queued_at);
     state.order_job(&name, unit.waits_for);
-}
-
-pub(crate) fn finish_numbered_job(
-    state: &mut BootTracker<TestManager>,
-    id: u32,
-    result: BootvineJobEnding,
-    at: Duration,
-) {
-    let unit = state
-        .units
-        .iter()
-        .find(|(_, record)| {
-            matches!(record.progress, JobProgress::Pending(pending_job) if pending_job.id == id)
-        })
-        .map(|(unit, _)| unit.clone());
-    match unit {
-        Some(unit) => state.finish_job(&unit, id, result, at),
-        None => state.latest_report = state.latest_report.max(at),
-    }
 }

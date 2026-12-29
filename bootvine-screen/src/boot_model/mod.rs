@@ -41,7 +41,6 @@ use crate::phases::{console_handover::DisplayHandoff, kernel_module_loading::Mod
 
 #[derive_where(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PendingJob<Manager: UnitVocabulary> {
-    pub(crate) id: Manager::JobId,
     queued_at: Duration,
     job_type: Manager::JobType,
 }

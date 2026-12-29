@@ -37,7 +37,6 @@ pub enum BootChange<Manager: UnitVocabulary> {
         activity: Activity<Manager>,
     },
     QueueJob {
-        id: Manager::JobId,
         unit: Manager::UnitName,
         kind: Manager::JobType,
         at: Duration,
@@ -48,7 +47,6 @@ pub enum BootChange<Manager: UnitVocabulary> {
     },
     FinishJob {
         unit: Manager::UnitName,
-        id: Manager::JobId,
         result: Manager::JobResult,
         at: Duration,
     },

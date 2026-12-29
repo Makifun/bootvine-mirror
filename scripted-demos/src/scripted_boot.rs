@@ -42,8 +42,8 @@ use bootvine_service_manager::{
 use bootvine_systemd::{
     FailureReason, MainStatus, ServiceFailure, ServiceResult, SystemdLink,
     systemd_terms::{
-        ActiveState, Activity, BootChange, BootvineUnitKey, JobId, JobResult, JobType,
-        ManagerInstance, UnitFacts, UserId,
+        ActiveState, Activity, BootChange, BootvineUnitKey, JobResult, JobType, ManagerInstance,
+        UnitFacts, UserId,
     },
     systemd_vocabulary,
 };
@@ -201,7 +201,6 @@ pub struct Scenario {
 }
 
 struct ScriptedJob {
-    id: u32,
     step: &'static Step,
 }
 
@@ -365,14 +364,10 @@ struct AskingStep {
 }
 
 impl Script {
-    fn begin(steps: &'static [Step], first_job: u32) -> Self {
+    fn begin(steps: &'static [Step]) -> Self {
         Self {
             steps,
-            jobs: steps
-                .iter()
-                .zip(first_job..)
-                .map(|(step, id)| ScriptedJob { id, step })
-                .collect(),
+            jobs: steps.iter().map(|step| ScriptedJob { step }).collect(),
             started: HashMap::new(),
             finished: HashSet::new(),
             passphrase_check: PassphraseCheck::NotSubmitted,
@@ -391,7 +386,6 @@ impl Script {
                 activity: job.initial_activity(),
             }))
             .chain(self.jobs.iter().map(|job| BootChange::QueueJob {
-                id: JobId::from(job.id),
                 unit: job.step.unit_key(),
                 kind: job.step.direction,
                 at: now,
@@ -529,7 +523,6 @@ impl Script {
                             },
                             BootChange::FinishJob {
                                 unit: job.step.unit_key(),
-                                id: JobId::from(job.id),
                                 result: job.outcome(),
                                 at: now,
                             },
@@ -579,7 +572,7 @@ impl DemoBoot {
             }
             RootSwitchPause::SwitchingSince(since) if now >= since + ROOT_SWITCH_PAUSE => {
                 self.root_switch = RootSwitchPause::InOneRoot;
-                self.script = Script::begin(mem::take(&mut self.next_stage), 1000);
+                self.script = Script::begin(mem::take(&mut self.next_stage));
                 once(BootChange::ManagerConnected { at: now })
                     .chain(self.script.opening_changes(self.describe, now))
                     .collect()
@@ -717,7 +710,7 @@ async fn play_scenario(
     scenario: &Scenario,
     console: DemoConsole,
 ) -> Result<(), ConsoleSessionError> {
-    let script = Script::begin(scenario.steps, 1);
+    let script = Script::begin(scenario.steps);
     let mut boot = BootTracker::new(scenario.phase, &systemd_vocabulary());
     boot.apply(script.opening_changes(scenario.describe, Duration::ZERO));
     let mut model = BootWatch {
@@ -812,7 +805,7 @@ mod tests {
 
     #[test]
     fn the_shutdown_demo_nests_user_units_under_their_user_manager() {
-        let script = Script::begin(shutdown::SCENARIO.steps, 1);
+        let script = Script::begin(shutdown::SCENARIO.steps);
         let mut tracker = BootTracker::new(Phase::SystemShutdown, &systemd_vocabulary());
         tracker.apply(script.opening_changes(shutdown::SCENARIO.describe, Duration::ZERO));
         let forest = tracker.waiting_forest(Duration::ZERO);
@@ -825,7 +818,7 @@ mod tests {
     }
 
     fn asking_demo() -> Script {
-        let mut script = Script::begin(UNLOCK_ONLY, 1);
+        let mut script = Script::begin(UNLOCK_ONLY);
         script.advance(Duration::ZERO);
         script
     }

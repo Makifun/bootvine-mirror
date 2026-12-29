@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, hash_map::Entry},
     io,
     iter::{self, once},
     pin::pin,
@@ -156,6 +156,7 @@ pub(crate) struct BootTracker {
     target: RootRequest,
     pub(crate) phase: Phase,
     pub(crate) unit_paths: HashMap<OwnedObjectPath, BootvineUnitKey>,
+    queued_jobs: HashMap<BootvineUnitKey, JobId>,
     pub(crate) explained_failures: HashSet<BootvineUnitKey>,
     pub(crate) units_in_failed_state: HashSet<BootvineUnitKey>,
     pub(crate) root_switch: RootSwitch,
@@ -338,6 +339,7 @@ impl BootTracker {
             target,
             phase,
             unit_paths: HashMap::new(),
+            queued_jobs: HashMap::new(),
             explained_failures: HashSet::new(),
             units_in_failed_state: HashSet::new(),
             root_switch: RootSwitch::NotQueued,
@@ -553,14 +555,37 @@ impl BootTracker {
             .chain(handoff)
             .chain(tracked_changes)
             .chain(once(BootChange::SetRoot(root)))
-            .chain(jobs.into_iter().map(|job| BootChange::QueueJob {
-                id: job.id,
-                unit: job.unit,
-                kind: job.kind,
-                at: queued_at,
-            }))
+            .chain(
+                jobs.into_iter()
+                    .map(|job| self.queued_job_change(job, queued_at)),
+            )
             .chain(job_orderings)
             .collect())
+    }
+
+    pub(crate) fn queued_job_change(&mut self, job: JobListing, at: Duration) -> BootChange {
+        self.queued_jobs.insert(job.unit.clone(), job.id);
+        BootChange::QueueJob {
+            unit: job.unit,
+            kind: job.kind,
+            at,
+        }
+    }
+
+    fn finished_job_change(
+        &mut self,
+        id: JobId,
+        unit: BootvineUnitKey,
+        result: JobResult,
+        at: Duration,
+    ) -> Option<BootChange> {
+        match self.queued_jobs.entry(unit) {
+            Entry::Occupied(queued_job) if *queued_job.get() == id => {
+                let (unit, _) = queued_job.remove_entry();
+                Some(BootChange::FinishJob { unit, result, at })
+            }
+            Entry::Occupied(_) | Entry::Vacant(_) => None,
+        }
     }
 
     pub(crate) async fn track(
@@ -619,14 +644,10 @@ impl BootTracker {
                     | JobResult::Concurrency
                     | JobResult::Unknown => None,
                 };
-                once(BootChange::FinishJob {
-                    unit,
-                    id,
-                    result,
-                    at,
-                })
-                .chain(explanation)
-                .collect()
+                self.finished_job_change(id, unit, result, at)
+                    .into_iter()
+                    .chain(explanation)
+                    .collect()
             }
             Signal::UnitChanged { path, activity } => {
                 let Some(unit) = self.unit_paths.get(&path).cloned() else {
@@ -767,12 +788,14 @@ impl BootTracker {
         Ok(tracked
             .into_change()
             .into_iter()
-            .chain(once(BootChange::QueueJob {
-                id,
-                unit: unit.clone(),
-                kind,
+            .chain(once(self.queued_job_change(
+                JobListing {
+                    id,
+                    unit: unit.clone(),
+                    kind,
+                },
                 at,
-            }))
+            )))
             .chain(once(own_ordering))
             .chain(orderings_of_waiters)
             .collect())
@@ -792,4 +815,64 @@ pub(crate) fn boot_change_stream(
         })
     })
     .flat_map(stream::iter)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use bootvine_screen::boot_model::{Phase, RootRequest, Scope};
+
+    use super::BootTracker;
+    use crate::{
+        systemd_bus::JobListing,
+        systemd_terms::{BootChange, JobId, JobResult, JobType, ManagerInstance},
+    };
+
+    #[test]
+    fn a_removed_job_that_was_replaced_does_not_finish_the_unit() {
+        let mut tracker = BootTracker::new(
+            Phase::StageTwoStartup,
+            Scope::System,
+            RootRequest::ManagerDefault,
+        );
+        let emergency_shell = ManagerInstance::System.unit_named("emergency.service");
+        tracker.queued_job_change(
+            JobListing {
+                id: JobId::from(1),
+                unit: emergency_shell.clone(),
+                kind: JobType::Start,
+            },
+            Duration::ZERO,
+        );
+        tracker.queued_job_change(
+            JobListing {
+                id: JobId::from(2),
+                unit: emergency_shell.clone(),
+                kind: JobType::Stop,
+            },
+            Duration::from_secs(1),
+        );
+        let replaced_job_removal = tracker.finished_job_change(
+            JobId::from(1),
+            emergency_shell.clone(),
+            JobResult::Canceled,
+            Duration::from_secs(2),
+        );
+        assert_eq!(replaced_job_removal, None);
+        let replacing_job_removal = tracker.finished_job_change(
+            JobId::from(2),
+            emergency_shell.clone(),
+            JobResult::Done,
+            Duration::from_secs(3),
+        );
+        assert_eq!(
+            replacing_job_removal,
+            Some(BootChange::FinishJob {
+                unit: emergency_shell,
+                result: JobResult::Done,
+                at: Duration::from_secs(3),
+            })
+        );
+    }
 }
