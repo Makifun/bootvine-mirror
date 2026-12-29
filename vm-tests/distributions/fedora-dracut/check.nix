@@ -32,7 +32,6 @@ import ../cloud-image-check.nix {
     "this boot's initrd ran bootvine"
     "every unit in the initramfs that reads the console runs before bootvine"
     "Finished dracut-cmdline-ask.service"
-  ]
-  ++ import ../dracut-phase-lines.nix;
-  absentReportLines = [ "NEXT_PHASE=Initrd$" ];
+  ];
+  enteredPhases = import ../dracut-initrd-phases.nix;
 }

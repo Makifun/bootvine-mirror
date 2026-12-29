@@ -6,22 +6,29 @@
   cloudImage,
   initrdGenerator,
   writeFiles ? [ ],
+  bootCommands ? [ ],
   setupCommands,
   reportCommands ? [ ],
   expectedReportLines,
-  absentReportLines ? [ ],
+  enteredPhases,
 }:
 let
   installMedia = "/run/bootvine-install";
   reportStart = "=== bootvine ${distribution} report ===";
   reportEnd = "=== end of bootvine ${distribution} report ===";
+  phasesStart = "--- phases entered";
+  phasesEnd = "--- end of phases entered";
+  bootvineOwnPhase = "Hand-over";
+  expectedPhases = pkgs.writeText "expected-phases" (lib.concatLines enteredPhases);
   reportHealth = pkgs.writeText "report-health" ''
     #!/bin/sh
     {
       echo "${reportStart}"
       bootvine health
       echo "health exit status: $?"
-      journalctl -b -o verbose --no-pager | grep -E '^ +(FINISHED_PHASE|NEXT_PHASE)='
+      echo "${phasesStart}"
+      journalctl -b -o verbose --no-pager | sed -n 's/^ *NEXT_PHASE=//p'
+      echo "${phasesEnd}"
       journalctl -b -o short-monotonic --no-pager _COMM=bootvine
       ${lib.concatStringsSep "\n      " reportCommands}
       echo "${reportEnd}"
@@ -32,15 +39,18 @@ let
     "#cloud-config\n"
     + builtins.toJSON {
       bootcmd = [
+        "echo 'bootvine check: cloud-init runs its boot commands' > /dev/ttyS0"
         "mkdir -p ${installMedia}"
         "mount -o ro /dev/disk/by-label/BOOTVINE ${installMedia}"
-      ];
+      ]
+      ++ bootCommands;
       write_files = writeFiles;
       runcmd = [
         "${installMedia}/bootvine install --initrd ${initrdGenerator}"
         "install -m755 ${installMedia}/report-health /var/lib/cloud/scripts/per-boot/report-health"
       ]
-      ++ setupCommands;
+      ++ setupCommands
+      ++ [ "echo 'bootvine check: installed, powering off' > /dev/ttyS0" ];
       power_state = {
         mode = "poweroff";
         condition = true;
@@ -82,7 +92,7 @@ pkgs.runCommand "${distribution}-check"
     qemu-img create -f qcow2 -b ${cloudImage} -F qcow2 disk.qcow2 20G
     ${bootImage "install.log"}
     ${bootImage "boot.log"}
-    sed -n '/${reportStart}/,/${reportEnd}/p' boot.log > report.txt
+    tr -d '\r' < boot.log | sed -n '/${reportStart}/,/${reportEnd}/p' > report.txt
     cat report.txt
     mkdir -p $out
     cp install.log boot.log report.txt $out/
@@ -91,7 +101,7 @@ pkgs.runCommand "${distribution}-check"
     ${lib.concatMapStringsSep "\n    " (
       expectedLine: "grep -q -- ${lib.escapeShellArg expectedLine} report.txt"
     ) expectedReportLines}
-    ${lib.concatMapStringsSep "\n    " (
-      absentLine: "! grep -q -- ${lib.escapeShellArg absentLine} report.txt"
-    ) absentReportLines}
+    sed -n '/^${phasesStart}$/,/^${phasesEnd}$/p' report.txt \
+      | grep -v -x -e '${phasesStart}' -e '${phasesEnd}' -e '${bootvineOwnPhase}' > entered-phases.txt
+    diff -u ${expectedPhases} entered-phases.txt
   ''

@@ -14,6 +14,7 @@ import ../cloud-image-check.nix {
     sha256 = "3de1de012f79d1a1f7b06be245563f37074f02502361016419e3dcb35e64cb29";
   };
   initrdGenerator = "mkinitcpio";
+  bootCommands = [ "systemctl mask --now systemd-time-wait-sync.service" ];
   setupCommands = [
     "sed -i -E '/^HOOKS=/{s/\\budev\\b/systemd/; s/\\bsystemd\\b/systemd sd-bootvine/}' /etc/mkinitcpio.conf"
     "mkinitcpio -P"
@@ -24,9 +25,11 @@ import ../cloud-image-check.nix {
   expectedReportLines = [
     "this boot's initrd ran bootvine"
     "systemd sd-bootvine"
-    "NEXT_PHASE=Initrd$"
-    "NEXT_PHASE=Switch root$"
-    "NEXT_PHASE=Userspace$"
   ];
-  absentReportLines = [ "dracut" ];
+  enteredPhases = [
+    "Initrd"
+    "Switch root"
+    "Userspace: systemd-modules-load"
+    "Userspace"
+  ];
 }
