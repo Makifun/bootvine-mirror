@@ -1,6 +1,6 @@
 use std::os::fd::OwnedFd;
 
-use bootvine_screen::boot_model::Phase;
+use bootvine_screen::boot_model::{Phase, UnitName};
 use rustix::{
     fs::{Mode, OFlags, open},
     io::Errno,
@@ -48,13 +48,13 @@ pub(crate) enum RootSwitchOutcome {
 impl BootTracker {
     pub(crate) fn arm_root_switch<'unit>(
         &mut self,
-        mut queued_units: impl Iterator<Item = &'unit str>,
+        mut queued_units: impl Iterator<Item = &'unit UnitName>,
     ) -> Result<(), LinkFailure> {
         if matches!(
             self.phase,
             Phase::InitrdModuleLoading | Phase::InitrdStartup
         ) && matches!(self.root_switch, RootSwitch::NotQueued)
-            && queued_units.any(|unit| unit == SWITCH_ROOT_UNIT)
+            && queued_units.any(|unit| *unit == UnitName::from(SWITCH_ROOT_UNIT))
         {
             match Sysroot::hold() {
                 Err(Errno::NOENT) => warn!("the initrd has no new root to follow"),

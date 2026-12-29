@@ -4,7 +4,7 @@ use ratatui_core::{buffer::Buffer, layout::Rect, widgets::Widget};
 
 use crate::{
     boot_model::{
-        BootChange, BootTracker, FinishedPhase, JobResult, Phase, boot_origin::BootOrigin,
+        BootChange, BootTracker, FinishedPhase, JobResult, Phase, UnitName, boot_origin::BootOrigin,
     },
     boot_test_fixtures::{queue_unit, test_vocabulary, waiting},
     boot_view::{BootView, ScreenLook, ShownPrompt},
@@ -176,7 +176,7 @@ fn a_phase_row_puts_its_kind_and_description_in_the_columns_of_the_units() {
         seconds(4),
     );
     queue_unit(&mut state, 4, waiting("app.service", &[]), seconds(4));
-    state.set_root("multi-user.target".to_owned());
+    state.set_root(UnitName::from("multi-user.target"));
     let rows = drawn_rows(&state, seconds(5), 16);
     let column_of = |row_text: &str, cell_text: &str| {
         rows.iter()

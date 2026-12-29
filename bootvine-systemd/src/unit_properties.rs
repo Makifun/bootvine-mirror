@@ -2,11 +2,9 @@ use std::time::Duration;
 
 use bootvine_screen::boot_model::{
     ActiveState, Activity, TimeLimit, TransitionTime, UnitDescription, UnitFacts, UnitKind,
-    UnitTimeouts,
+    UnitName, UnitTimeouts,
 };
 use zbus::{DeserializeDict, Type};
-
-use crate::systemd_names::systemd_unit_facts;
 
 const SERVICE_INTERFACE: &str = "org.freedesktop.systemd1.Service";
 const MOUNT_INTERFACE: &str = "org.freedesktop.systemd1.Mount";
@@ -39,8 +37,15 @@ pub(crate) struct UnitKindProperties {
     pub(crate) status_text: Option<String>,
 }
 
-pub(crate) fn unit_id(name: &str, properties: &UnitProperties) -> String {
-    properties.id.clone().unwrap_or_else(|| name.to_owned())
+pub(crate) fn unit_id(name: &UnitName, properties: &UnitProperties) -> UnitName {
+    properties
+        .id
+        .as_deref()
+        .map_or_else(|| name.clone(), UnitName::from)
+}
+
+fn ordered_units(listed_names: Vec<String>) -> Vec<UnitName> {
+    listed_names.into_iter().map(UnitName::from).collect()
 }
 
 pub(crate) fn kind_interface(kind: UnitKind) -> Option<&'static str> {
@@ -100,22 +105,22 @@ fn timeouts_from(
 }
 
 pub(crate) fn unit_facts_from(
-    name: &str,
+    name: &UnitName,
     properties: UnitProperties,
     kind_properties: &UnitKindProperties,
 ) -> UnitFacts {
     let id = unit_id(name, &properties);
-    let timeouts = timeouts_from(UnitKind::from(id.as_str()), &properties, kind_properties);
-    systemd_unit_facts(
-        id,
-        match properties.description.as_deref() {
+    UnitFacts {
+        kind: id.kind(),
+        timeouts: timeouts_from(id.kind(), &properties, kind_properties),
+        name: id,
+        description: match properties.description.as_deref() {
             None | Some("") => UnitDescription::Missing,
             Some(description) => UnitDescription::Text(description.to_owned()),
         },
-        properties.after.unwrap_or_default(),
-        properties.before.unwrap_or_default(),
-        timeouts,
-    )
+        after: ordered_units(properties.after.unwrap_or_default()),
+        before: ordered_units(properties.before.unwrap_or_default()),
+    }
 }
 
 impl From<&UnitProperties> for Activity {

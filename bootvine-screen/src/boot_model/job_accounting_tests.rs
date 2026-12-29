@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use super::{
     ActiveState, Activity, BootTracker, BootTreeNode, JobResult, JobType, Phase, UnitFacts,
+    UnitName,
 };
 use crate::{
     boot_test_fixtures::{facts, test_vocabulary},
@@ -20,7 +21,7 @@ fn track_and_queue(state: &mut BootTracker, id: u32, unit_facts: UnitFacts, kind
 
 fn stopping_facts(name: &str, after: &[&str], before: &[&str]) -> UnitFacts {
     UnitFacts {
-        before: before.iter().map(ToString::to_string).collect(),
+        before: before.iter().copied().map(UnitName::from).collect(),
         ..facts(name, after)
     }
 }
@@ -64,7 +65,7 @@ fn an_initrd_unit_that_only_entered_the_failed_state_counts_as_failed() {
         JobType::Start,
     );
     state.update_activity(
-        "cryptsetup.service",
+        &UnitName::from("cryptsetup.service"),
         Activity {
             state: ActiveState::Failed,
             ..Activity::default()
@@ -83,7 +84,12 @@ fn a_replaced_job_neither_fails_the_unit_nor_keeps_the_shell_queued() {
         facts("emergency.service", &[]),
         JobType::Start,
     );
-    state.queue_job(2, "emergency.service", JobType::Stop, seconds(1));
+    state.queue_job(
+        2,
+        &UnitName::from("emergency.service"),
+        JobType::Stop,
+        seconds(1),
+    );
     state.finish_job(1, JobResult::Failed, seconds(2));
     assert!(state.failed.is_empty());
     state.finish_job(2, JobResult::Done, seconds(3));
@@ -127,7 +133,7 @@ fn a_sibling_reaching_a_unit_only_through_its_ancestor_does_not_hide_it() {
         JobType::Start,
     );
     track_and_queue(&mut state, 3, facts("sync.service", &[]), JobType::Start);
-    state.set_root("default.target".to_owned());
+    state.set_root(UnitName::from("default.target"));
     let forest = state.waiting_forest(Duration::ZERO);
     assert_eq!(labels(&forest), ["default.target"]);
     assert_eq!(labels(forest[0].child_nodes()), ["app", "sync"]);
@@ -143,11 +149,16 @@ fn a_unit_tracked_in_the_failed_state_is_recorded_as_failed() {
             ..Activity::default()
         },
     );
-    state.queue_job(1, "cryptsetup.service", JobType::Start, Duration::ZERO);
+    state.queue_job(
+        1,
+        &UnitName::from("cryptsetup.service"),
+        JobType::Start,
+        Duration::ZERO,
+    );
     let tally = state.tally();
     assert_eq!((tally.waiting, tally.failed), (0, 1));
     assert_eq!(state.failed.len(), 1);
-    assert_eq!(state.failed[0].unit, "cryptsetup.service");
+    assert_eq!(state.failed[0].unit, UnitName::from("cryptsetup.service"));
     state.switch_root(seconds(3));
     assert_eq!(state.finished_phases[0].failed_units, 1);
 }

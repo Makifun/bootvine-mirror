@@ -3,7 +3,7 @@ use std::time::Duration;
 use tracing::info;
 
 use crate::{
-    boot_model::{BootProgress, BootTracker, Phase},
+    boot_model::{BootProgress, BootTracker, Phase, UnitName},
     screen_components::{
         console_claim::{Foreground, OwnConsole, OwnTerminalPlacement, Refresh, TerminalSwitch},
         screen_application::{BootWatch, Command},
@@ -14,7 +14,7 @@ use crate::{
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DisplayHandoff {
-    ToUnit(String),
+    ToUnit(UnitName),
     NotExpected,
 }
 
@@ -30,16 +30,18 @@ impl WatchProgress {
             return;
         }
         let (reached, wait) = if let Some(display_manager) = boot.started_display_manager() {
-            (display_manager, timing.wait_for_display_manager)
+            (display_manager.to_string(), timing.wait_for_display_manager)
         } else if boot.progress() == BootProgress::Finished {
             (
-                boot.root.unit().unwrap_or("boot"),
+                boot.root
+                    .unit()
+                    .map_or_else(|| "boot".to_owned(), ToString::to_string),
                 timing.keep_final_frame_for,
             )
         } else {
             return;
         };
-        info!(unit = reached, "reached, handing the console over");
+        info!(unit = %reached, "reached, handing the console over");
         *self = Self::HandingOver {
             deadline: now + wait,
         };

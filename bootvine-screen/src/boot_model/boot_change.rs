@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use super::{Activity, BootTracker, FailureCause, JobResult, JobType, RunEnding, UnitFacts};
+use super::{
+    Activity, BootTracker, FailureCause, JobResult, JobType, RunEnding, UnitFacts, UnitName,
+};
 use crate::phases::console_handover::DisplayHandoff;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -10,12 +12,12 @@ pub enum BootChange {
         activity: Activity,
     },
     UpdateActivity {
-        unit: String,
+        unit: UnitName,
         activity: Activity,
     },
     QueueJob {
         id: u32,
-        unit: String,
+        unit: UnitName,
         kind: JobType,
         at: Duration,
     },
@@ -25,15 +27,15 @@ pub enum BootChange {
         at: Duration,
     },
     ReasonFailure {
-        unit: String,
+        unit: UnitName,
         reason: String,
     },
     ExplainFailure {
-        unit: String,
+        unit: UnitName,
         cause: FailureCause,
     },
-    SetRoot(String),
-    SetHandoff(String),
+    SetRoot(UnitName),
+    SetHandoff(UnitName),
     SetOrigin(Duration),
     SwitchRoot {
         at: Duration,

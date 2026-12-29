@@ -2,9 +2,9 @@ use std::{cmp::Ordering, collections::HashMap, time::Duration};
 
 use petgraph::graph::DiGraph;
 
-use super::{BootTracker, JobResult, JobType, TransitionTime, UnitRecord, UnitStatus};
+use super::{BootTracker, JobResult, JobType, TransitionTime, UnitName, UnitRecord, UnitStatus};
 
-pub(super) type WaitingGraph<'units> = DiGraph<&'units str, ()>;
+pub(super) type WaitingGraph<'units> = DiGraph<&'units UnitName, ()>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum SiblingRank {
@@ -31,7 +31,7 @@ impl From<&UnitRecord> for SiblingRank {
 }
 
 impl BootTracker {
-    pub(super) fn sibling_order(&self, left: &str, right: &str) -> Ordering {
+    pub(super) fn sibling_order(&self, left: &UnitName, right: &UnitName) -> Ordering {
         SiblingRank::from(&self.units[left])
             .cmp(&SiblingRank::from(&self.units[right]))
             .then_with(|| left.cmp(right))
@@ -39,7 +39,7 @@ impl BootTracker {
 
     pub(super) fn waiting_graph(&self, finished_since: Duration) -> WaitingGraph<'_> {
         let root_target = self.root.unit();
-        let mut drawn_units: Vec<&str> = self
+        let mut drawn_units: Vec<&UnitName> = self
             .units
             .iter()
             .filter(|(name, record)| match UnitStatus::from(*record) {
@@ -47,11 +47,11 @@ impl BootTracker {
                 UnitStatus::Finished {
                     result: JobResult::Done,
                     at,
-                } => at >= finished_since || root_target == Some(name.as_str()),
-                UnitStatus::Finished { .. } => root_target == Some(name.as_str()),
+                } => at >= finished_since || root_target == Some(*name),
+                UnitStatus::Finished { .. } => root_target == Some(*name),
                 UnitStatus::NoJob => false,
             })
-            .map(|(name, _)| name.as_str())
+            .map(|(name, _)| name)
             .collect();
         drawn_units.sort_by(|left, right| self.sibling_order(left, right));
         let mut graph = WaitingGraph::new();
@@ -72,19 +72,16 @@ impl BootTracker {
     fn waited_dependencies<'units>(
         &'units self,
         waiter: &'units UnitRecord,
-    ) -> impl Iterator<Item = &'units str> {
+    ) -> impl Iterator<Item = &'units UnitName> {
         let started_after = match waiter.progress.job_type() {
             JobType::Stop => [].as_slice(),
             JobType::Start | JobType::Restart | JobType::Unknown => waiter.facts.after.as_slice(),
         };
         let stopped_before = waiter.facts.before.iter().filter(|dependency| {
             self.units
-                .get(dependency.as_str())
+                .get(*dependency)
                 .is_some_and(|record| record.progress.job_type() == JobType::Stop)
         });
-        started_after
-            .iter()
-            .chain(stopped_before)
-            .map(String::as_str)
+        started_after.iter().chain(stopped_before)
     }
 }

@@ -1,5 +1,6 @@
 use bootvine_screen::{
-    boot_model::ManagerVocabulary, phases::kernel_module_loading::ModuleLoading,
+    boot_model::{ManagerVocabulary, UnitName},
+    phases::kernel_module_loading::ModuleLoading,
 };
 
 use crate::phases::{
@@ -10,9 +11,9 @@ use crate::phases::{
 #[must_use]
 pub fn systemd_vocabulary() -> ManagerVocabulary {
     ManagerVocabulary {
-        module_loading: ModuleLoading::ByUnit(MODULE_LOADING_UNIT.to_owned()),
-        handoff_unit: HANDOFF_UNIT.to_owned(),
-        shell_units: SHELL_UNITS.map(str::to_owned).to_vec(),
+        module_loading: ModuleLoading::ByUnit(UnitName::from(MODULE_LOADING_UNIT)),
+        handoff_unit: UnitName::from(HANDOFF_UNIT),
+        shell_units: SHELL_UNITS.map(UnitName::from).to_vec(),
         shutdown_successor: SHUTDOWN_SUCCESSOR.to_owned(),
     }
 }

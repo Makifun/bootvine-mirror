@@ -1,5 +1,5 @@
 use bootvine_screen::{
-    boot_model::{ActiveState, Scope},
+    boot_model::{ActiveState, Scope, UnitName},
     phases::console_handover::DisplayManager,
 };
 
@@ -13,7 +13,7 @@ pub(crate) const HANDOFF_UNIT: &str = "display-manager.service";
 pub(crate) async fn queried_display_manager() -> Result<DisplayManager, LinkFailure> {
     let UnitLookup::Loaded(fetched) = BusConnection::open(Scope::System)
         .await?
-        .fetch_unit(HANDOFF_UNIT)
+        .fetch_unit(&UnitName::from(HANDOFF_UNIT))
         .await?
     else {
         return Ok(DisplayManager::NotRunning);

@@ -3,7 +3,7 @@ use std::time::Duration;
 use crate::{
     boot_model::{
         ActiveState, Activity, BootTracker, JobType, ManagerVocabulary, Phase, TransitionTime,
-        UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
+        UnitDescription, UnitFacts, UnitName, UnitTimeouts,
     },
     phases::kernel_module_loading::ModuleLoading,
 };
@@ -15,28 +15,12 @@ pub(crate) struct QueuedUnit {
 }
 
 pub(crate) fn facts(name: &str, after: &[&str]) -> UnitFacts {
-    let kind = UnitKind::from(name);
-    let short_name = match kind {
-        UnitKind::Target | UnitKind::Other => name.to_owned(),
-        UnitKind::Service
-        | UnitKind::Socket
-        | UnitKind::Mount
-        | UnitKind::Automount
-        | UnitKind::Device
-        | UnitKind::Swap
-        | UnitKind::Path
-        | UnitKind::Timer
-        | UnitKind::Slice
-        | UnitKind::Scope => name
-            .rsplit_once('.')
-            .map_or_else(|| name.to_owned(), |(stem, _)| stem.to_owned()),
-    };
+    let name = UnitName::from(name);
     UnitFacts {
-        name: name.to_owned(),
-        short_name,
-        kind,
+        kind: name.kind(),
+        name,
         description: UnitDescription::Missing,
-        after: after.iter().map(ToString::to_string).collect(),
+        after: after.iter().copied().map(UnitName::from).collect(),
         before: Vec::new(),
         timeouts: UnitTimeouts::default(),
     }
@@ -69,10 +53,10 @@ pub(crate) const HANDOFF_UNIT: &str = "display-manager.service";
 
 pub(crate) fn test_vocabulary() -> ManagerVocabulary {
     ManagerVocabulary {
-        module_loading: ModuleLoading::ByUnit("systemd-modules-load.service".to_owned()),
-        handoff_unit: HANDOFF_UNIT.to_owned(),
+        module_loading: ModuleLoading::ByUnit(UnitName::from("systemd-modules-load.service")),
+        handoff_unit: UnitName::from(HANDOFF_UNIT),
         shell_units: ["emergency.service", "rescue.service"]
-            .map(str::to_owned)
+            .map(UnitName::from)
             .to_vec(),
         shutdown_successor: "systemd-shutdown".to_owned(),
     }

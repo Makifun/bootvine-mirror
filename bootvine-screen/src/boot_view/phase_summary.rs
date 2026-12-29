@@ -109,7 +109,7 @@ impl PhaseSummary<'_> {
                 "Handing the console to {}",
                 self.state
                     .started_display_manager()
-                    .unwrap_or("the login prompt")
+                    .map_or_else(|| "the login prompt".to_owned(), ToString::to_string)
             ),
             (
                 Phase::InitrdModuleLoading

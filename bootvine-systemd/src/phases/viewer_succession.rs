@@ -1,5 +1,5 @@
 use bootvine_screen::{
-    boot_model::{JobType, Scope},
+    boot_model::{JobType, Scope, UnitName},
     phases::viewer_succession::ConsoleSuccessor,
 };
 
@@ -16,10 +16,11 @@ pub(crate) async fn queried_console_successor() -> Result<ConsoleSuccessor, Link
         .await?;
     let shell_starting = jobs.iter().any(|job| {
         matches!(job.kind, JobType::Start | JobType::Restart)
-            && SHELL_UNITS.contains(&job.unit.as_str())
+            && SHELL_UNITS.map(UnitName::from).contains(&job.unit)
     });
     let viewer_starting = jobs.iter().any(|job| {
-        matches!(job.kind, JobType::Start | JobType::Restart) && job.unit == VIEWER_UNIT
+        matches!(job.kind, JobType::Start | JobType::Restart)
+            && job.unit == UnitName::from(VIEWER_UNIT)
     });
     Ok(if shell_starting {
         ConsoleSuccessor::Shell

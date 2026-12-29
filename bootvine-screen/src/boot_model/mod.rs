@@ -8,6 +8,7 @@ mod journal_classification;
 #[cfg(test)]
 mod timestamp_order_tests;
 mod unit_facts;
+mod unit_name;
 mod unit_status;
 #[cfg(test)]
 mod waiting_forest_tests;
@@ -24,13 +25,14 @@ pub use self::{
         ActiveState, Activity, JobResult, JobType, RunDeadline, TimeLimit, TransitionTime,
         UnitDescription, UnitFacts, UnitKind, UnitTimeouts,
     },
+    unit_name::UnitName,
     unit_status::UnitStatus,
 };
 use crate::phases::{console_handover::DisplayHandoff, kernel_module_loading::ModuleLoading};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RootRequest {
-    Named(String),
+    Named(UnitName),
     ManagerDefault,
 }
 
@@ -181,7 +183,7 @@ pub enum FailureExplanation {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FailedUnit {
-    pub unit: String,
+    pub unit: UnitName,
     pub label: String,
     pub failure: JobFailure,
     pub explanation: FailureExplanation,
@@ -252,13 +254,13 @@ pub struct FinishedPhase {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Root {
     Unresolved,
-    Awaiting(String),
-    Queued(String),
+    Awaiting(UnitName),
+    Queued(UnitName),
 }
 
 impl Root {
     #[must_use]
-    pub fn unit(&self) -> Option<&str> {
+    pub fn unit(&self) -> Option<&UnitName> {
         match self {
             Self::Unresolved => None,
             Self::Awaiting(unit) | Self::Queued(unit) => Some(unit),
@@ -282,16 +284,16 @@ pub struct BootTracker {
     pub(crate) finished_units_in_earlier_roots: usize,
     pub(crate) finished_units_in_closed_phases: usize,
     pub(crate) failed_units_in_closed_phases: usize,
-    pub(crate) shell_units: Vec<String>,
-    pub(crate) units: HashMap<String, UnitRecord>,
-    pub(crate) jobs: HashMap<u32, String>,
+    pub(crate) shell_units: Vec<UnitName>,
+    pub(crate) units: HashMap<UnitName, UnitRecord>,
+    pub(crate) jobs: HashMap<u32, UnitName>,
     pub(crate) latest_report: Duration,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManagerVocabulary {
     pub module_loading: ModuleLoading,
-    pub handoff_unit: String,
-    pub shell_units: Vec<String>,
+    pub handoff_unit: UnitName,
+    pub shell_units: Vec<UnitName>,
     pub shutdown_successor: String,
 }

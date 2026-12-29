@@ -7,7 +7,7 @@ use std::{
 
 use bootvine_screen::boot_model::{
     ActiveState, Activity, BootChange, JobResult, JobType, Phase, TransitionTime, UnitDescription,
-    UnitFacts, UnitKind, UnitTimeouts,
+    UnitFacts, UnitKind, UnitName, UnitTimeouts,
 };
 use bootvine_service_manager::monotonic_clock::monotonic_now;
 use futures::{Stream, StreamExt, TryStreamExt, stream};
@@ -54,12 +54,11 @@ pub(crate) struct BootFeed {
 
 fn unit_facts(name: &str, kind: UnitKind, ordering: ServiceOrdering) -> UnitFacts {
     UnitFacts {
-        name: name.to_owned(),
-        short_name: name.to_owned(),
+        name: UnitName::from(name),
         kind,
         description: UnitDescription::Missing,
-        after: ordering.after,
-        before: ordering.before,
+        after: ordering.after.into_iter().map(UnitName::from).collect(),
+        before: ordering.before.into_iter().map(UnitName::from).collect(),
         timeouts: UnitTimeouts::default(),
     }
 }
@@ -186,7 +185,7 @@ impl BootFeed {
         [BootChange::SetOrigin(Duration::ZERO)]
             .into_iter()
             .chain(runlevel_units)
-            .chain([BootChange::SetRoot((*root_runlevel).to_owned())])
+            .chain([BootChange::SetRoot(UnitName::from(*root_runlevel))])
             .chain(runlevel_jobs)
             .collect()
     }
@@ -197,7 +196,7 @@ impl BootFeed {
         self.queued_jobs.insert(unit.to_owned(), id);
         BootChange::QueueJob {
             id,
-            unit: unit.to_owned(),
+            unit: UnitName::from(unit),
             kind,
             at,
         }
@@ -242,7 +241,7 @@ impl BootFeed {
             ServiceState::Starting | ServiceState::Stopping => None,
         };
         let activity_change = BootChange::UpdateActivity {
-            unit: service.to_owned(),
+            unit: UnitName::from(service),
             activity: activity_entering(state, at),
         };
         tracked_change
@@ -445,12 +444,12 @@ mod tests {
         changes
     }
 
-    fn queued_units(changes: &[BootChange]) -> Vec<&str> {
+    fn queued_units(changes: &[BootChange]) -> Vec<String> {
         changes
             .iter()
             .filter_map(|change| {
                 if let BootChange::QueueJob { unit, .. } = change {
-                    Some(unit.as_str())
+                    Some(unit.to_string())
                 } else {
                     None
                 }
@@ -463,7 +462,7 @@ mod tests {
         let mut feed = BootFeed::new(DependencyTree::default(), Phase::StageTwoStartup);
         let changes = feed.opening_changes(|_| Vec::new(), Duration::from_millis(1));
         assert_eq!(queued_units(&changes), BOOT_RUNLEVEL_NAMES);
-        assert!(changes.contains(&BootChange::SetRoot("default".to_owned())));
+        assert!(changes.contains(&BootChange::SetRoot(UnitName::from("default"))));
     }
 
     const BOOT_RUNLEVEL_NAMES: [&str; 3] = ["sysinit", "boot", "default"];
@@ -492,7 +491,12 @@ mod tests {
             ),
             Duration::from_millis(3),
         );
-        assert!(state.failed.iter().any(|failed| failed.unit == "broken"));
+        assert!(
+            state
+                .failed
+                .iter()
+                .any(|failed| failed.unit == UnitName::from("broken"))
+        );
     }
 
     #[test]

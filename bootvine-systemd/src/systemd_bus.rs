@@ -9,7 +9,7 @@ use std::{
 };
 
 use bootvine_screen::boot_model::{
-    Activity, BootProgress, JobResult, JobType, Scope, UnitFacts, UnitKind,
+    Activity, BootProgress, JobResult, JobType, Scope, UnitFacts, UnitName,
 };
 use futures::{FutureExt, Stream, StreamExt, future::select};
 use serde::Serialize;
@@ -49,11 +49,11 @@ pub(crate) enum Signal {
     JobNew {
         id: u32,
         job: OwnedObjectPath,
-        unit: String,
+        unit: UnitName,
     },
     JobRemoved {
         id: u32,
-        unit: String,
+        unit: UnitName,
         result: JobResult,
     },
     UnitChanged {
@@ -81,7 +81,7 @@ enum BusMessage {
 
 pub(crate) struct JobListing {
     pub(crate) id: u32,
-    pub(crate) unit: String,
+    pub(crate) unit: UnitName,
     pub(crate) kind: JobType,
 }
 
@@ -98,7 +98,7 @@ impl From<ListedJob> for JobListing {
     fn from((id, unit, kind, _job_state, _job_path, _unit_path): ListedJob) -> Self {
         Self {
             id,
-            unit,
+            unit: UnitName::from(unit),
             kind: JobType::from(kind.as_str()),
         }
     }
@@ -339,12 +339,12 @@ impl BusConnection {
         }
     }
 
-    async fn unit_path(&mut self, name: &str) -> Result<OwnedObjectPath, LinkFailure> {
+    async fn unit_path(&mut self, name: &UnitName) -> Result<OwnedObjectPath, LinkFailure> {
         let manager = self.manager.clone();
-        self.answered(manager.get_unit(name.to_owned())).await
+        self.answered(manager.get_unit(name.to_string())).await
     }
 
-    pub(crate) async fn fetch_unit(&mut self, name: &str) -> Result<UnitLookup, LinkFailure> {
+    pub(crate) async fn fetch_unit(&mut self, name: &UnitName) -> Result<UnitLookup, LinkFailure> {
         let path = match self.unit_path(name).await {
             Err(LinkFailure::NoSuchUnit) => {
                 return Ok(UnitLookup::NotLoaded);
@@ -354,15 +354,15 @@ impl BusConnection {
         self.lookup_at(name, path).await
     }
 
-    pub(crate) async fn load_unit(&mut self, name: &str) -> Result<UnitLookup, LinkFailure> {
+    pub(crate) async fn load_unit(&mut self, name: &UnitName) -> Result<UnitLookup, LinkFailure> {
         let manager = self.manager.clone();
-        let path = self.answered(manager.load_unit(name.to_owned())).await?;
+        let path = self.answered(manager.load_unit(name.to_string())).await?;
         self.lookup_at(name, path).await
     }
 
     async fn lookup_at(
         &mut self,
-        name: &str,
+        name: &UnitName,
         path: OwnedObjectPath,
     ) -> Result<UnitLookup, LinkFailure> {
         match self.unit_at(name, path).await {
@@ -373,15 +373,14 @@ impl BusConnection {
 
     async fn unit_at(
         &mut self,
-        name: &str,
+        name: &UnitName,
         path: OwnedObjectPath,
     ) -> Result<FetchedUnit, LinkFailure> {
         let properties: UnitProperties = self.all_properties(&path, UNIT_INTERFACE).await?;
-        let kind_properties =
-            match kind_interface(UnitKind::from(unit_id(name, &properties).as_str())) {
-                Some(interface) => self.all_properties(&path, interface).await?,
-                None => UnitKindProperties::default(),
-            };
+        let kind_properties = match kind_interface(unit_id(name, &properties).kind()) {
+            Some(interface) => self.all_properties(&path, interface).await?,
+            None => UnitKindProperties::default(),
+        };
         Ok(FetchedUnit {
             activity: Activity::from(&properties),
             facts: unit_facts_from(name, properties, &kind_properties),
@@ -391,9 +390,9 @@ impl BusConnection {
 
     pub(crate) async fn failure_reason(
         &mut self,
-        name: &str,
+        name: &UnitName,
     ) -> Result<FailureReason, LinkFailure> {
-        let Some(interface) = kind_interface(UnitKind::from(name)) else {
+        let Some(interface) = kind_interface(name.kind()) else {
             return Ok(FailureReason::Unexplained);
         };
         let path = match self.unit_path(name).await {
@@ -493,7 +492,11 @@ fn parse_signal(message: &Message) -> BusMessage {
                 .body()
                 .deserialize()
                 .expect("systemd sends JobNew with an id, a job path and a unit name");
-            BusMessage::Signal(Signal::JobNew { id, job, unit })
+            BusMessage::Signal(Signal::JobNew {
+                id,
+                job,
+                unit: UnitName::from(unit),
+            })
         }
         (MANAGER_INTERFACE, "JobRemoved") => {
             let (id, _job, unit, result): (u32, OwnedObjectPath, String, String) =
@@ -502,7 +505,7 @@ fn parse_signal(message: &Message) -> BusMessage {
                 );
             BusMessage::Signal(Signal::JobRemoved {
                 id,
-                unit,
+                unit: UnitName::from(unit),
                 result: JobResult::from(result.as_str()),
             })
         }

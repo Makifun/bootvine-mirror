@@ -17,12 +17,12 @@ use petgraph::{
 };
 
 use super::{
-    BootTracker, Phase, UnitDescription, UnitFacts, UnitKind, UnitStatus,
+    BootTracker, Phase, UnitDescription, UnitFacts, UnitKind, UnitName, UnitStatus,
     unit_facts::{display_label, shown_description},
     waiting_graph::WaitingGraph,
 };
 
-type NestingGraph<'units> = DiGraphMap<&'units str, ()>;
+type NestingGraph<'units> = DiGraphMap<&'units UnitName, ()>;
 
 struct NestingEdge {
     waiter: NodeIndex,
@@ -211,13 +211,13 @@ impl BootTracker {
             FinishedLeafRoots::Kept => Some(node),
         };
         let nesting = nesting_graph(&without_cycles(self.waiting_graph(finished_since)));
-        let root_target: Vec<&str> = self
+        let root_target: Vec<&UnitName> = self
             .root
             .unit()
             .filter(|root| nesting.contains_node(root))
             .into_iter()
             .collect();
-        let unwaited_units: Vec<&str> = match self.phase {
+        let unwaited_units: Vec<&UnitName> = match self.phase {
             Phase::UserSessionStartup => Vec::new(),
             Phase::InitrdModuleLoading
             | Phase::InitrdStartup
@@ -247,7 +247,11 @@ impl BootTracker {
             .collect()
     }
 
-    fn tree_node(&self, unit: &str, children_of: &HashMap<&str, Vec<&str>>) -> BootTreeNode {
+    fn tree_node(
+        &self,
+        unit: &UnitName,
+        children_of: &HashMap<&UnitName, Vec<&UnitName>>,
+    ) -> BootTreeNode {
         let record = &self.units[unit];
         let mut child_units = children_of.get(unit).cloned().unwrap_or_default();
         child_units.sort_by(|left, right| self.sibling_order(left, right));
@@ -265,9 +269,9 @@ impl BootTracker {
 
 fn depth_first_children<'units>(
     nesting: &NestingGraph<'units>,
-    roots: impl Iterator<Item = &'units str>,
-) -> HashMap<&'units str, Vec<&'units str>> {
-    let mut children_of: HashMap<&str, Vec<&str>> = HashMap::new();
+    roots: impl Iterator<Item = &'units UnitName>,
+) -> HashMap<&'units UnitName, Vec<&'units UnitName>> {
+    let mut children_of: HashMap<&UnitName, Vec<&UnitName>> = HashMap::new();
     depth_first_search(nesting, roots, |event| {
         if let DfsEvent::TreeEdge(waiter, dependency) = event {
             children_of.entry(waiter).or_default().push(dependency);

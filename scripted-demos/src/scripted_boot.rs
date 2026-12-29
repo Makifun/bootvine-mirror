@@ -17,7 +17,7 @@ use bootvine_screen::{
     boot_model::{
         ActiveState, Activity, BootChange, BootTracker, FailureCause, JobResult, JobType,
         JournalExcerpt, JournalLine, LineSeverity, Phase, Scope, TimeLimit, TransitionTime,
-        UnitDescription, UnitFacts, UnitTimeouts,
+        UnitDescription, UnitFacts, UnitName, UnitTimeouts,
         boot_origin::{BootOrigin, BootedGeneration, GenerationVariant, SystemName},
     },
     boot_view::console_palette::{ConsoleLook, ConsolePalette},
@@ -37,7 +37,7 @@ use bootvine_screen::{
 use bootvine_service_manager::{
     console_session_error::ConsoleSessionError, monotonic_clock::monotonic_now,
 };
-use bootvine_systemd::{systemd_unit_facts, systemd_vocabulary};
+use bootvine_systemd::systemd_vocabulary;
 use futures::{StreamExt, stream};
 use ratatui::DefaultTerminal;
 use tokio::{runtime::Builder, time::interval};
@@ -174,18 +174,20 @@ impl ScriptedJob {
         };
         let (before, after): (Vec<&str>, Vec<&str>) =
             self.step.after.iter().copied().partition(is_stopping);
-        systemd_unit_facts(
-            self.step.unit.to_owned(),
-            describe(self.step.unit).map_or(UnitDescription::Missing, |description| {
+        let name = UnitName::from(self.step.unit);
+        UnitFacts {
+            kind: name.kind(),
+            name,
+            description: describe(self.step.unit).map_or(UnitDescription::Missing, |description| {
                 UnitDescription::Text(description.to_owned())
             }),
-            after.into_iter().map(ToString::to_string).collect(),
-            before.into_iter().map(ToString::to_string).collect(),
-            UnitTimeouts {
+            after: after.into_iter().map(UnitName::from).collect(),
+            before: before.into_iter().map(UnitName::from).collect(),
+            timeouts: UnitTimeouts {
                 job_running: self.step.timeout,
                 ..UnitTimeouts::default()
             },
-        )
+        }
     }
 
     fn outcome(&self) -> JobResult {
@@ -200,7 +202,7 @@ impl ScriptedJob {
             return None;
         };
         Some(BootChange::ExplainFailure {
-            unit: self.step.unit.to_owned(),
+            unit: UnitName::from(self.step.unit),
             cause: FailureCause {
                 reason: failure.reason.to_owned(),
                 journal_excerpt: JournalExcerpt::Lines(
@@ -320,14 +322,14 @@ impl Script {
         describe: fn(&str) -> Option<&'static str>,
         now: Duration,
     ) -> Vec<BootChange> {
-        once(BootChange::SetRoot(self.steps[0].unit.to_owned()))
+        once(BootChange::SetRoot(UnitName::from(self.steps[0].unit)))
             .chain(self.jobs.iter().map(|job| BootChange::TrackUnit {
                 facts: job.facts(self.steps, describe),
                 activity: job.initial_activity(),
             }))
             .chain(self.jobs.iter().map(|job| BootChange::QueueJob {
                 id: job.id,
-                unit: job.step.unit.to_owned(),
+                unit: UnitName::from(job.step.unit),
                 kind: job.step.direction,
                 at: now,
             }))
@@ -445,7 +447,7 @@ impl Script {
             .iter()
             .filter(|job| starting.contains(job.step.unit))
             .map(|job| BootChange::UpdateActivity {
-                unit: job.step.unit.to_owned(),
+                unit: UnitName::from(job.step.unit),
                 activity: job.started_activity(now),
             })
             .chain(
@@ -455,7 +457,7 @@ impl Script {
                     .flat_map(|job| {
                         [
                             BootChange::UpdateActivity {
-                                unit: job.step.unit.to_owned(),
+                                unit: UnitName::from(job.step.unit),
                                 activity: job.settled_activity(now),
                             },
                             BootChange::FinishJob {

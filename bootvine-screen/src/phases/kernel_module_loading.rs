@@ -1,12 +1,13 @@
 use std::time::Duration;
 
 use crate::boot_model::{
-    ActiveState, BootTracker, Phase, Root, RunEnding, TransitionTime, UnitRecord, UnitStatus,
+    ActiveState, BootTracker, Phase, Root, RunEnding, TransitionTime, UnitName, UnitRecord,
+    UnitStatus,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ModuleLoading {
-    ByUnit(String),
+    ByUnit(UnitName),
     NotTracked,
 }
 

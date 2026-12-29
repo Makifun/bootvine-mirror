@@ -9,7 +9,8 @@ use super::{
     ActiveState, Activity, BootTracker, FailedUnit, FailureCause, FailureExplanation,
     FinishedPhase, FinishedPhaseTree, FinishedRun, JobFailure, JobProgress, JobResult, JobType,
     JournalLines, ManagerVocabulary, PendingJob, Phase, Root, RunEnding, RunOutcome, Tally,
-    TransitionTime, UnitFacts, UnitKind, UnitRecord, UnitStatus, unit_facts::display_label,
+    TransitionTime, UnitFacts, UnitKind, UnitName, UnitRecord, UnitStatus,
+    unit_facts::display_label,
 };
 use crate::phases::console_handover::DisplayHandoff;
 
@@ -49,7 +50,7 @@ impl BootTracker {
         }
     }
 
-    pub fn set_root(&mut self, root: String) {
+    pub fn set_root(&mut self, root: UnitName) {
         if self.root.unit() != Some(&root) {
             self.root = Root::Awaiting(root);
         }
@@ -70,7 +71,7 @@ impl BootTracker {
         self.update_activity(&unit, activity);
     }
 
-    pub fn update_activity(&mut self, unit: &str, activity: Activity) {
+    pub fn update_activity(&mut self, unit: &UnitName, activity: Activity) {
         let Some(record) = self.units.get_mut(unit) else {
             return;
         };
@@ -84,12 +85,12 @@ impl BootTracker {
         }
     }
 
-    fn record_failure(&mut self, unit: &str, label: String, failure: JobFailure) {
-        match self.failed.iter_mut().find(|failed| failed.unit == unit) {
+    fn record_failure(&mut self, unit: &UnitName, label: String, failure: JobFailure) {
+        match self.failed.iter_mut().find(|failed| failed.unit == *unit) {
             Some(known) if failure != JobFailure::Failed => known.failure = failure,
             Some(_) => {}
             None => self.failed.push(FailedUnit {
-                unit: unit.to_owned(),
+                unit: unit.clone(),
                 label,
                 failure,
                 explanation: FailureExplanation::Unexplained,
@@ -97,16 +98,16 @@ impl BootTracker {
         }
     }
 
-    pub fn reason_failure(&mut self, unit: &str, reason: String) {
+    pub fn reason_failure(&mut self, unit: &UnitName, reason: String) {
         if let Some(failed) = self.failed.iter_mut().find(|failed| {
-            failed.unit == unit && failed.explanation == FailureExplanation::Unexplained
+            failed.unit == *unit && failed.explanation == FailureExplanation::Unexplained
         }) {
             failed.explanation = FailureExplanation::Reasoned(reason);
         }
     }
 
-    pub fn explain_failure(&mut self, unit: &str, cause: FailureCause) {
-        if let Some(failed) = self.failed.iter_mut().find(|failed| failed.unit == unit) {
+    pub fn explain_failure(&mut self, unit: &UnitName, cause: FailureCause) {
+        if let Some(failed) = self.failed.iter_mut().find(|failed| failed.unit == *unit) {
             failed.explanation = FailureExplanation::Explained(cause);
         }
     }
@@ -123,7 +124,7 @@ impl BootTracker {
         }
     }
 
-    pub fn queue_job(&mut self, id: u32, unit: &str, kind: JobType, at: Duration) {
+    pub fn queue_job(&mut self, id: u32, unit: &UnitName, kind: JobType, at: Duration) {
         match self.jobs.get(&id) {
             Some(tracked) if tracked != unit => return,
             Some(_) => {}
@@ -140,13 +141,13 @@ impl BootTracker {
                     job_type: kind,
                 });
                 self.latest_report = self.latest_report.max(at);
-                self.jobs.insert(id, unit.to_owned());
+                self.jobs.insert(id, unit.clone());
             }
         }
         if matches!(kind, JobType::Start | JobType::Restart)
-            && self.root == Root::Awaiting(unit.to_owned())
+            && self.root == Root::Awaiting(unit.clone())
         {
-            self.root = Root::Queued(unit.to_owned());
+            self.root = Root::Queued(unit.clone());
         }
     }
 

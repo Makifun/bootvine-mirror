@@ -25,7 +25,7 @@ use bootvine_console::{
     },
 };
 use bootvine_screen::{
-    boot_model::{BootProgress, RootRequest, RunRequest, Scope},
+    boot_model::{BootProgress, RootRequest, RunRequest, Scope, UnitName},
     screen_settings::config_file::{Config, Timing},
 };
 use bootvine_service_manager::{
@@ -360,7 +360,9 @@ fn watch_settings(options: WatchOptions) -> Result<Settings, WatchPreparationErr
         },
         target: options
             .target
-            .map_or(RootRequest::ManagerDefault, RootRequest::Named),
+            .map_or(RootRequest::ManagerDefault, |target| {
+                RootRequest::Named(UnitName::from(target))
+            }),
         timing: Timing {
             keep_final_frame_for: options.hold.unwrap_or(config.timing.keep_final_frame_for),
             ..config.timing

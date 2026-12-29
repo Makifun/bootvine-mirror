@@ -1,5 +1,7 @@
 use crate::{
-    boot_model::{ActiveState, BootProgress, BootTracker, JobProgress, Phase, Root, RunEnding},
+    boot_model::{
+        ActiveState, BootProgress, BootTracker, JobProgress, Phase, Root, RunEnding, UnitName,
+    },
     phases::console_handover::DisplayHandoff,
 };
 
@@ -29,7 +31,7 @@ impl BootTracker {
     }
 
     #[must_use]
-    pub fn started_display_manager(&self) -> Option<&str> {
+    pub fn started_display_manager(&self) -> Option<&UnitName> {
         let DisplayHandoff::ToUnit(unit) = &self.handoff else {
             return None;
         };

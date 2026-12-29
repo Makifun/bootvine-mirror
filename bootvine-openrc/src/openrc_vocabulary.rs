@@ -1,5 +1,5 @@
 use bootvine_screen::{
-    boot_model::{ManagerVocabulary, Phase},
+    boot_model::{ManagerVocabulary, Phase, UnitName},
     phases::kernel_module_loading::ModuleLoading,
 };
 
@@ -28,7 +28,7 @@ pub(crate) fn milestone_runlevels(phase: Phase) -> &'static [&'static str] {
 pub fn openrc_vocabulary() -> ManagerVocabulary {
     ManagerVocabulary {
         module_loading: ModuleLoading::NotTracked,
-        handoff_unit: HANDOFF_SERVICE.to_owned(),
+        handoff_unit: UnitName::from(HANDOFF_SERVICE),
         shell_units: Vec::new(),
         shutdown_successor: SHUTDOWN_SUCCESSOR.to_owned(),
     }

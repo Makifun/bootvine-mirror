@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use super::UnitName;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ActiveState {
     #[default]
@@ -78,12 +80,11 @@ pub struct UnitTimeouts {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnitFacts {
-    pub name: String,
-    pub short_name: String,
+    pub name: UnitName,
     pub kind: UnitKind,
     pub description: UnitDescription,
-    pub after: Vec<String>,
-    pub before: Vec<String>,
+    pub after: Vec<UnitName>,
+    pub before: Vec<UnitName>,
     pub timeouts: UnitTimeouts,
 }
 
@@ -131,7 +132,7 @@ pub enum JobType {
     Restart,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UnitKind {
     Service,
     Target,
@@ -163,6 +164,26 @@ impl UnitKind {
             Self::Timer => Some("Timer"),
             Self::Slice => Some("Slice"),
             Self::Scope => Some("Scope"),
+        }
+    }
+}
+
+impl UnitKind {
+    #[must_use]
+    pub fn suffix(self) -> Option<&'static str> {
+        match self {
+            Self::Other => None,
+            Self::Service => Some("service"),
+            Self::Target => Some("target"),
+            Self::Socket => Some("socket"),
+            Self::Mount => Some("mount"),
+            Self::Automount => Some("automount"),
+            Self::Device => Some("device"),
+            Self::Swap => Some("swap"),
+            Self::Path => Some("path"),
+            Self::Timer => Some("timer"),
+            Self::Slice => Some("slice"),
+            Self::Scope => Some("scope"),
         }
     }
 }
@@ -234,7 +255,7 @@ fn description_label(facts: &UnitFacts) -> Option<&String> {
 }
 
 pub(super) fn display_label(facts: &UnitFacts) -> String {
-    description_label(facts).map_or_else(|| facts.short_name.clone(), Clone::clone)
+    description_label(facts).map_or_else(|| facts.name.short_label(), Clone::clone)
 }
 
 pub(super) fn shown_description(facts: &UnitFacts) -> UnitDescription {
@@ -242,7 +263,7 @@ pub(super) fn shown_description(facts: &UnitFacts) -> UnitDescription {
         return UnitDescription::Missing;
     };
     if description_label(facts).is_some()
-        || *description == facts.name
+        || *description == facts.name.to_string()
         || description.eq_ignore_ascii_case(&display_label(facts))
     {
         return UnitDescription::Missing;
